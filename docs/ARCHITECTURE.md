@@ -11,7 +11,9 @@ backend/
 ├── src/
 │   ├── backend/
 │   │   ├── domains/
-│   │   │   └── usuarios/        # Modelos ORM, schemas Pydantic, manager e rotas
+│   │   │   ├── usuarios/        # Modelos ORM, schemas Pydantic, manager e rotas
+│   │   │   ├── boards/          # Kanban, colunas, tarefas, responsáveis e auditoria
+│   │   │   └── companion/       # Sessões de trabalho, capturas e painel do cliente
 │   │   ├── infra/               # Rate limiter (SlowAPI), e-mail, métricas e senhas (Argon2)
 │   │   ├── config.py            # Pydantic Settings e validações de produção
 │   │   ├── database.py          # SQLAlchemy 2.0 async engine & sessions
@@ -24,11 +26,44 @@ backend/
 frontend/
 ├── src/
 │   ├── lib/server/backend.ts    # Helper backendFetch com Bearer token
+│   ├── lib/server/companion-proxy.ts  # Allowlist de rotas nativas do companion
 │   ├── routes/                  # Páginas, form actions e endpoints de proxy
+│   ├── routes/acompanhamento/   # Painel de capturas agrupadas por tarefa
 │   ├── hooks.server.ts          # Validação de sessão SSR e headers OWASP
 │   └── app.d.ts                 # Tipagem de locals.user e locals.token
 ├── Dockerfile
 └── package.json
+
+companion/                       # Platform Companion (Rust + Tauri 2)
+├── src/                         # UI Svelte 5 no WebView do sistema
+├── src-tauri/src/               # Núcleo Rust: auth, API, timer, captura, IPC
+├── src-tauri/tauri.conf.json    # Janela, CSP e empacotamento
+└── Cargo.toml                   # Dependências Rust
+```
+
+## Zero-trust e o Companion
+
+O FastAPI continua sem exposição pública. O Companion fala apenas com o BFF SvelteKit em `/api/companion/...`; o login nativo devolve o JWT somente ao processo Rust (nunca ao WebView). O BFF valida o caminho contra uma allowlist, limita o corpo e encaminha o Bearer ao backend.
+
+```mermaid
+sequenceDiagram
+    actor Dev as Companion (Rust)
+    participant BFF as SvelteKit (público)
+    participant API as FastAPI (privado)
+    participant DB as PostgreSQL/SQLite
+
+    Dev->>BFF: POST /api/companion/auth/login
+    BFF->>API: POST /api/v1/auth/jwt/login
+    API-->>BFF: JWT
+    BFF-->>Dev: JWT (processo Rust; cofre do SO)
+    Dev->>BFF: GET /api/companion/tasks
+    BFF->>API: GET /api/v1/companion/tasks (Bearer)
+    API->>DB: tarefas do usuário em coluna in_progress
+    API-->>BFF: tarefas
+    Dev->>BFF: POST /api/companion/sessions (inicia timer)
+    Dev->>BFF: POST .../screenshots (multipart)
+    BFF->>API: upload autenticado
+    API->>DB: metadados + arquivo AES-256-GCM
 ```
 
 ---
@@ -68,5 +103,15 @@ POST   /api/v1/auth/forgot-password     # Solicitação de recuperação de senh
 POST   /api/v1/auth/reset-password      # Redefinição de senha com token
 GET    /api/v1/usuarios/me              # Perfil do usuário atual autenticado
 PATCH  /api/v1/usuarios/me              # Atualização de perfil
+GET    /api/v1/boards                   # Quadros acessíveis
+PATCH  /api/v1/boards/tasks/{id}        # Inclui responsável e coluna (status)
+GET    /api/v1/companion/projects       # Projetos com contagem de tarefas em andamento
+GET    /api/v1/companion/tasks          # Tarefas atribuídas ao usuário em andamento
+POST   /api/v1/companion/sessions       # Inicia sessão e timer autoritativo
+POST   /api/v1/companion/sessions/{id}/heartbeat
+POST   /api/v1/companion/sessions/{id}/stop
+POST   /api/v1/companion/sessions/{id}/screenshots
+GET    /api/v1/boards/{id}/screenshots  # Painel do cliente (viewer+)
+GET    /api/v1/screenshots/{id}         # Conteúdo descriptografado e autorizado
 GET    /health                          # Endpoint de verificação de integridade
 ```

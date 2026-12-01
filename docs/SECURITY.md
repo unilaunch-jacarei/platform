@@ -43,11 +43,52 @@ O segredo interno usa `$env/dynamic/private` e só é acessado por módulos serv
 
 ## Rate limit
 
-Limites aplicados hoje (SlowAPI) nos endpoints públicos de captura de leads:
+Limites aplicados hoje (SlowAPI):
 
 - `POST /api/v1/public/leads/views`: 30/minuto
 - `POST /api/v1/public/leads`: 5/hora
 - `POST /api/v1/public/leads/students`: 5/hora
 - `GET /api/v1/public/leads/catalog/*`: 60/minuto
+- `POST /api/v1/companion/sessions/{id}/screenshots`: 12/minuto
+- Limite global padrão: 120/minuto por IP
 
 O login ainda não possui rate limit dedicado. Em múltiplas réplicas o storage compartilhado deve usar Redis (`RATE_LIMIT_STORAGE_URI`).
+
+## Platform Companion (cliente desktop)
+
+### Modelo de confiança
+
+O Companion é um cliente nativo em Rust/Tauri. Ele **não** acessa o FastAPI diretamente: usa o BFF público em `/api/companion/...`, que valida o caminho contra uma allowlist e encaminha o Bearer ao backend. Assim o FastAPI continua sem exposição à internet.
+
+O processo Rust é o único que conhece o JWT. O WebView recebe somente dados de negócio via IPC (`invoke`); o token nunca é enviado ao renderer. Requisições HTTP no renderer estão bloqueadas pela CSP e não há `fetch` no código da UI.
+
+### Armazenamento do token
+
+- O token é gravado no cofre do sistema operacional via crate `keyring` (Keychain, Credential Manager ou Secret Service/KWallet).
+- Se o cofre não estiver disponível, o login continua, mas a sessão fica apenas em memória e a interface avisa.
+- Logout remove o token do cofre e encerra a sessão de trabalho, se houver.
+- Trocar o endereço do servidor exige logout, para impedir que o token seja enviado a outra origem.
+
+### Transporte
+
+- Fora de `localhost`, o Companion exige HTTPS; `http` é aceito apenas para loopback.
+- URLs com usuário/senha embutidos, caminhos, query ou fragmento são rejeitadas.
+- O BFF adiciona ao backend a assinatura `X-Client-IP` do cliente, quando `INTERNAL_SECRET` está configurado, preservando o rate limit por IP real.
+
+### Capturas de tela
+
+- Só são coletadas durante uma sessão de trabalho ativa, após consentimento explícito na tela de início.
+- A captura é feita em memória, reduzida para até 1280px e codificada em JPEG; nenhum arquivo é gravado no computador do desenvolvedor.
+- O servidor valida magic bytes (JPEG/PNG), dimensões e tamanho máximo (`SCREENSHOT_MAX_BYTES`, padrão 8 MB), ignorando `Content-Type` e nome de arquivo do cliente.
+- Os arquivos são gravados fora da árvore pública do frontend, com nome UUID gerado pelo servidor e criptografia **AES-256-GCM** (`SCREENSHOT_ENCRYPTION_KEY`, 32 bytes em base64). A chave é obrigatória e não pode ser a de desenvolvimento em staging/produção.
+- O endpoint de conteúdo exige JWT e papel `viewer` ou superior no quadro; responde com `Cache-Control: private, no-store`, `X-Content-Type-Options: nosniff` e `Content-Disposition: inline`.
+- O upload é idempotente por `client_capture_id` e limitado a 12 uploads/minuto por IP.
+- Sessões sem heartbeat por 5 minutos são fechadas no último sinal de vida; não há extensão de horas por inatividade.
+
+### Consentimento e LGPD
+
+O Companion exibe a política de captura antes de iniciar e mantém o indicador “Captura ativa” durante o trabalho. O cliente do projeto só vê evidências do próprio quadro. A operação deve definir prazo de retenção e procedimento de exclusão antes de uso em produção.
+
+### Rotação da chave de capturas
+
+`SCREENSHOT_ENCRYPTION_KEY` deve ser gerada com `openssl rand -base64 32` e armazenada como segredo do deploy. A rotação exige reencriptar os arquivos existentes; sem isso, capturas antigas ficam ilegíveis. Faça backup do volume `screenshots` junto com a chave.
