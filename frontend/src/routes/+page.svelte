@@ -24,6 +24,17 @@
 
 	let board = $derived(data.board);
 	let columns = $derived(board?.columns ?? []);
+	let members = $derived(
+		(board?.members ?? []).filter((member) => member.role !== 'viewer')
+	);
+	let currentRole = $derived.by(() => {
+		if (!board || !data.userId) return null;
+		if (board.owner_id === data.userId) return 'owner';
+		return board.members.find((member) => member.user_id === data.userId)?.role ?? null;
+	});
+	let canEditTasks = $derived(
+		currentRole === 'owner' || currentRole === 'admin' || currentRole === 'member'
+	);
 	let totalTaskCount = $derived(columns.reduce((total, column) => total + column.tasks.length, 0));
 	let completedTaskCount = $derived(
 		columns.find((column) => column.name.toLocaleLowerCase().includes('conclu'))?.tasks.length ?? 0
@@ -36,6 +47,7 @@
 	let newTaskColumn = $state('');
 	let newTaskTitle = $state('');
 	let newTaskDescription = $state('');
+	let newTaskAssignee = $state('');
 	let newTaskPriority = $state<Priority>('medium');
 	let draggingTaskId = $state<string | null>(null);
 	let dropTarget = $state<string | null>(null);
@@ -66,8 +78,23 @@
 		newTaskColumn = columnId;
 		newTaskTitle = '';
 		newTaskDescription = '';
+		newTaskAssignee = '';
 		newTaskPriority = 'medium';
 		isModalOpen = true;
+	}
+
+	function memberLabel(member: { email: string; nome: string | null }) {
+		return member.nome || member.email;
+	}
+
+	function memberFor(userId: string | null) {
+		if (!userId) return null;
+		return members.find((member) => member.user_id === userId) ?? null;
+	}
+
+	function submitAssignee(event: Event) {
+		const select = event.currentTarget as HTMLSelectElement;
+		select.form?.requestSubmit();
 	}
 
 	function closeModal() {
@@ -157,6 +184,7 @@
 				{#each columns as column (column.id)}
 					<section
 						class:drop-active={dropTarget === column.id && draggingTaskId !== null}
+						class:in-progress={column.status === 'in_progress'}
 						class="kanban-column"
 						ondragover={(event) => allowDrop(event, column.id)}
 						ondragleave={() => (dropTarget = null)}
@@ -199,6 +227,29 @@
 									</header>
 									{#if task.description}
 										<p class="task-description">{task.description}</p>
+									{/if}
+									{#if canEditTasks}
+										<form method="POST" action="?/assign" use:enhance class="task-assignee">
+											<input type="hidden" name="task_id" value={task.id} />
+											<label>
+												<span class="sr-only">Responsável por {task.title}</span>
+												<select
+													name="assignee_id"
+													value={task.assignee_id ?? ''}
+													onchange={submitAssignee}
+													aria-label={`Responsável por ${task.title}`}
+												>
+													<option value="">Sem responsável</option>
+													{#each members as member (member.user_id)}
+														<option value={member.user_id}>{memberLabel(member)}</option>
+													{/each}
+												</select>
+											</label>
+										</form>
+									{:else if memberFor(task.assignee_id)}
+										<p class="task-assignee-readonly">
+											◉ {memberLabel(memberFor(task.assignee_id)!)}
+										</p>
 									{/if}
 									<div class="task-meta">
 										<span class={`priority ${priorityClass(task.priority)}`}>
@@ -265,6 +316,15 @@
 				<select name="priority" bind:value={newTaskPriority}>
 					{#each priorityOptions as option (option.value)}
 						<option value={option.value}>{option.label}</option>
+					{/each}
+				</select>
+			</label>
+			<label class="field full">
+				<span>Responsável</span>
+				<select name="assignee_id" bind:value={newTaskAssignee}>
+					<option value="">Sem responsável</option>
+					{#each members as member (member.user_id)}
+						<option value={member.user_id}>{memberLabel(member)}</option>
 					{/each}
 				</select>
 			</label>
@@ -413,6 +473,46 @@
 	.board {
 		display: grid;
 		gap: 1.25rem;
+	}
+
+	.kanban-column.in-progress {
+		border-color: #4a3d9b;
+		background: rgba(120, 89, 255, 0.06);
+	}
+
+	.sr-only {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip: rect(0 0 0 0);
+		white-space: nowrap;
+	}
+
+	.task-assignee {
+		margin: 0.25rem 0 0.55rem;
+	}
+
+	.task-assignee select {
+		width: 100%;
+		border: 1px solid #2b3158;
+		border-radius: 0.6rem;
+		padding: 0.35rem 0.5rem;
+		background: #151a35;
+		color: #b9c3dc;
+		font: 600 0.7rem var(--app-font-display);
+		outline: none;
+	}
+
+	.task-assignee select:focus-visible {
+		border-color: #7859ff;
+		box-shadow: 0 0 0 2px rgba(120, 89, 255, 0.25);
+	}
+
+	.task-assignee-readonly {
+		margin: 0.2rem 0 0.5rem;
+		color: #8f9dbb;
+		font-size: 0.72rem;
 	}
 
 	.kanban-column {

@@ -10,12 +10,19 @@ export type LoginResult = {
 	token_type?: string;
 };
 
-export function authenticateWithPassword(email: string, password: string): Promise<Response> {
+export function authenticateWithPassword(
+	email: string,
+	password: string,
+	extraHeaders: Record<string, string> = {}
+): Promise<Response> {
 	const credentials = new URLSearchParams({ username: email, password });
 
 	return backendFetch('/api/v1/auth/jwt/login', {
 		method: 'POST',
-		headers: { 'content-type': 'application/x-www-form-urlencoded' },
+		headers: {
+			'content-type': 'application/x-www-form-urlencoded',
+			...extraHeaders
+		},
 		body: credentials.toString()
 	});
 }

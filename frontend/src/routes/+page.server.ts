@@ -3,12 +3,14 @@ import type { Actions, PageServerLoad } from './$types';
 import { backendFetch } from '$lib/server/backend';
 
 export type HomePriority = 'low' | 'medium' | 'high' | 'urgent';
+export type HomeColumnStatus = 'backlog' | 'in_progress' | 'review' | 'done';
 
 export type HomeTask = {
 	id: string;
 	column_id: string;
 	title: string;
 	description: string | null;
+	assignee_id: string | null;
 	priority: HomePriority;
 	due_date: string | null;
 	position: number;
@@ -17,18 +19,43 @@ export type HomeTask = {
 export type HomeColumn = {
 	id: string;
 	name: string;
+	status: HomeColumnStatus;
 	position: number;
 	tasks: HomeTask[];
+};
+
+export type HomeMember = {
+	id: string;
+	user_id: string;
+	role: 'owner' | 'admin' | 'member' | 'viewer';
+	email: string;
+	nome: string | null;
 };
 
 export type HomeBoard = {
 	id: string;
 	title: string;
 	description: string | null;
+	owner_id: string;
 	columns: HomeColumn[];
+	members: HomeMember[];
 };
 
 const PRIORITIES: HomePriority[] = ['low', 'medium', 'high', 'urgent'];
+const COLUMN_STATUSES: HomeColumnStatus[] = ['backlog', 'in_progress', 'review', 'done'];
+const MEMBER_ROLES = ['owner', 'admin', 'member', 'viewer'] as const;
+
+function inferColumnStatus(name: string): HomeColumnStatus {
+	const normalized = name.toLocaleLowerCase('pt-BR');
+	if (normalized.includes('conclu') || normalized.includes('finaliz') || normalized.includes('done')) {
+		return 'done';
+	}
+	if (normalized.includes('review') || normalized.includes('revis')) return 'review';
+	if (normalized.includes('andamento') || normalized.includes('progress') || normalized.includes('doing')) {
+		return 'in_progress';
+	}
+	return 'backlog';
+}
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 type BackendRecord = Record<string, unknown>;
@@ -52,6 +79,7 @@ function parseTask(payload: unknown): HomeTask | null {
 		column_id: task.column_id,
 		title: task.title,
 		description: typeof task.description === 'string' ? task.description : null,
+		assignee_id: typeof task.assignee_id === 'string' ? task.assignee_id : null,
 		priority,
 		due_date: typeof task.due_date === 'string' ? task.due_date : null,
 		position: typeof task.position === 'number' ? task.position : 0
@@ -71,9 +99,14 @@ function parseColumn(payload: unknown): HomeColumn | null {
 			})
 		: [];
 
+	const status = COLUMN_STATUSES.includes(column.status as HomeColumnStatus)
+		? (column.status as HomeColumnStatus)
+		: inferColumnStatus(column.name);
+
 	return {
 		id: column.id,
 		name: column.name,
+		status,
 		position: typeof column.position === 'number' ? column.position : 0,
 		tasks: tasks.sort((left, right) => left.position - right.position)
 	};
@@ -92,11 +125,39 @@ function parseBoard(payload: unknown): HomeBoard | null {
 			})
 		: [];
 
+	const members = Array.isArray(board.members)
+		? board.members.flatMap((item) => {
+				const member = asRecord(item);
+				const user = asRecord(member?.user);
+				if (
+					!member ||
+					!user ||
+					typeof member.id !== 'string' ||
+					typeof member.user_id !== 'string' ||
+					typeof user.email !== 'string' ||
+					!MEMBER_ROLES.includes(member.role as (typeof MEMBER_ROLES)[number])
+				) {
+					return [];
+				}
+				return [
+					{
+						id: member.id,
+						user_id: member.user_id,
+						role: member.role as HomeMember['role'],
+						email: user.email,
+						nome: typeof user.nome === 'string' ? user.nome : null
+					}
+				];
+			})
+		: [];
+
 	return {
 		id: board.id,
 		title: board.title,
 		description: typeof board.description === 'string' ? board.description : null,
-		columns: columns.sort((left, right) => left.position - right.position)
+		owner_id: typeof board.owner_id === 'string' ? board.owner_id : '',
+		columns: columns.sort((left, right) => left.position - right.position),
+		members
 	};
 }
 
@@ -111,7 +172,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 	try {
 		const response = await backendFetch('/api/v1/boards', token);
 		if (!response.ok) {
-			return { board: null, unavailable: true };
+			return { board: null, unavailable: true, userId: locals.user?.id ?? null };
 		}
 
 		const payload: unknown = await response.json().catch(() => []);
@@ -122,9 +183,13 @@ export const load: PageServerLoad = async ({ locals }) => {
 				})
 			: [];
 
-		return { board: boards[0] ?? null, unavailable: false };
+		return {
+			board: boards[0] ?? null,
+			unavailable: false,
+			userId: locals.user?.id ?? null
+		};
 	} catch {
-		return { board: null, unavailable: true };
+		return { board: null, unavailable: true, userId: locals.user?.id ?? null };
 	}
 };
 
@@ -157,11 +222,12 @@ export const actions: Actions = {
 		const title = String(formData.get('title') ?? '').trim();
 		const description = String(formData.get('description') ?? '').trim();
 		const columnId = String(formData.get('column_id') ?? '');
+		const rawAssignee = String(formData.get('assignee_id') ?? '');
 		const rawPriority = String(formData.get('priority') ?? 'medium');
 		const priority = PRIORITIES.includes(rawPriority as HomePriority)
 			? (rawPriority as HomePriority)
 			: 'medium';
-		const values = { title, description, column_id: columnId, priority };
+		const values = { title, description, column_id: columnId, priority, assignee_id: rawAssignee };
 
 		if (!title) {
 			return fail(400, { error: 'Informe um título para a tarefa.', values });
@@ -172,6 +238,9 @@ export const actions: Actions = {
 		if (!UUID_PATTERN.test(columnId)) {
 			return fail(400, { error: 'Selecione uma coluna válida.', values });
 		}
+		if (rawAssignee && !UUID_PATTERN.test(rawAssignee)) {
+			return fail(400, { error: 'Selecione um responsável válido.', values });
+		}
 
 		try {
 			const response = await backendFetch('/api/v1/boards/tasks', token, {
@@ -181,7 +250,8 @@ export const actions: Actions = {
 					column_id: columnId,
 					title,
 					description: description || null,
-					priority
+					priority,
+					assignee_id: rawAssignee || null
 				})
 			});
 			if (!response.ok) {
@@ -221,6 +291,35 @@ export const actions: Actions = {
 		}
 
 		return { message: 'Tarefa movida.' };
+	},
+
+	assign: async ({ request, locals }) => {
+		const token = requireToken(locals.token);
+		const formData = await request.formData();
+		const taskId = String(formData.get('task_id') ?? '');
+		const rawAssignee = String(formData.get('assignee_id') ?? '');
+
+		if (!UUID_PATTERN.test(taskId)) {
+			return fail(400, { error: 'Tarefa inválida.' });
+		}
+		if (rawAssignee && !UUID_PATTERN.test(rawAssignee)) {
+			return fail(400, { error: 'Responsável inválido.' });
+		}
+
+		try {
+			const response = await backendFetch(`/api/v1/boards/tasks/${taskId}`, token, {
+				method: 'PATCH',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({ assignee_id: rawAssignee || null })
+			});
+			if (!response.ok) {
+				return fail(response.status, { error: await backendError(response) });
+			}
+		} catch {
+			return fail(503, { error: 'Não foi possível definir o responsável. Tente novamente.' });
+		}
+
+		return { message: 'Responsável atualizado.' };
 	},
 
 	delete: async ({ request, locals }) => {

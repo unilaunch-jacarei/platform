@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
+  import { page } from "$app/state";
   import favicon from "$lib/assets/favicon.svg";
   import type { LayoutData } from "./$types";
   import "$lib/styles/globals.css";
@@ -25,7 +26,15 @@
 {#if data.userId}
   <header class="topbar">
     <a class="logo" href="/">UniLaunch</a>
-    <strong class="topbar-title">Kanban</strong>
+    <nav class="primary-nav" aria-label="Navegação principal">
+      <a href="/" class:active={page.url.pathname === "/"}>Kanban</a>
+      <a href="/acompanhamento" class:active={page.url.pathname.startsWith("/acompanhamento")}>
+        Acompanhamento
+      </a>
+    </nav>
+    <strong class="topbar-title">
+      {page.url.pathname.startsWith("/acompanhamento") ? "Acompanhamento" : "Kanban"}
+    </strong>
     <div class="profile-area">
       <span class="notifications" aria-label="4 notificações">♧<b>4</b></span>
       <form method="POST" action="/logout">
@@ -58,6 +67,29 @@
     text-decoration: none;
   }
 
+  .primary-nav {
+    position: absolute;
+    left: 9.5rem;
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+  }
+
+  .primary-nav a {
+    border-radius: 0.55rem;
+    padding: 0.4rem 0.65rem;
+    color: #7785a3;
+    font-size: 0.78rem;
+    font-weight: 700;
+    text-decoration: none;
+  }
+
+  .primary-nav a:hover,
+  .primary-nav a.active {
+    background: #141a35;
+    color: #e7eaf6;
+  }
+
   .topbar-title {
     position: absolute;
     left: 50%;
@@ -70,6 +102,16 @@
   .profile-area { display: flex; align-items: center; gap: 0.65rem; }
   .notifications { position: relative; display: grid; width: 2.45rem; height: 2.45rem; place-items: center; border: 1px solid #2b315a; border-radius: 50%; color: #70809e; font-size: 1rem; }
   .notifications b { position: absolute; top: -0.3rem; right: -0.18rem; display: grid; width: 1.2rem; height: 1.2rem; place-items: center; border-radius: 50%; background: #744cf0; color: #fff; font-size: 0.63rem; }
+  @media (max-width: 900px) {
+    .topbar-title { display: none; }
+    .primary-nav { position: static; margin-left: auto; margin-right: 1rem; }
+  }
+
+  @media (max-width: 620px) {
+    .primary-nav a:first-child { display: none; }
+    .topbar { padding-inline: 1rem; }
+  }
+
   .avatar {
     display: grid;
     width: 2.5rem;
