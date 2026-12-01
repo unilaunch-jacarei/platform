@@ -8,7 +8,7 @@ from pydantic import (
     field_validator,
 )
 
-from backend.domains.boards.models import BoardRole, TaskPriority
+from backend.domains.boards.models import BoardColumnStatus, BoardRole, TaskPriority
 
 # --- Member Schemas ---
 
@@ -33,6 +33,7 @@ class BoardMemberUserRead(BaseModel):
 
     id: uuid.UUID
     email: str
+    nome: str | None = None
 
 
 class BoardMemberRead(BaseModel):
@@ -56,6 +57,7 @@ class TaskCreate(BaseModel):
     column_id: uuid.UUID
     title: str = Field(min_length=1, max_length=255)
     description: str | None = Field(default=None)
+    assignee_id: uuid.UUID | None = Field(default=None)
     priority: TaskPriority = Field(default=TaskPriority.MEDIUM)
     due_date: datetime | None = Field(default=None)
     position: int = Field(default=0, ge=0)
@@ -74,6 +76,7 @@ class TaskUpdate(BaseModel):
     column_id: uuid.UUID | None = None
     title: str | None = Field(default=None, min_length=1, max_length=255)
     description: str | None = None
+    assignee_id: uuid.UUID | None = None
     priority: TaskPriority | None = None
     due_date: datetime | None = None
     position: int | None = Field(default=None, ge=0)
@@ -93,6 +96,7 @@ class TaskRead(BaseModel):
     column_id: uuid.UUID
     title: str
     description: str | None
+    assignee_id: uuid.UUID | None
     priority: TaskPriority
     due_date: datetime | None
     position: int
@@ -108,6 +112,7 @@ class BoardColumnCreate(BaseModel):
 
     board_id: uuid.UUID
     name: str = Field(min_length=1, max_length=100)
+    status: BoardColumnStatus = Field(default=BoardColumnStatus.BACKLOG)
     position: int = Field(default=0, ge=0)
 
     @field_validator("name", mode="before")
@@ -122,6 +127,7 @@ class BoardColumnUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     name: str | None = Field(default=None, min_length=1, max_length=100)
+    status: BoardColumnStatus | None = None
     position: int | None = Field(default=None, ge=0)
 
     @field_validator("name", mode="before")
@@ -138,6 +144,7 @@ class BoardColumnRead(BaseModel):
     id: uuid.UUID
     board_id: uuid.UUID
     name: str
+    status: BoardColumnStatus
     position: int
     tasks: list[TaskRead] = Field(default_factory=list)
     created_at: datetime

@@ -8,6 +8,7 @@ dependencies = [
     "alembic>=1.16.0",
     "aiosqlite>=0.22.1",
     "argon2-cffi>=23.1.0",
+    "cryptography>=46.0.0",
     "fastapi-users[sqlalchemy]>=15.0.5",
     "httpx>=0.27.0",
     "psycopg[binary]>=3.2.0",
@@ -54,3 +55,8 @@ asyncio_mode = "auto"
 testpaths = ["tests"]
 pythonpath = ["src"]
 addopts = "--cov=backend --cov-report=term-missing --cov-report=html --cov-fail-under=90"
+
+[tool.coverage.run]
+# SQLAlchemy async usa greenlets; sem isso, o coverage perde as linhas
+# executadas depois de cada ``await`` em managers assíncronos.
+concurrency = ["thread", "greenlet"]

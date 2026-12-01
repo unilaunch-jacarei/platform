@@ -9,6 +9,7 @@ from backend.database import get_db
 from backend.domains.boards.models import Board, BoardColumn, BoardMember, BoardRole, Task
 from backend.domains.usuarios.auth import current_active_user
 from backend.domains.usuarios.models import User
+from backend.error import UnprocessableEntityError
 
 ROLE_HIERARCHY: dict[BoardRole, int] = {
     BoardRole.VIEWER: 1,
@@ -86,6 +87,26 @@ async def require_user_board_role(
     """Valida a permissão do usuário para uma operação em um quadro."""
     user_role = await get_user_board_role(session, board_id, current_user)
     return _ensure_allowed_role(user_role, allowed_roles)
+
+
+async def ensure_assignable_user(
+    session: AsyncSession, board_id: uuid.UUID, user_id: uuid.UUID
+) -> None:
+    """Garante que o responsável por uma tarefa já participa do quadro."""
+    owner_id = await session.scalar(select(Board.owner_id).where(Board.id == board_id))
+    if owner_id == user_id:
+        return
+
+    member_role = await session.scalar(
+        select(BoardMember.role).where(
+            BoardMember.board_id == board_id,
+            BoardMember.user_id == user_id,
+        )
+    )
+    if member_role is None:
+        raise UnprocessableEntityError("O responsável precisa ser membro do quadro")
+    if BoardRole(member_role) == BoardRole.VIEWER:
+        raise UnprocessableEntityError("O responsável precisa ter permissão de trabalho no quadro")
 
 
 async def get_column_board_id(session: AsyncSession, column_id: uuid.UUID) -> uuid.UUID:

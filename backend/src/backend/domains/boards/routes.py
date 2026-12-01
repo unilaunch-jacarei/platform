@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.database import get_db
 from backend.domains.boards.dependencies import (
+    ensure_assignable_user,
     get_column_board_id,
     get_task_board_id,
     require_board_role,
@@ -239,6 +240,8 @@ async def create_task(
     await require_user_board_role(
         session, board_id, current_user, [BoardRole.MEMBER, BoardRole.ADMIN, BoardRole.OWNER]
     )
+    if data.assignee_id is not None:
+        await ensure_assignable_user(session, board_id, data.assignee_id)
     task = await board_manager.create_task(session, data, user_id=current_user.id)
     return TaskRead.model_validate(task)
 
@@ -255,6 +258,8 @@ async def update_task(
     await require_user_board_role(
         session, board_id, current_user, [BoardRole.MEMBER, BoardRole.ADMIN, BoardRole.OWNER]
     )
+    if "assignee_id" in data.model_fields_set and data.assignee_id is not None:
+        await ensure_assignable_user(session, board_id, data.assignee_id)
     task = await board_manager.update_task(session, task_id, data, user_id=current_user.id)
     return TaskRead.model_validate(task)
 

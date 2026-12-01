@@ -9,6 +9,7 @@ from sqlalchemy.orm import selectinload
 from backend.domains.boards.models import (
     Board,
     BoardColumn,
+    BoardColumnStatus,
     BoardMember,
     BoardRole,
     Task,
@@ -28,10 +29,10 @@ from backend.domains.usuarios.models import User
 from backend.error import ConflictError, NotFoundError
 
 DEFAULT_BOARD_COLUMNS = [
-    ("A Fazer", 0),
-    ("Em andamento", 1),
-    ("Em review", 2),
-    ("Concluído", 3),
+    ("A Fazer", BoardColumnStatus.BACKLOG, 0),
+    ("Em andamento", BoardColumnStatus.IN_PROGRESS, 1),
+    ("Em review", BoardColumnStatus.REVIEW, 2),
+    ("Concluído", BoardColumnStatus.DONE, 3),
 ]
 
 
@@ -82,8 +83,8 @@ class BoardManager:
 
         # Popula as colunas padrão do Kanban
         default_columns = [
-            BoardColumn(board_id=board.id, name=name, position=pos)
-            for name, pos in DEFAULT_BOARD_COLUMNS
+            BoardColumn(board_id=board.id, name=name, status=status, position=pos)
+            for name, status, pos in DEFAULT_BOARD_COLUMNS
         ]
         session.add_all(default_columns)
 

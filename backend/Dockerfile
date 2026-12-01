@@ -44,6 +44,9 @@ ENV PATH="/app/.venv/bin:$PATH" \
 # Create non-root system user for security
 RUN groupadd -r appuser && useradd -r -g appuser -d /app -s /sbin/nologin appuser
 
+# Diretório de capturas; em compose ele recebe um volume nomeado.
+RUN mkdir -p /var/lib/platform/screenshots && chown -R appuser:appuser /var/lib/platform
+
 # Copy only the compiled virtual environment and code from builder
 COPY --from=builder --chown=appuser:appuser /app/.venv /app/.venv
 COPY --from=builder --chown=appuser:appuser /app/src /app/src

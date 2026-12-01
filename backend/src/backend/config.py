@@ -1,7 +1,10 @@
+import base64
 from functools import lru_cache
 
 from pydantic import Field, computed_field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+DEV_SCREENSHOT_ENCRYPTION_KEY = "dW5pbGF1bmNoLWRldi1zY3JlZW5zaG90LWtleS0zMmI="
 
 
 class Settings(BaseSettings):
@@ -37,6 +40,25 @@ class Settings(BaseSettings):
     metrics_token: str | None = Field(default=None, validation_alias="METRICS_TOKEN")
     lead_retention_days: int = Field(default=365, ge=1, validation_alias="LEAD_RETENTION_DAYS")
 
+    # Capturas de tela do Platform Companion
+    screenshot_dir: str = Field(default="var/screenshots", validation_alias="SCREENSHOT_DIR")
+    screenshot_encryption_key: str = Field(
+        default=DEV_SCREENSHOT_ENCRYPTION_KEY,
+        validation_alias="SCREENSHOT_ENCRYPTION_KEY",
+    )
+    screenshot_max_bytes: int = Field(
+        default=8 * 1024 * 1024,
+        ge=64 * 1024,
+        le=32 * 1024 * 1024,
+        validation_alias="SCREENSHOT_MAX_BYTES",
+    )
+    work_session_stale_seconds: int = Field(
+        default=300,
+        ge=60,
+        le=3600,
+        validation_alias="WORK_SESSION_STALE_SECONDS",
+    )
+
     # JWT and Auth Settings
     jwt_secret: str = Field(
         default="platform-dev-super-secret-jwt-key-32chars!",
@@ -67,6 +89,17 @@ class Settings(BaseSettings):
     smtp_from_email: str | None = Field(default=None, validation_alias="SMTP_FROM_EMAIL")
     smtp_starttls: bool = Field(default=True, validation_alias="SMTP_STARTTLS")
 
+    @field_validator("screenshot_encryption_key")
+    @classmethod
+    def validate_screenshot_encryption_key(cls, value: str) -> str:
+        try:
+            decoded = base64.b64decode(value, validate=True)
+        except (ValueError, TypeError) as exc:
+            raise ValueError("SCREENSHOT_ENCRYPTION_KEY deve ser base64 válido") from exc
+        if len(decoded) != 32:
+            raise ValueError("SCREENSHOT_ENCRYPTION_KEY deve codificar exatamente 32 bytes")
+        return value
+
     @model_validator(mode="after")
     def validate_production_secrets(self) -> "Settings":
         environment = self.environment.lower()
@@ -78,6 +111,13 @@ class Settings(BaseSettings):
             "postgresql+"
         ):
             raise ValueError("DATABASE_URL deve apontar para PostgreSQL em staging e produção")
+        if (
+            environment in {"production", "staging"}
+            and self.screenshot_encryption_key == DEV_SCREENSHOT_ENCRYPTION_KEY
+        ):
+            raise ValueError(
+                "SCREENSHOT_ENCRYPTION_KEY deve ser uma chave própria em staging e produção"
+            )
         if environment == "production":
             if len(self.jwt_secret) < 32 or "dev" in self.jwt_secret.lower():
                 msg = (
