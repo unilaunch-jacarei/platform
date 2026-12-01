@@ -1,0 +1,27 @@
+{
+	"name": "platform-companion",
+	"private": true,
+	"version": "0.1.0",
+	"type": "module",
+	"description": "Aplicativo desktop leve para trabalhar nas tarefas do Platform",
+	"scripts": {
+		"dev": "vite",
+		"build": "vite build",
+		"preview": "vite preview",
+		"check": "svelte-check --tsconfig ./tsconfig.json",
+		"test": "bun test",
+		"tauri": "tauri"
+	},
+	"dependencies": {
+		"@tauri-apps/api": "^2.9.0"
+	},
+	"devDependencies": {
+		"@sveltejs/vite-plugin-svelte": "^7.3.1",
+		"@tauri-apps/cli": "^2.9.0",
+		"@types/bun": "^1.4.2",
+		"svelte": "^5.57.2",
+		"svelte-check": "^4.7.6",
+		"typescript": "^6.0.3",
+		"vite": "^8.3.4"
+	}
+}
