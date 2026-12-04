@@ -11,7 +11,9 @@ backend/
 ├── src/
 │   ├── backend/
 │   │   ├── domains/
-│   │   │   └── usuarios/        # Modelos ORM, schemas Pydantic, manager e rotas
+│   │   │   ├── usuarios/        # Modelos ORM, schemas Pydantic, manager e rotas
+│   │   │   ├── boards/          # Kanban, colunas, tarefas e auditoria
+│   │   │   └── badges/          # Catálogo de conquistas e concessões aos usuários
 │   │   ├── infra/               # Rate limiter (SlowAPI), HMAC e senhas (Argon2)
 │   │   ├── config.py            # Pydantic Settings e validações de produção
 │   │   ├── database.py          # SQLAlchemy 2.0 async engine & sessions
@@ -69,5 +71,12 @@ POST   /api/v1/auth/forgot-password     # Solicitação de recuperação de senh
 POST   /api/v1/auth/reset-password      # Redefinição de senha com token
 GET    /api/v1/usuarios/me              # Perfil do usuário atual autenticado
 PATCH  /api/v1/usuarios/me              # Atualização de perfil
+GET    /api/v1/badges                   # Catálogo de conquistas
+POST   /api/v1/badges                   # Cadastra conquista (moderador)
+PATCH  /api/v1/badges/{id}              # Atualiza conquista (moderador)
+DELETE /api/v1/badges/{id}              # Remove conquista (moderador)
+GET    /api/v1/badges/me                # Conquistas do usuário autenticado
+POST   /api/v1/badges/{id}/conceder     # Concede a conquista a um usuário (moderador)
+GET    /api/v1/badges/{id}/concedidas   # Quem conquistou, com moderador e justificativa
 GET    /health                          # Endpoint de verificação de integridade
 ```
