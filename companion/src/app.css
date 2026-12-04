@@ -1,7 +1,3 @@
-@import '../../frontend/src/lib/styles/0-settings/_themes.css';
-@import '../../frontend/src/lib/styles/0-settings/_typography.css';
-@import '../../frontend/src/lib/styles/0-settings/_radius.css';
-@import '../../frontend/src/lib/styles/0-settings/_shadow.css';
 
 :root {
 	--accent-text: color-mix(in srgb, var(--primary) 45%, var(--foreground));

@@ -7,6 +7,14 @@ O SvelteKit funciona como **BFF (Backend-For-Frontend)**: o navegador conversa e
 ## Estrutura do Projeto
 
 ```text
+package.json                     # Workspace Bun (frontend, companion, packages/*)
+bun.lock
+
+packages/ui/                     # UI compartilhada entre web e Companion
+├── src/BrandIcon.svelte         # Ícone de marca usado nos dois apps
+├── src/unilaunch-app-icon.svg
+└── src/styles/                  # Tokens visuais (themes, typography, radius, shadow)
+
 backend/
 ├── src/
 │   ├── backend/

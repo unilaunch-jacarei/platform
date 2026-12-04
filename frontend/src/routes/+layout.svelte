@@ -3,6 +3,10 @@
   import { page } from "$app/state";
   import favicon from "#lib/assets/favicon.svg";
   import type { LayoutData } from "./$types";
+  import "@unilaunch/ui/styles/themes.css";
+  import "@unilaunch/ui/styles/typography.css";
+  import "@unilaunch/ui/styles/radius.css";
+  import "@unilaunch/ui/styles/shadow.css";
   import "#lib/styles/globals.css";
 
   // Tipagem recomendada no Svelte 5 usando Snippet

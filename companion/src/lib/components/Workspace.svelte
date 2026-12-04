@@ -1,5 +1,5 @@
 <script lang="ts">
-	import BrandIcon from '../../../../frontend/src/lib/components/atoms/BrandIcon/BrandIcon.svelte';
+	import BrandIcon from '@unilaunch/ui/BrandIcon.svelte';
 	import type { ActiveSessionView, Project, Task, User } from '../types';
 	import { normalizeError } from '../api';
 	import { greeting, initials, roleLabel } from '../format';

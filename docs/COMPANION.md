@@ -137,8 +137,8 @@ O cliente do produto deve ser adicionado ao quadro com o papel `viewer` (ou supe
 ## Desenvolvimento e build
 
 ```bash
+bun install   # na raiz do repositório (workspace)
 cd companion
-bun install
 bun run tauri dev        # UI + Rust
 bun run test             # utilitários da UI
 bun run check            # svelte-check
