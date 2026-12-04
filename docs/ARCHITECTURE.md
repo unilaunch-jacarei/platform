@@ -13,7 +13,8 @@ backend/
 │   │   ├── domains/
 │   │   │   ├── usuarios/        # Modelos ORM, schemas Pydantic, manager e rotas
 │   │   │   ├── boards/          # Kanban, colunas, tarefas, responsáveis e auditoria
-│   │   │   └── companion/       # Sessões de trabalho, capturas e painel do cliente
+│   │   │   ├── companion/       # Sessões de trabalho, capturas e painel do cliente
+│   │   │   └── badges/          # Catálogo de conquistas e concessões aos usuários
 │   │   ├── infra/               # Rate limiter (SlowAPI), e-mail, métricas e senhas (Argon2)
 │   │   ├── config.py            # Pydantic Settings e validações de produção
 │   │   ├── database.py          # SQLAlchemy 2.0 async engine & sessions
@@ -105,6 +106,13 @@ GET    /api/v1/usuarios/me              # Perfil do usuário atual autenticado
 PATCH  /api/v1/usuarios/me              # Atualização de perfil
 GET    /api/v1/boards                   # Quadros acessíveis
 PATCH  /api/v1/boards/tasks/{id}        # Inclui responsável e coluna (status)
+GET    /api/v1/badges                   # Catálogo de conquistas
+POST   /api/v1/badges                   # Cadastra conquista (moderador)
+PATCH  /api/v1/badges/{id}              # Atualiza conquista (moderador)
+DELETE /api/v1/badges/{id}              # Remove conquista (moderador)
+GET    /api/v1/badges/me                # Conquistas do usuário autenticado
+POST   /api/v1/badges/{id}/conceder     # Concede a conquista a um usuário (moderador)
+GET    /api/v1/badges/{id}/concedidas   # Quem conquistou, com moderador e justificativa
 GET    /api/v1/companion/projects       # Projetos com contagem de tarefas em andamento
 GET    /api/v1/companion/tasks          # Tarefas atribuídas ao usuário em andamento
 POST   /api/v1/companion/sessions       # Inicia sessão e timer autoritativo
