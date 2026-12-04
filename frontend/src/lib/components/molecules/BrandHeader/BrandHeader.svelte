@@ -1,5 +1,5 @@
 <script lang="ts">
-  import BrandIcon from "#lib/components/atoms/BrandIcon/BrandIcon.svelte";
+  import BrandIcon from "@unilaunch/ui/BrandIcon.svelte";
   import Typography from "#lib/components/atoms/Typography/Typography.svelte";
 
   type BrandHeaderProps = {

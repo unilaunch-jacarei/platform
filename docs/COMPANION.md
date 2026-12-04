@@ -56,6 +56,7 @@ Regras:
 - O tempo é sempre `ended_at - started_at` no servidor. O cliente não informa duração.
 - Sessões sem heartbeat por `WORK_SESSION_STALE_SECONDS` (padrão 300s) são encerradas no último heartbeat, evitando horas infladas após fechar o app ou suspender o computador.
 - Fechar a janela ou usar **Fechar Companion** na bandeja interrompe as capturas e tenta encerrar a sessão no servidor em até 5 segundos. Se o servidor estiver indisponível, ele encerra a sessão pela regra de heartbeat.
+- **Consolidação de horas:** a soma considera apenas sessões encerradas, agrupadas por `user_id` e `board_id`. O usuário vê os próprios totais; owner/admin do quadro vê o total por membro e o total do projeto. Sessões ativas não entram no acumulado. O web é somente leitura — a marcação de ponto pelo navegador foi removida (ver [ADR 0002](adr/0002-companion-fonte-unica-de-horas.md)).
 
 ### Capturas (`screenshots`)
 
@@ -81,6 +82,8 @@ GET  /api/v1/companion/me
 GET  /api/v1/companion/projects
 GET  /api/v1/companion/tasks
 GET  /api/v1/companion/sessions/active
+GET  /api/v1/companion/hours                        (minhas horas por projeto)
+GET  /api/v1/companion/boards/{board_id}/hours      (owner/admin: total por membro)
 POST /api/v1/companion/sessions
 POST /api/v1/companion/sessions/{id}/heartbeat
 POST /api/v1/companion/sessions/{id}/stop
@@ -137,8 +140,8 @@ O cliente do produto deve ser adicionado ao quadro com o papel `viewer` (ou supe
 ## Desenvolvimento e build
 
 ```bash
+bun install   # na raiz do repositório (workspace)
 cd companion
-bun install
 bun run tauri dev        # UI + Rust
 bun run test             # utilitários da UI
 bun run check            # svelte-check

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import { boardProgress, type HomePriority as Priority } from '#lib/boards.ts';
+	import { formatHours } from '#lib/hours.ts';
 	import { tick } from 'svelte';
 	import type { ActionData, PageData } from './$types';
 
@@ -35,42 +36,11 @@
 	);
 	let progress = $derived(boardProgress(columns));
 
-	let activeEntry = $derived(data.activeEntry ?? null);
-	let startedAtMs = $derived(
-		activeEntry ? new Date(activeEntry.started_at).getTime() : null
+	let hourTotals = $derived(data.hourTotals ?? []);
+	let boardHours = $derived(data.boardHours ?? null);
+	let totalOwnSeconds = $derived(
+		hourTotals.reduce((total, item) => total + item.total_duration_seconds, 0)
 	);
-	let now = $state<number | null>(null);
-
-	$effect(() => {
-		if (startedAtMs === null) return;
-		now = Date.now();
-		const interval = setInterval(() => {
-			now = Date.now();
-		}, 1000);
-		return () => clearInterval(interval);
-	});
-
-	let elapsedSeconds = $derived.by(() => {
-		if (!activeEntry || startedAtMs === null) return 0;
-		if (now === null) return activeEntry.duration_seconds;
-		return Math.max(0, Math.floor((now - startedAtMs) / 1000));
-	});
-
-	function formatDuration(totalSeconds: number) {
-		const hours = Math.floor(totalSeconds / 3600);
-		const minutes = Math.floor(totalSeconds % 3600 / 60);
-		const seconds = totalSeconds % 60;
-		return [hours, minutes, seconds]
-			.map((unit) => String(unit).padStart(2, '0'))
-			.join(':');
-	}
-
-	function formatClock(value: string) {
-		const parsed = new Date(value);
-		return Number.isNaN(parsed.getTime())
-			? '--:--'
-			: parsed.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-	}
 
 	let isModalOpen = $state(false);
 	let newTaskColumn = $state('');
@@ -203,27 +173,52 @@
 				<div class="progress"><i style={`width: ${progress}%`}></i></div>
 				<strong>{progress}%</strong>
 			</div>
-			<div class="work-clock" class:running={activeEntry !== null}>
-				{#if activeEntry}
-					<span class="clock-dot" aria-hidden="true"></span>
-					<div class="clock-text">
-						<strong aria-live="polite">{formatDuration(elapsedSeconds)}</strong>
-						<span>
-							em {activeEntry.board_title ?? board.title} desde {formatClock(
-								activeEntry.started_at
-							)}
-						</span>
-					</div>
-					<form method="POST" action="?/stop_work" use:enhance>
-						<button class="clock-action stop" type="submit">Encerrar trabalho</button>
-					</form>
-				{:else}
-					<form method="POST" action="?/start_work" use:enhance>
-						<input type="hidden" name="board_id" value={board.id} />
-						<button class="clock-action start" type="submit">Iniciar trabalho</button>
-					</form>
-				{/if}
+			<div class="work-hours">
+				<strong>{formatHours(totalOwnSeconds)}</strong>
+				<span>acumuladas via Companion</span>
 			</div>
+		</section>
+
+
+		<section class="hours-panel" aria-label="Horas trabalhadas">
+			<details>
+				<summary>Horas por projeto</summary>
+				{#if hourTotals.length > 0}
+					<ul>
+						{#each hourTotals as total (total.board_id)}
+							<li>
+								<strong>{formatHours(total.total_duration_seconds)}</strong>
+								<span>{total.board_title}</span>
+								<small>{total.sessions_count} sessão(ões)</small>
+							</li>
+						{/each}
+					</ul>
+				{:else}
+					<p class="hours-empty">Nenhuma hora encerrada pelo Companion ainda.</p>
+				{/if}
+			</details>
+			{#if boardHours}
+				<details>
+					<summary>Horas da equipe — {boardHours.board_title}</summary>
+					<table>
+						<thead>
+							<tr><th>Pessoa</th><th>Horas</th><th>Sessões</th></tr>
+						</thead>
+						<tbody>
+							{#each boardHours.members as member (member.user.id)}
+								<tr>
+									<td>{member.user.nome ?? member.user.email}</td>
+									<td>{formatHours(member.total_duration_seconds)}</td>
+									<td>{member.sessions_count}</td>
+								</tr>
+							{/each}
+						</tbody>
+					</table>
+					<p class="hours-total">
+						Total do projeto: <strong>{formatHours(boardHours.total_duration_seconds)}</strong>
+					</p>
+				</details>
+			{/if}
 		</section>
 
 		<section class="board-scroll" aria-label="Quadro Kanban">
@@ -515,85 +510,100 @@
 		font-size: 0.9rem;
 	}
 
-	.work-clock {
+	.work-hours {
 		position: absolute;
 		bottom: 2.25rem;
 		left: 1.85rem;
-		display: flex;
-		align-items: center;
-		gap: 0.7rem;
-	}
-
-	.work-clock form {
-		margin: 0;
-	}
-
-	.work-clock .clock-dot {
-		width: 0.55rem;
-		height: 0.55rem;
-		flex: 0 0 auto;
-		border-radius: 50%;
-		background: #22d6fc;
-		box-shadow: 0 0 0 4px rgba(34, 214, 252, 0.14);
-		animation: clock-pulse 1.8s ease-in-out infinite;
-	}
-
-	.clock-text {
 		display: grid;
 		gap: 0.1rem;
 		line-height: 1.05;
 	}
 
-	.clock-text strong {
+	.work-hours strong {
 		color: #fff;
 		font: 700 1rem var(--app-font-mono);
 		letter-spacing: 0.04em;
 	}
 
-	.clock-text span {
-		max-width: 17rem;
-		overflow: hidden;
+	.work-hours span {
 		color: #7085a7;
 		font-size: 0.72rem;
-		text-overflow: ellipsis;
-		white-space: nowrap;
 	}
 
-	.clock-action {
-		border: 1px solid transparent;
-		border-radius: 0.8rem;
-		padding: 0.55rem 0.92rem;
-		font: 700 0.78rem var(--app-font-display);
+	.hours-panel {
+		display: grid;
+		gap: 0.5rem;
+		padding: 0 1.85rem 0.75rem;
+	}
+
+	.hours-panel details {
+		border: 1px solid #232b47;
+		border-radius: 0.9rem;
+		background: #111730;
+		padding: 0.7rem 0.9rem;
+	}
+
+	.hours-panel summary {
 		cursor: pointer;
-		transition:
-			background 0.15s,
-			border-color 0.15s;
+		color: #cdd6f4;
+		font: 600 0.82rem var(--app-font-display);
 	}
 
-	.clock-action.start {
-		background: #7859ff;
+	.hours-panel ul {
+		display: grid;
+		gap: 0.45rem;
+		margin: 0.7rem 0 0;
+		padding: 0;
+		list-style: none;
+	}
+
+	.hours-panel li {
+		display: flex;
+		align-items: baseline;
+		gap: 0.55rem;
+		font-size: 0.82rem;
+	}
+
+	.hours-panel li strong {
 		color: #fff;
 	}
 
-	.clock-action.start:hover {
-		background: #8a70ff;
+	.hours-panel li span {
+		color: #8b9bc0;
 	}
 
-	.clock-action.stop {
-		border-color: #7b3c50;
-		background: #2b1f3c;
-		color: #ff9ca8;
+	.hours-panel li small,
+	.hours-empty,
+	.hours-total {
+		color: #7085a7;
+		font-size: 0.75rem;
 	}
 
-	.clock-action.stop:hover {
-		border-color: #a04961;
-		background: #3a2749;
+	.hours-panel li small {
+		margin-left: auto;
 	}
 
-	@keyframes clock-pulse {
-		50% {
-			opacity: 0.35;
-		}
+	.hours-panel table {
+		width: 100%;
+		margin-top: 0.7rem;
+		border-collapse: collapse;
+		font-size: 0.8rem;
+	}
+
+	.hours-panel th,
+	.hours-panel td {
+		padding: 0.35rem 0;
+		border-bottom: 1px solid #232b47;
+		text-align: left;
+	}
+
+	.hours-panel th {
+		color: #7085a7;
+		font-weight: 500;
+	}
+
+	.hours-total {
+		margin: 0.6rem 0 0;
 	}
 
 	.board-scroll {
@@ -967,9 +977,13 @@
 			bottom: 1.2rem;
 		}
 
-		.work-clock {
+		.work-hours {
 			position: static;
 			margin-top: 1.1rem;
+		}
+
+		.hours-panel {
+			padding: 0 1.15rem 0.75rem;
 		}
 
 		.progress {

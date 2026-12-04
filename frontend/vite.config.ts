@@ -12,5 +12,11 @@ export default defineConfig({
       },
       adapter: adapter()
     })
-  ]
+  ],
+  ssr: {
+    noExternal: ['@unilaunch/ui']
+  },
+  optimizeDeps: {
+    exclude: ['@unilaunch/ui']
+  }
 });

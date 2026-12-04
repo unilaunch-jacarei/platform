@@ -75,6 +75,7 @@ def test_production_secret_validation():
         SMTP_HOST="smtp.example.com",
         SMTP_FROM_EMAIL="contato@example.com",
         SCREENSHOT_ENCRYPTION_KEY="cHJvZC1zY3JlZW5zaG90LWtleS0zMi1ieXRlcy1sb24=",
+        BADGE_SIGNING_KEY="cHJvZC1iYWRnZS1zaWduaW5nLWtleS0zMi1ieXRlcyE=",
     )
     assert valid_settings.environment == "production"
 
@@ -112,6 +113,7 @@ def test_production_secret_validation():
             SMTP_HOST="smtp.example.com",
             SMTP_FROM_EMAIL="contato@example.com",
             SCREENSHOT_ENCRYPTION_KEY="cHJvZC1zY3JlZW5zaG90LWtleS0zMi1ieXRlcy1sb24=",
+            BADGE_SIGNING_KEY="cHJvZC1iYWRnZS1zaWduaW5nLWtleS0zMi1ieXRlcyE=",
         )
 
     with pytest.raises(ValidationError, match="RATE_LIMIT_STORAGE_URI"):
@@ -126,6 +128,7 @@ def test_production_secret_validation():
             SMTP_HOST="smtp.example.com",
             SMTP_FROM_EMAIL="contato@example.com",
             SCREENSHOT_ENCRYPTION_KEY="cHJvZC1zY3JlZW5zaG90LWtleS0zMi1ieXRlcy1sb24=",
+            BADGE_SIGNING_KEY="cHJvZC1iYWRnZS1zaWduaW5nLWtleS0zMi1ieXRlcyE=",
         )
 
     with pytest.raises(ValidationError, match="SMTP_HOST e SMTP_FROM_EMAIL"):
@@ -140,6 +143,7 @@ def test_production_secret_validation():
             SMTP_HOST="",
             SMTP_FROM_EMAIL="",
             SCREENSHOT_ENCRYPTION_KEY="cHJvZC1zY3JlZW5zaG90LWtleS0zMi1ieXRlcy1sb24=",
+            BADGE_SIGNING_KEY="cHJvZC1iYWRnZS1zaWduaW5nLWtleS0zMi1ieXRlcyE=",
         )
 
 

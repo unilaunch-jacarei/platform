@@ -41,6 +41,7 @@ class BadgeCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     name: str = Field(min_length=1, max_length=100)
+    board_id: uuid.UUID | None = None
     description: str | None = None
     icon: str | None = Field(default=None, max_length=64)
     image_url: str | None = Field(default=None, max_length=500)
@@ -80,6 +81,8 @@ class BadgeRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: uuid.UUID
+    board_id: uuid.UUID | None
+    created_by_id: uuid.UUID | None
     name: str
     description: str | None
     icon: str | None
@@ -120,8 +123,46 @@ class UserBadgeRead(BaseModel):
     awarded_at: datetime
     awarded_by_id: uuid.UUID | None
     justification: str | None
+    signature: str | None = None
+    signature_algorithm: str | None = None
+    signature_key_id: str | None = None
     badge: BadgeRead | None = None
     user: BadgeAwardUserRead | None = None
+
+    @field_validator("awarded_at")
+    @classmethod
+    def normalize_datetime(cls, value: datetime) -> datetime:
+        if value.tzinfo is None:
+            return value.replace(tzinfo=UTC)
+        return value.astimezone(UTC)
+
+
+class BadgePublicKeyRead(BaseModel):
+    """Chave pública para verificação independente dos certificados."""
+
+    algorithm: str
+    key_id: str
+    public_key: str
+
+
+class BadgeCertificateRead(BaseModel):
+    """Certificado verificável de uma concessão."""
+
+    award_id: uuid.UUID
+    badge_id: uuid.UUID
+    badge_name: str
+    board_id: uuid.UUID | None
+    user_id: uuid.UUID
+    awarded_at: datetime
+    awarded_by_id: uuid.UUID | None
+    justification: str | None
+    grant_type: BadgeGrantType
+    signature: str | None
+    signature_algorithm: str | None
+    signature_key_id: str | None
+    public_key: str
+    payload: dict[str, object]
+    valid: bool
 
     @field_validator("awarded_at")
     @classmethod

@@ -7,6 +7,14 @@ O SvelteKit funciona como **BFF (Backend-For-Frontend)**: o navegador conversa e
 ## Estrutura do Projeto
 
 ```text
+package.json                     # Workspace Bun (frontend, companion, packages/*)
+bun.lock
+
+packages/ui/                     # UI compartilhada entre web e Companion
+├── src/BrandIcon.svelte         # Ícone de marca usado nos dois apps
+├── src/unilaunch-app-icon.svg
+└── src/styles/                  # Tokens visuais (themes, typography, radius, shadow)
+
 backend/
 ├── src/
 │   ├── backend/
@@ -14,7 +22,7 @@ backend/
 │   │   │   ├── usuarios/        # Modelos ORM, schemas Pydantic, manager e rotas
 │   │   │   ├── boards/          # Kanban, colunas, tarefas, responsáveis e auditoria
 │   │   │   ├── companion/       # Sessões por tarefa, capturas e painel do cliente
-│   │   │   ├── ponto/           # Ponto manual por projeto
+│   │   │   ├── ponto/           # Ponto legado (contabilização migrou para o Companion)
 │   │   │   ├── badges/          # Catálogo de conquistas e concessões aos usuários
 │   │   │   └── leads/           # Captação e catálogos de leads
 │   │   ├── infra/               # Rate limiter (SlowAPI), e-mail e métricas
@@ -49,11 +57,11 @@ companion/                       # Platform Companion (Rust + Tauri 2)
 | Domínio | Responsabilidade |
 | --- | --- |
 | Boards | Projetos, tarefas, status de colunas, permissões e auditoria. O dashboard usa o status da coluna para calcular o progresso. |
-| Ponto | Registro manual de tempo por usuário e projeto. O registro fica aberto até o encerramento explícito. |
-| Companion | Sessão por tarefa atribuída e em andamento, com heartbeat, encerramento por inatividade e evidências. |
-| Badges | Catálogo de conquistas, critérios cadastrados e concessões. A avaliação automática de critérios de tempo está pendente. |
+| Ponto | **Descontinuado na interface.** Os endpoints e a tabela seguem como legado, sem uso pelo web. |
+| Companion | Sessão por tarefa atribuída e em andamento, com heartbeat, encerramento por inatividade e evidências. É a **fonte única de horas trabalhadas**. |
+| Badges | Catálogo de conquistas automáticas (critério mensurável) e por mérito. Conquistas de projeto podem ser criadas/concedidas por owner/admin; globais, pelo moderador. Cada concessão recebe um certificado Ed25519 verificável. A avaliação automática de critérios de tempo está pendente. |
 
-Ponto e Companion reutilizam a hierarquia de permissões de Boards e calculam a duração no servidor. Cada fluxo aceita um intervalo ativo por usuário, de forma independente. Um usuário pode manter os dois ativos ao mesmo tempo, por isso somar as duas fontes diretamente pode contar as mesmas horas duas vezes. Antes de usar horas para relatórios ou concessões automáticas, é preciso definir como tratar períodos sobrepostos e quais registros contam para cada finalidade.
+O Companion reutiliza a hierarquia de permissões de Boards e calcula a duração no servidor. A consolidação soma as sessões **encerradas** por usuário e projeto (`GET /api/v1/companion/hours`). Owner e admin do quadro também veem o total por membro e o total do projeto (`GET /api/v1/companion/boards/{board_id}/hours`); member, viewer e não membros recebem 403. O web é somente leitura: iniciar e encerrar horas é exclusivo do Companion. Ver [ADR 0002](adr/0002-companion-fonte-unica-de-horas.md).
 
 ## Zero-trust e o Companion
 

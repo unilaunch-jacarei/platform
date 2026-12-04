@@ -1,6 +1,6 @@
 # ADR 0001 — Contagem de horas entre Ponto e Companion
 
-- **Status:** aceito
+- **Status:** substituído por [ADR 0002](0002-companion-fonte-unica-de-horas.md)
 - **Data:** 2026-12-04
 - **Contexto relacionado:** [ARCHITECTURE.md](../ARCHITECTURE.md#responsabilidades-dos-domínios)
 

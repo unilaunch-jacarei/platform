@@ -79,9 +79,9 @@ configuração e exigem uma URL PostgreSQL explícita.
 Requisitos: [Bun](https://bun.sh/).
 
 ```bash
+bun install   # na raiz do repositório (workspace)
 cd frontend
 cp .env.example .env
-bun install
 bun run dev
 ```
 
@@ -119,8 +119,8 @@ sudo apt-get install pkg-config libclang-dev libxcb1-dev libxrandr-dev libdbus-1
 Com backend e frontend no ar:
 
 ```bash
+bun install   # na raiz do repositório (workspace)
 cd companion
-bun install
 bun run tauri dev
 ```
 
