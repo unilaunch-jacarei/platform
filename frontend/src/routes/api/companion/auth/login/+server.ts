@@ -1,12 +1,12 @@
-import { env } from '$env/dynamic/private';
+import { INTERNAL_SECRET } from '$app/env/private';
 import { json } from '@sveltejs/kit';
-import { authenticateWithPassword } from '$lib/server/session';
-import { createClientIpHeaders } from '$lib/server/client-ip';
+import { authenticateWithPassword } from '#lib/server/session.ts';
+import { createClientIpHeaders } from '#lib/server/client-ip.ts';
 import type { RequestHandler } from './$types';
 
 function clientIpHeaders(ip: string): Record<string, string> {
 	try {
-		return env.INTERNAL_SECRET ? createClientIpHeaders(ip, env.INTERNAL_SECRET) : {};
+		return INTERNAL_SECRET ? createClientIpHeaders(ip, INTERNAL_SECRET) : {};
 	} catch {
 		return {};
 	}
@@ -58,10 +58,8 @@ export const POST: RequestHandler = async ({ request, getClientAddress }) => {
 			);
 		}
 
-		const payload = (await response.json().catch(() => null)) as {
-			access_token?: unknown;
-			token_type?: unknown;
-		} | null;
+		const payload = await response.json().catch(() => null) as { access_token?: unknown; token_type?: unknown } | null;
+
 		if (typeof payload?.access_token !== 'string') {
 			return json(
 				{ error: 'resposta inválida do serviço de autenticação' },

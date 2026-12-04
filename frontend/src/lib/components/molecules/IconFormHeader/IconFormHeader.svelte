@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
-  import IconContainer from "$lib/components/atoms/IconContainer/IconContainer.svelte";
-  import Typography from "$lib/components/atoms/Typography/Typography.svelte";
+  import IconContainer from "#lib/components/atoms/IconContainer/IconContainer.svelte";
+  import Typography from "#lib/components/atoms/Typography/Typography.svelte";
 
   type IconFormHeaderProps = {
     title: string;

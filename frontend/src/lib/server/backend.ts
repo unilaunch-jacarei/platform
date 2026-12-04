@@ -1,6 +1,6 @@
-import { env } from '$env/dynamic/private';
+import { BACKEND_URL as configuredBackendUrl } from '$app/env/private';
 
-export const BACKEND_URL = env.BACKEND_URL ?? 'http://127.0.0.1:3000';
+export const BACKEND_URL = configuredBackendUrl ?? 'http://127.0.0.1:3000';
 
 /**
  * Faz requests server-to-server seguras contra a API FastAPI do backend.

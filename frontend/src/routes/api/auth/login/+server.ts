@@ -1,6 +1,6 @@
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
-import { authenticateWithPassword, setSessionCookie, type LoginResult } from '$lib/server/session';
+import { authenticateWithPassword, setSessionCookie, type LoginResult } from '#lib/server/session.ts';
 
 export const POST: RequestHandler = async ({ request, cookies }) => {
 	const { email, password, remember } = await request.json().catch(() => ({}));

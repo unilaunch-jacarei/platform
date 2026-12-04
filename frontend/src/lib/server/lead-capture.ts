@@ -1,4 +1,4 @@
-import type { LeadFormValues, StudentLeadFormValues, StudentLeadPayload } from '$lib/lead-form';
+import type { LeadFormValues, StudentLeadFormValues, StudentLeadPayload } from '#lib/lead-form.ts';
 import { createClientIpHeaders } from './client-ip';
 
 export function getRequestId(request: Request): string {

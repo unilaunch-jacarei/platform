@@ -1,7 +1,7 @@
 <script lang="ts">
-	import BrandIcon from '$lib/components/atoms/BrandIcon/BrandIcon.svelte';
-	import BackLink from '$lib/components/molecules/BackLink/BackLink.svelte';
-	import PolicySection from '$lib/components/molecules/PolicySection/PolicySection.svelte';
+	import BrandIcon from '#lib/components/atoms/BrandIcon/BrandIcon.svelte';
+	import BackLink from '#lib/components/molecules/BackLink/BackLink.svelte';
+	import PolicySection from '#lib/components/molecules/PolicySection/PolicySection.svelte';
 
 	const sections = [
 		{ id: 'escopo', label: 'Escopo' },

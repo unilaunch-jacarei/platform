@@ -1,9 +1,9 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import { page } from "$app/state";
-  import favicon from "$lib/assets/favicon.svg";
+  import favicon from "#lib/assets/favicon.svg";
   import type { LayoutData } from "./$types";
-  import "$lib/styles/globals.css";
+  import "#lib/styles/globals.css";
 
   // Tipagem recomendada no Svelte 5 usando Snippet
   let { children, data }: { children: Snippet; data: LayoutData } = $props();

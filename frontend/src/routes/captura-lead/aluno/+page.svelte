@@ -1,7 +1,7 @@
 <script lang="ts">
-	import CenteredContent from '$lib/components/layouts/CenteredContent/CenteredContent.svelte';
-	import BrandLogoSection from '$lib/components/organisms/BrandLogoSection/BrandLogoSection.svelte';
-	import StudentLeadCaptureForm from '$lib/components/organisms/StudentLeadCaptureForm/StudentLeadCaptureForm.svelte';
+	import CenteredContent from '#lib/components/layouts/CenteredContent/CenteredContent.svelte';
+	import BrandLogoSection from '#lib/components/organisms/BrandLogoSection/BrandLogoSection.svelte';
+	import StudentLeadCaptureForm from '#lib/components/organisms/StudentLeadCaptureForm/StudentLeadCaptureForm.svelte';
 
 	let { data, form } = $props();
 </script>

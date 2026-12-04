@@ -1,6 +1,6 @@
 <!-- src/lib/components/molecules/FormButton/FormButton.svelte -->
 <script lang="ts">
-  import Button from "$lib/components/atoms/Button/Button.svelte";
+  import Button from "#lib/components/atoms/Button/Button.svelte";
   import type { Snippet } from "svelte";
 
   type FormButtonProps = {

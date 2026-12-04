@@ -1,13 +1,13 @@
 <script lang="ts">
   import { enhance } from "$app/forms";
-  import FormField from "$lib/components/molecules/FormField/FormField.svelte";
-  import FormHeader from "$lib/components/molecules/FormHeader/FormHeader.svelte";
-  import FormFooter from "$lib/components/molecules/FormFooter/FormFooter.svelte";
+  import FormField from "#lib/components/molecules/FormField/FormField.svelte";
+  import FormHeader from "#lib/components/molecules/FormHeader/FormHeader.svelte";
+  import FormFooter from "#lib/components/molecules/FormFooter/FormFooter.svelte";
   import FormCheckbox from "../../molecules/FormCheckbox/FormCheckbox.svelte";
   import Card from "../../layouts/Card/Card.svelte";
-  import FormButton from "$lib/components/molecules/FormButton/FormButton.svelte";
-  import FormAlert from "$lib/components/molecules/FormAlert/FormAlert.svelte";
-  import { trackFormSubmission, type FormState } from "$lib/forms";
+  import FormButton from "#lib/components/molecules/FormButton/FormButton.svelte";
+  import FormAlert from "#lib/components/molecules/FormAlert/FormAlert.svelte";
+  import { trackFormSubmission, type FormState } from "#lib/forms.ts";
 
   let submitting = $state(false);
   let { form }: { form: FormState } = $props();

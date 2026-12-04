@@ -1,5 +1,5 @@
 <script lang="ts">
-  import BrandHeader from "$lib/components/molecules/BrandHeader/BrandHeader.svelte";
+  import BrandHeader from "#lib/components/molecules/BrandHeader/BrandHeader.svelte";
 
   type BrandLogoSectionProps = {
     title?: string;

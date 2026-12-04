@@ -1,27 +1,27 @@
 <!-- src/routes/playground/+page.svelte -->
 <script lang="ts">
   // Layouts
-  import Card from "$lib/components/layouts/Card/Card.svelte";
-  import CenteredContent from "$lib/components/layouts/CenteredContent/CenteredContent.svelte";
+  import Card from "#lib/components/layouts/Card/Card.svelte";
+  import CenteredContent from "#lib/components/layouts/CenteredContent/CenteredContent.svelte";
 
   // Átomos
-  import Typography from "$lib/components/atoms/Typography/Typography.svelte";
-  import Button from "$lib/components/atoms/Button/Button.svelte";
-  import Input from "$lib/components/atoms/Input/Input.svelte";
-  import Checkbox from "$lib/components/atoms/Checkbox/Checkbox.svelte";
-  import BrandIcon from "$lib/components/atoms/BrandIcon/BrandIcon.svelte";
+  import Typography from "#lib/components/atoms/Typography/Typography.svelte";
+  import Button from "#lib/components/atoms/Button/Button.svelte";
+  import Input from "#lib/components/atoms/Input/Input.svelte";
+  import Checkbox from "#lib/components/atoms/Checkbox/Checkbox.svelte";
+  import BrandIcon from "#lib/components/atoms/BrandIcon/BrandIcon.svelte";
 
   // Moléculas
-  import FormField from "$lib/components/molecules/FormField/FormField.svelte";
-  import FormHeader from "$lib/components/molecules/FormHeader/FormHeader.svelte";
-  import FormFooter from "$lib/components/molecules/FormFooter/FormFooter.svelte";
-  import FormCheckbox from "$lib/components/molecules/FormCheckbox/FormCheckbox.svelte";
-  import BrandHeader from "$lib/components/molecules/BrandHeader/BrandHeader.svelte";
+  import FormField from "#lib/components/molecules/FormField/FormField.svelte";
+  import FormHeader from "#lib/components/molecules/FormHeader/FormHeader.svelte";
+  import FormFooter from "#lib/components/molecules/FormFooter/FormFooter.svelte";
+  import FormCheckbox from "#lib/components/molecules/FormCheckbox/FormCheckbox.svelte";
+  import BrandHeader from "#lib/components/molecules/BrandHeader/BrandHeader.svelte";
 
   // Organismos
-  import LoginForm from "$lib/components/organisms/LoginForm/LoginForm.svelte";
-  import RegisterForm from "$lib/components/organisms/RegisterForm/RegisterForm.svelte";
-  import BrandLogoSection from "$lib/components/organisms/BrandLogoSection/BrandLogoSection.svelte";
+  import LoginForm from "#lib/components/organisms/LoginForm/LoginForm.svelte";
+  import RegisterForm from "#lib/components/organisms/RegisterForm/RegisterForm.svelte";
+  import BrandLogoSection from "#lib/components/organisms/BrandLogoSection/BrandLogoSection.svelte";
 
   let checkboxState = $state(true);
   let formCheckboxState = $state(false);
