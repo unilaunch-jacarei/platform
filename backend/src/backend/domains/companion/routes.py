@@ -19,12 +19,14 @@ from backend.database import get_db
 from backend.domains.companion.manager import companion_manager
 from backend.domains.companion.schemas import (
     BoardScreenshotsRead,
+    BoardWorkHoursRead,
     CompanionProjectRead,
     CompanionTaskRead,
     CompanionUserRead,
     HeartbeatRead,
     ScreenshotRead,
     StartWorkRequest,
+    WorkHourTotalRead,
     WorkSessionRead,
 )
 from backend.domains.companion.storage import ScreenshotStorage
@@ -71,6 +73,25 @@ async def list_companion_tasks(
 ) -> list[CompanionTaskRead]:
     """Lista somente tarefas atribuídas ao usuário em colunas de andamento."""
     return await companion_manager.list_in_progress_tasks(session, current_user)
+
+
+@companion_router.get("/hours", response_model=list[WorkHourTotalRead])
+async def list_my_work_hours(
+    current_user: CurrentUser,
+    session: DatabaseSession,
+) -> list[WorkHourTotalRead]:
+    """Total acumulado de horas encerradas do usuário, por projeto."""
+    return await companion_manager.user_hours(session, current_user)
+
+
+@companion_router.get("/boards/{board_id}/hours", response_model=BoardWorkHoursRead)
+async def list_board_work_hours(
+    board_id: uuid.UUID,
+    current_user: CurrentUser,
+    session: DatabaseSession,
+) -> BoardWorkHoursRead:
+    """Total do projeto por membro; restrito a owner/admin do quadro."""
+    return await companion_manager.board_hours(session, current_user, board_id)
 
 
 @companion_router.get("/sessions/active", response_model=WorkSessionRead | None)
