@@ -18,22 +18,29 @@ export const handle: Handle = async ({ event, resolve }) => {
 	}
 
 	const sessionToken = event.cookies.get('session_token');
+	const isScreenshotContent = pathname.startsWith('/api/screenshots/');
 	let sessionUnavailable = false;
 	event.locals.user = null;
 
 	if (sessionToken) {
-		const session = await resolveSession<User>(sessionToken, (token) =>
-			backendFetch('/api/v1/usuarios/me', token)
-		);
-
-		if (session.status === 'authenticated') {
-			event.locals.user = session.user;
-			event.locals.userId = session.user.id;
+		if (isScreenshotContent) {
+			// O backend valida o JWT e a participação no quadro ao servir a imagem.
+			// Evita um GET /usuarios/me por imagem e o respectivo rate limit.
 			event.locals.token = sessionToken;
-		} else if (session.status === 'invalid') {
-			event.cookies.delete('session_token', { path: '/' });
 		} else {
-			sessionUnavailable = true;
+			const session = await resolveSession<User>(sessionToken, (token) =>
+				backendFetch('/api/v1/usuarios/me', token)
+			);
+
+			if (session.status === 'authenticated') {
+				event.locals.user = session.user;
+				event.locals.userId = session.user.id;
+				event.locals.token = sessionToken;
+			} else if (session.status === 'invalid') {
+				event.cookies.delete('session_token', { path: '/' });
+			} else {
+				sessionUnavailable = true;
+			}
 		}
 	}
 

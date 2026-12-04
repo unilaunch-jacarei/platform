@@ -36,6 +36,15 @@ class BoardRole(StrEnum):
     VIEWER = "viewer"
 
 
+class BoardColumnStatus(StrEnum):
+    """Semântica da coluna, independente do nome escolhido pelo quadro."""
+
+    BACKLOG = "backlog"
+    IN_PROGRESS = "in_progress"
+    REVIEW = "review"
+    DONE = "done"
+
+
 class Board(Base):
     __tablename__ = "boards"
 
@@ -113,6 +122,12 @@ class BoardMember(Base):
 
 class BoardColumn(Base):
     __tablename__ = "board_columns"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('backlog', 'in_progress', 'review', 'done')",
+            name="ck_board_columns_status",
+        ),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(GUID(), primary_key=True, default=uuid.uuid4)
     board_id: Mapped[uuid.UUID] = mapped_column(
@@ -122,6 +137,12 @@ class BoardColumn(Base):
         index=True,
     )
     name: Mapped[str] = mapped_column(String(100), nullable=False)
+    status: Mapped[str] = mapped_column(
+        String(20),
+        nullable=False,
+        default=BoardColumnStatus.BACKLOG,
+        server_default=BoardColumnStatus.BACKLOG,
+    )
     position: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=datetime.now, server_default=func.now(), nullable=False
@@ -158,6 +179,12 @@ class Task(Base):
     )
     title: Mapped[str] = mapped_column(String(255), nullable=False)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    assignee_id: Mapped[uuid.UUID | None] = mapped_column(
+        GUID(),
+        ForeignKey("usuarios.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
     priority: Mapped[str] = mapped_column(
         String(20),
         nullable=False,
@@ -178,18 +205,20 @@ class Task(Base):
     )
 
     column: Mapped[BoardColumn] = relationship(back_populates="tasks", lazy="raise")
+    assignee: Mapped["User | None"] = relationship(lazy="raise")
 
 
 class TaskAuditLog(Base):
     __tablename__ = "task_audit_logs"
 
     id: Mapped[uuid.UUID] = mapped_column(GUID(), primary_key=True, default=uuid.uuid4)
-    task_id: Mapped[uuid.UUID] = mapped_column(
+    task_id: Mapped[uuid.UUID | None] = mapped_column(
         GUID(),
-        ForeignKey("tasks.id", ondelete="CASCADE"),
-        nullable=False,
+        ForeignKey("tasks.id", ondelete="SET NULL"),
+        nullable=True,
         index=True,
     )
+    task_title: Mapped[str | None] = mapped_column(String(255), nullable=True)
     user_id: Mapped[uuid.UUID] = mapped_column(
         GUID(),
         ForeignKey("usuarios.id", ondelete="RESTRICT"),

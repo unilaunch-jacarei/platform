@@ -58,6 +58,14 @@ Quando o UniLaunch fecha projetos B2B, abrimos editais internos. Os critérios s
 
 Quem provou sua capacidade em projetos sociais passa a ter acesso a oportunidades remuneradas — e clientes podem descobrir talentos júnior já preparados para trabalhar em equipe.
 
+### Platform Companion
+
+Para quem desenvolve, criamos o **Platform Companion**: um aplicativo desktop leve em **Rust/Tauri**, com a mesma conta do Platform. Ele lista os projetos do desenvolvedor e apenas as tarefas atribuídas a ele que estão em andamento, inicia um cronômetro contabilizado pelo servidor e envia capturas periódicas da tela enquanto o trabalho acontece.
+
+O cliente do projeto acompanha as evidências no painel web, agrupadas por tarefa, com tempo registrado e acesso restrito aos membros do quadro. As capturas são criptografadas em repouso e nunca ficam públicas.
+
+Saiba mais em [docs/COMPANION.md](docs/COMPANION.md).
+
 ## Engenharia de sobrevivência
 
 Somos um projeto sem fins lucrativos e sem financiamento de risco. Para nós, alta performance não é luxo: é condição de existência.

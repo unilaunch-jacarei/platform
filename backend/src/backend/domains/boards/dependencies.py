@@ -1,5 +1,3 @@
-# ruff: noqa: I001
-
 import uuid
 from typing import Annotated, Callable, Coroutine, Sequence
 
@@ -8,10 +6,10 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.database import get_db
-from backend.domains.boards.models import Board, BoardMember, BoardRole
-from backend.domains.boards.models import BoardColumn, Task
+from backend.domains.boards.models import Board, BoardColumn, BoardMember, BoardRole, Task
 from backend.domains.usuarios.auth import current_active_user
 from backend.domains.usuarios.models import User
+from backend.error import UnprocessableEntityError
 
 ROLE_HIERARCHY: dict[BoardRole, int] = {
     BoardRole.VIEWER: 1,
@@ -59,15 +57,10 @@ async def get_user_board_role(
     return BoardRole(role_str)
 
 
-async def require_user_board_role(
-    session: AsyncSession,
-    board_id: uuid.UUID,
-    current_user: User,
-    allowed_roles: Sequence[BoardRole],
+def _ensure_allowed_role(
+    user_role: BoardRole | None, allowed_roles: Sequence[BoardRole]
 ) -> BoardRole:
-    """Valida a permissão do usuário para uma operação em um quadro."""
-    user_role = await get_user_board_role(session, board_id, current_user)
-
+    """Valida se o papel do usuário satisfaz alguma das permissões exigidas."""
     if user_role is None:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -83,6 +76,37 @@ async def require_user_board_role(
         )
 
     return user_role
+
+
+async def require_user_board_role(
+    session: AsyncSession,
+    board_id: uuid.UUID,
+    current_user: User,
+    allowed_roles: Sequence[BoardRole],
+) -> BoardRole:
+    """Valida a permissão do usuário para uma operação em um quadro."""
+    user_role = await get_user_board_role(session, board_id, current_user)
+    return _ensure_allowed_role(user_role, allowed_roles)
+
+
+async def ensure_assignable_user(
+    session: AsyncSession, board_id: uuid.UUID, user_id: uuid.UUID
+) -> None:
+    """Garante que o responsável por uma tarefa já participa do quadro."""
+    owner_id = await session.scalar(select(Board.owner_id).where(Board.id == board_id))
+    if owner_id == user_id:
+        return
+
+    member_role = await session.scalar(
+        select(BoardMember.role).where(
+            BoardMember.board_id == board_id,
+            BoardMember.user_id == user_id,
+        )
+    )
+    if member_role is None:
+        raise UnprocessableEntityError("O responsável precisa ser membro do quadro")
+    if BoardRole(member_role) == BoardRole.VIEWER:
+        raise UnprocessableEntityError("O responsável precisa ter permissão de trabalho no quadro")
 
 
 async def get_column_board_id(session: AsyncSession, column_id: uuid.UUID) -> uuid.UUID:
@@ -125,23 +149,6 @@ def require_board_role(
         session: Annotated[AsyncSession, Depends(get_db)],
     ) -> BoardRole:
         user_role = await get_user_board_role(session, board_id, current_user)
-
-        if user_role is None:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Você não é membro deste quadro",
-            )
-
-        # Checa se a role do usuário satisfaz alguma das permissões necessárias
-        user_level = ROLE_HIERARCHY[user_role]
-        min_required_level = min(ROLE_HIERARCHY[role] for role in allowed_roles)
-
-        if user_level < min_required_level:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Você não possui permissão suficiente para esta operação",
-            )
-
-        return user_role
+        return _ensure_allowed_role(user_role, allowed_roles)
 
     return dependency
