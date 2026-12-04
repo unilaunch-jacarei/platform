@@ -48,7 +48,7 @@ bun run tauri build
 
 Os artefatos ficam em `src-tauri/target/release/bundle/`.
 
-A interface reutiliza a marca e os estilos de base do frontend e segue a referência do Figma em `base_estilo/`. Quando o ícone compartilhado mudar, rode `bun run tauri icon ../frontend/src/lib/assets/unilaunch-app-icon.svg` em `companion/` para atualizar os ícones nativos.
+A interface reutiliza a marca e os estilos de base do frontend e segue a referência do Figma (o protótipo local fica em `base_estilo/`, que não é versionado). Quando o ícone compartilhado mudar, rode `bun run tauri icon ../frontend/src/lib/assets/unilaunch-app-icon.svg` em `companion/` para atualizar os ícones nativos.
 
 ## Qualidade
 
