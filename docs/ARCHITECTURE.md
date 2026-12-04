@@ -105,6 +105,10 @@ GET    /api/v1/usuarios/me              # Perfil do usuário atual autenticado
 PATCH  /api/v1/usuarios/me              # Atualização de perfil
 GET    /api/v1/boards                   # Quadros acessíveis
 PATCH  /api/v1/boards/tasks/{id}        # Inclui responsável e coluna (status)
+GET    /api/v1/ponto/ativo              # Registro de ponto em aberto do usuário
+POST   /api/v1/ponto/iniciar            # Abre o registro de ponto em um projeto
+POST   /api/v1/ponto/encerrar           # Encerra o registro ativo e calcula a duração
+GET    /api/v1/ponto/registros          # Histórico de registros de ponto do usuário
 GET    /api/v1/companion/projects       # Projetos com contagem de tarefas em andamento
 GET    /api/v1/companion/tasks          # Tarefas atribuídas ao usuário em andamento
 POST   /api/v1/companion/sessions       # Inicia sessão e timer autoritativo

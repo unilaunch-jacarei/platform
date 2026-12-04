@@ -43,6 +43,43 @@
 		totalTaskCount ? Math.round((completedTaskCount / totalTaskCount) * 100) : 0
 	);
 
+	let activeEntry = $derived(data.activeEntry ?? null);
+	let startedAtMs = $derived(
+		activeEntry ? new Date(activeEntry.started_at).getTime() : null
+	);
+	let now = $state<number | null>(null);
+
+	$effect(() => {
+		if (startedAtMs === null) return;
+		now = Date.now();
+		const interval = setInterval(() => {
+			now = Date.now();
+		}, 1000);
+		return () => clearInterval(interval);
+	});
+
+	let elapsedSeconds = $derived.by(() => {
+		if (!activeEntry || startedAtMs === null) return 0;
+		if (now === null) return activeEntry.duration_seconds;
+		return Math.max(0, Math.floor((now - startedAtMs) / 1000));
+	});
+
+	function formatDuration(totalSeconds: number) {
+		const hours = Math.floor(totalSeconds / 3600);
+		const minutes = Math.floor((totalSeconds % 3600) / 60);
+		const seconds = totalSeconds % 60;
+		return [hours, minutes, seconds]
+			.map((unit) => String(unit).padStart(2, '0'))
+			.join(':');
+	}
+
+	function formatClock(value: string) {
+		const parsed = new Date(value);
+		return Number.isNaN(parsed.getTime())
+			? '--:--'
+			: parsed.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+	}
+
 	let isModalOpen = $state(false);
 	let newTaskColumn = $state('');
 	let newTaskTitle = $state('');
@@ -173,6 +210,27 @@
 			<div class="project-progress" aria-label={`Progresso do projeto: ${progress}%`}>
 				<div class="progress"><i style={`width: ${progress}%`}></i></div>
 				<strong>{progress}%</strong>
+			</div>
+			<div class="work-clock" class:running={activeEntry !== null}>
+				{#if activeEntry}
+					<span class="clock-dot" aria-hidden="true"></span>
+					<div class="clock-text">
+						<strong aria-live="polite">{formatDuration(elapsedSeconds)}</strong>
+						<span>
+							em {activeEntry.board_title ?? board.title} desde {formatClock(
+								activeEntry.started_at
+							)}
+						</span>
+					</div>
+					<form method="POST" action="?/stop_work" use:enhance>
+						<button class="clock-action stop" type="submit">Encerrar trabalho</button>
+					</form>
+				{:else}
+					<form method="POST" action="?/start_work" use:enhance>
+						<input type="hidden" name="board_id" value={board.id} />
+						<button class="clock-action start" type="submit">Iniciar trabalho</button>
+					</form>
+				{/if}
 			</div>
 		</section>
 
@@ -463,6 +521,87 @@
 	.project-progress > strong {
 		color: #9073ff;
 		font-size: 0.9rem;
+	}
+
+	.work-clock {
+		position: absolute;
+		bottom: 2.25rem;
+		left: 1.85rem;
+		display: flex;
+		align-items: center;
+		gap: 0.7rem;
+	}
+
+	.work-clock form {
+		margin: 0;
+	}
+
+	.work-clock .clock-dot {
+		width: 0.55rem;
+		height: 0.55rem;
+		flex: 0 0 auto;
+		border-radius: 50%;
+		background: #22d6fc;
+		box-shadow: 0 0 0 4px rgba(34, 214, 252, 0.14);
+		animation: clock-pulse 1.8s ease-in-out infinite;
+	}
+
+	.clock-text {
+		display: grid;
+		gap: 0.1rem;
+		line-height: 1.05;
+	}
+
+	.clock-text strong {
+		color: #fff;
+		font: 700 1rem var(--app-font-mono);
+		letter-spacing: 0.04em;
+	}
+
+	.clock-text span {
+		max-width: 17rem;
+		overflow: hidden;
+		color: #7085a7;
+		font-size: 0.72rem;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.clock-action {
+		border: 1px solid transparent;
+		border-radius: 0.8rem;
+		padding: 0.55rem 0.92rem;
+		font: 700 0.78rem var(--app-font-display);
+		cursor: pointer;
+		transition:
+			background 0.15s,
+			border-color 0.15s;
+	}
+
+	.clock-action.start {
+		background: #7859ff;
+		color: #fff;
+	}
+
+	.clock-action.start:hover {
+		background: #8a70ff;
+	}
+
+	.clock-action.stop {
+		border-color: #7b3c50;
+		background: #2b1f3c;
+		color: #ff9ca8;
+	}
+
+	.clock-action.stop:hover {
+		border-color: #a04961;
+		background: #3a2749;
+	}
+
+	@keyframes clock-pulse {
+		50% {
+			opacity: 0.35;
+		}
 	}
 
 	.board-scroll {
@@ -827,13 +966,18 @@
 
 	@media (max-width: 780px) {
 		.project-overview {
-			min-height: 13rem;
+			min-height: 17rem;
 			padding: 1.15rem;
 		}
 
 		.project-progress {
 			right: 1.15rem;
 			bottom: 1.2rem;
+		}
+
+		.work-clock {
+			position: static;
+			margin-top: 1.1rem;
 		}
 
 		.progress {
