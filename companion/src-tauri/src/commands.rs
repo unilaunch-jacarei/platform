@@ -230,7 +230,10 @@ pub async fn start_work(
 pub async fn evaluate_badges(app: AppHandle) -> Result<Vec<crate::api::EarnedBadge>, CommandError> {
     let state = app.state::<AppState>();
     let token = state.require_token()?;
-    state.api.evaluate_badges(&state.platform_url(), &token).await
+    state
+        .api
+        .evaluate_badges(&state.platform_url(), &token)
+        .await
 }
 
 #[tauri::command]
