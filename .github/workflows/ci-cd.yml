@@ -101,6 +101,9 @@ jobs:
 
       - run: bun install --frozen-lockfile
       - run: bun run test
+      - name: Install frontend dependencies (shared UI)
+        run: bun install --frozen-lockfile
+        working-directory: frontend
       - run: bun run check
       - run: bun run build
       - run: cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
