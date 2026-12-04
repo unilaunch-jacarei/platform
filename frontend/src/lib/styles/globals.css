@@ -2,12 +2,8 @@
 
 @source "../../../src";
 
-@import "./0-settings/_radius.css";
-@import "./0-settings/_shadow.css";
 @import "./0-settings/_spacing.css";
-@import "./0-settings/_themes.css";
 @import "./0-settings/_transition.css";
-@import "./0-settings/_typography.css";
 @import "./0-settings/_tailwind.css";
 
 @import "./1-tools/_breakpoints.css";

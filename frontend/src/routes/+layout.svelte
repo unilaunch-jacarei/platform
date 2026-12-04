@@ -3,6 +3,10 @@
   import { page } from "$app/state";
   import favicon from "#lib/assets/favicon.svg";
   import type { LayoutData } from "./$types";
+  import "@unilaunch/ui/styles/themes.css";
+  import "@unilaunch/ui/styles/typography.css";
+  import "@unilaunch/ui/styles/radius.css";
+  import "@unilaunch/ui/styles/shadow.css";
   import "#lib/styles/globals.css";
 
   // Tipagem recomendada no Svelte 5 usando Snippet
@@ -31,9 +35,14 @@
       <a href="/acompanhamento" class:active={page.url.pathname.startsWith("/acompanhamento")}>
         Acompanhamento
       </a>
+      <a href="/conquistas" class:active={page.url.pathname.startsWith("/conquistas")}>
+        Conquistas
+      </a>
     </nav>
     <strong class="topbar-title">
-      {page.url.pathname.startsWith("/acompanhamento") ? "Acompanhamento" : "Kanban"}
+      {page.url.pathname.startsWith("/acompanhamento")
+        ? "Acompanhamento"
+        : page.url.pathname.startsWith("/conquistas") ? "Conquistas" : "Kanban"}
     </strong>
     <div class="profile-area">
       <span class="notifications" aria-label="4 notificações">♧<b>4</b></span>

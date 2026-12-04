@@ -1,5 +1,5 @@
 <script lang="ts">
-  import brandIcon from "../../../assets/unilaunch-app-icon.svg";
+  import brandIcon from "./unilaunch-app-icon.svg";
 
   type BrandIconProps = {
     size?: "sm" | "md" | "lg";

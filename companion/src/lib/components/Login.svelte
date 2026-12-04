@@ -1,5 +1,5 @@
 <script lang="ts">
-	import BrandIcon from '../../../../frontend/src/lib/components/atoms/BrandIcon/BrandIcon.svelte';
+	import BrandIcon from '@unilaunch/ui/BrandIcon.svelte';
 	import { normalizeError } from '../api';
 	import Icon from './Icon.svelte';
 
