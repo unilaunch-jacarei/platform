@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import uuid
+from datetime import UTC, datetime
 
 from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
@@ -10,15 +11,20 @@ from sqlalchemy.orm import selectinload
 from backend.domains.badges.models import Badge, BadgeGrantType, UserBadge
 from backend.domains.badges.schemas import (
     AwardBadgeRequest,
+    BadgeCertificateRead,
     BadgeCreate,
     BadgeUpdate,
     UserBadgeRead,
     validate_grant_criteria,
 )
+from backend.domains.badges.signing import BadgeSigner, canonical_payload, payload_as_dict
+from backend.domains.boards.dependencies import get_user_board_role, has_board_role
+from backend.domains.boards.models import BoardRole
 from backend.domains.usuarios.models import User
 from backend.error import (
     BadRequestError,
     ConflictError,
+    ForbiddenError,
     NotFoundError,
     UnprocessableEntityError,
 )
@@ -39,8 +45,15 @@ class BadgeManager:
             raise NotFoundError("Conquista não encontrada")
         return badge
 
-    async def create(self, session: AsyncSession, data: BadgeCreate) -> Badge:
+    async def create(
+        self,
+        session: AsyncSession,
+        data: BadgeCreate,
+        created_by_id: uuid.UUID | None = None,
+    ) -> Badge:
         badge = Badge(
+            board_id=data.board_id,
+            created_by_id=created_by_id,
             name=data.name,
             description=data.description,
             icon=data.icon,
@@ -95,6 +108,7 @@ class BadgeManager:
         badge_id: uuid.UUID,
         data: AwardBadgeRequest,
         moderator: User,
+        signer: BadgeSigner,
     ) -> UserBadgeRead:
         badge = await self.get(session, badge_id)
         target = await session.get(User, data.user_id)
@@ -128,9 +142,15 @@ class BadgeManager:
             badge_id=badge.id,
             awarded_by_id=awarded_by_id,
             justification=justification,
+            awarded_at=datetime.now(UTC),
         )
         session.add(award)
         try:
+            await session.flush()
+            payload = canonical_payload(award, badge)
+            award.signature = signer.sign(payload)
+            award.signature_algorithm = signer.algorithm
+            award.signature_key_id = signer.key_id
             await session.commit()
         except IntegrityError:
             await session.rollback()
@@ -148,6 +168,48 @@ class BadgeManager:
         if award is None:
             raise NotFoundError("Concessão não encontrada")
         return UserBadgeRead.model_validate(award)
+
+    async def certificate(
+        self,
+        session: AsyncSession,
+        award_id: uuid.UUID,
+        viewer: User,
+        signer: BadgeSigner,
+    ) -> BadgeCertificateRead:
+        award = await session.scalar(
+            select(UserBadge)
+            .where(UserBadge.id == award_id)
+            .options(selectinload(UserBadge.badge), selectinload(UserBadge.user))
+        )
+        if award is None:
+            raise NotFoundError("Concessão não encontrada")
+
+        badge = award.badge
+        allowed = viewer.id == award.user_id or viewer.is_superuser
+        if not allowed and badge.board_id is not None:
+            role = await get_user_board_role(session, badge.board_id, viewer)
+            allowed = has_board_role(role, BoardRole.ADMIN)
+        if not allowed:
+            raise ForbiddenError("Você não pode consultar este certificado")
+
+        payload = canonical_payload(award, badge)
+        return BadgeCertificateRead(
+            award_id=award.id,
+            badge_id=badge.id,
+            badge_name=badge.name,
+            board_id=badge.board_id,
+            user_id=award.user_id,
+            awarded_at=award.awarded_at,
+            awarded_by_id=award.awarded_by_id,
+            justification=award.justification,
+            grant_type=badge.grant_type,
+            signature=award.signature,
+            signature_algorithm=award.signature_algorithm,
+            signature_key_id=award.signature_key_id,
+            public_key=signer.public_key,
+            payload=payload_as_dict(award, badge),
+            valid=signer.verify(payload, award.signature),
+        )
 
     async def list_user_badges(
         self, session: AsyncSession, user_id: uuid.UUID

@@ -5,6 +5,7 @@ from pydantic import Field, computed_field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 DEV_SCREENSHOT_ENCRYPTION_KEY = "dW5pbGF1bmNoLWRldi1zY3JlZW5zaG90LWtleS0zMmI="
+DEV_BADGE_SIGNING_KEY = "2kmMIUA0bRQzJ1oBsG0VedVg2JotQk9tmEFLXo2SKaM="
 
 
 class Settings(BaseSettings):
@@ -59,6 +60,12 @@ class Settings(BaseSettings):
         validation_alias="WORK_SESSION_STALE_SECONDS",
     )
 
+    # Chave Ed25519 que assina os certificados de conquistas (badges)
+    badge_signing_key: str = Field(
+        default=DEV_BADGE_SIGNING_KEY,
+        validation_alias="BADGE_SIGNING_KEY",
+    )
+
     # JWT and Auth Settings
     jwt_secret: str = Field(
         default="platform-dev-super-secret-jwt-key-32chars!",
@@ -89,6 +96,17 @@ class Settings(BaseSettings):
     smtp_from_email: str | None = Field(default=None, validation_alias="SMTP_FROM_EMAIL")
     smtp_starttls: bool = Field(default=True, validation_alias="SMTP_STARTTLS")
 
+    @field_validator("badge_signing_key")
+    @classmethod
+    def validate_badge_signing_key(cls, value: str) -> str:
+        try:
+            decoded = base64.b64decode(value, validate=True)
+        except (ValueError, TypeError) as exc:
+            raise ValueError("BADGE_SIGNING_KEY deve ser base64 válido") from exc
+        if len(decoded) != 32:
+            raise ValueError("BADGE_SIGNING_KEY deve codificar exatamente 32 bytes")
+        return value
+
     @field_validator("screenshot_encryption_key")
     @classmethod
     def validate_screenshot_encryption_key(cls, value: str) -> str:
@@ -118,6 +136,11 @@ class Settings(BaseSettings):
             raise ValueError(
                 "SCREENSHOT_ENCRYPTION_KEY deve ser uma chave própria em staging e produção"
             )
+        if (
+            environment in {"production", "staging"}
+            and self.badge_signing_key == DEV_BADGE_SIGNING_KEY
+        ):
+            raise ValueError("BADGE_SIGNING_KEY deve ser uma chave própria em staging e produção")
         if environment == "production":
             if len(self.jwt_secret) < 32 or "dev" in self.jwt_secret.lower():
                 msg = (
