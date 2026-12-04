@@ -1,7 +1,7 @@
-import { env } from '$env/dynamic/private';
+import { INTERNAL_SECRET } from '$app/env/private';
 import { json } from '@sveltejs/kit';
-import { backendFetch } from '$lib/server/backend';
-import { createClientIpHeaders } from '$lib/server/client-ip';
+import { backendFetch } from '#lib/server/backend.ts';
+import { createClientIpHeaders } from '#lib/server/client-ip.ts';
 import type { RequestHandler } from './$types';
 
 const catalogs = new Set(['institutions', 'courses']);
@@ -17,10 +17,10 @@ export const GET: RequestHandler = async ({ params, url, request, getClientAddre
 		const response = await backendFetch(
 			`/api/v1/public/leads/catalog/${params.catalog}?q=${encodeURIComponent(query)}`,
 			{
-				headers: {
-					...createClientIpHeaders(getClientAddress(), env.INTERNAL_SECRET ?? ''),
-					'X-Request-ID': request.headers.get('X-Request-ID') ?? crypto.randomUUID()
-				}
+			headers: {
+				...createClientIpHeaders(getClientAddress(), INTERNAL_SECRET ?? ''),
+				'X-Request-ID': request.headers.get('X-Request-ID') ?? crypto.randomUUID()
+			}
 			}
 		);
 		const body = await response.json().catch(() => ({ error: 'Resposta inválida do serviço.' }));

@@ -1,6 +1,6 @@
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
-import { backendFetch } from '$lib/server/backend';
+import { backendFetch } from '#lib/server/backend.ts';
 
 export const GET: RequestHandler = async ({ params, locals }) => {
 	if (!locals.token) {

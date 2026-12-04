@@ -1,6 +1,5 @@
 <script lang="ts">
-	import { enhance } from '$app/forms';
-	import type { SubmitFunction } from '@sveltejs/kit';
+	import { enhance, type SubmitFunction } from '$app/forms';
 	import { tick } from 'svelte';
 	import type { ActionData, PageData } from './$types';
 
@@ -36,12 +35,11 @@
 		currentRole === 'owner' || currentRole === 'admin' || currentRole === 'member'
 	);
 	let totalTaskCount = $derived(columns.reduce((total, column) => total + column.tasks.length, 0));
-	let completedTaskCount = $derived(
-		columns.find((column) => column.name.toLocaleLowerCase().includes('conclu'))?.tasks.length ?? 0
-	);
-	let progress = $derived(
-		totalTaskCount ? Math.round((completedTaskCount / totalTaskCount) * 100) : 0
-	);
+	let completedTaskCount = $derived(columns.find((column) => column.name.toLocaleLowerCase().includes('conclu'))?.tasks.length ?? 0);
+
+	let progress = $derived(totalTaskCount
+		? Math.round(completedTaskCount / totalTaskCount * 100)
+		: 0);
 
 	let activeEntry = $derived(data.activeEntry ?? null);
 	let startedAtMs = $derived(
@@ -66,7 +64,7 @@
 
 	function formatDuration(totalSeconds: number) {
 		const hours = Math.floor(totalSeconds / 3600);
-		const minutes = Math.floor((totalSeconds % 3600) / 60);
+		const minutes = Math.floor(totalSeconds % 3600 / 60);
 		const seconds = totalSeconds % 60;
 		return [hours, minutes, seconds]
 			.map((unit) => String(unit).padStart(2, '0'))
@@ -245,7 +243,7 @@
 						class:in-progress={column.status === 'in_progress'}
 						class="kanban-column"
 						ondragover={(event) => allowDrop(event, column.id)}
-						ondragleave={() => (dropTarget = null)}
+						ondragleave={() => dropTarget = null}
 						ondrop={(event) => moveTask(event, column.id)}
 						aria-labelledby={`${column.id}-heading`}
 					>

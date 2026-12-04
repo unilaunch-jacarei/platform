@@ -1,7 +1,7 @@
 import { redirect } from '@sveltejs/kit';
 import type { PageServerLoad } from './$types';
-import { backendFetch } from '$lib/server/backend';
-import { parseBoardScreenshots, type BoardScreenshots } from '$lib/screenshots';
+import { backendFetch } from '#lib/server/backend.ts';
+import { parseBoardScreenshots, type BoardScreenshots } from '#lib/screenshots.ts';
 
 type BoardOption = {
 	id: string;

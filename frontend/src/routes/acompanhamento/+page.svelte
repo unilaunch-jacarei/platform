@@ -5,7 +5,7 @@
 		formatDuration,
 		screenshotContentUrl,
 		type ScreenshotItem
-	} from '$lib/screenshots';
+	} from '#lib/screenshots.ts';
 
 	let { data }: { data: PageData } = $props();
 	let activeScreenshot = $state<ScreenshotItem | null>(null);

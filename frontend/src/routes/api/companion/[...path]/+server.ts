@@ -1,7 +1,7 @@
-import { env } from '$env/dynamic/private';
+import { INTERNAL_SECRET } from '$app/env/private';
 import { json } from '@sveltejs/kit';
-import { backendFetch } from '$lib/server/backend';
-import { createClientIpHeaders } from '$lib/server/client-ip';
+import { backendFetch } from '#lib/server/backend.ts';
+import { createClientIpHeaders } from '#lib/server/client-ip.ts';
 import {
 	buildCompanionBackendPath,
 	extractBearerToken,
@@ -9,12 +9,12 @@ import {
 	isCompanionBodySizeAllowed,
 	isCompanionBodyWithinLimit,
 	isCompanionMethodAllowed
-} from '$lib/server/companion-proxy';
+} from '#lib/server/companion-proxy.ts';
 import type { RequestHandler } from './$types';
 
 function clientIpHeaders(ip: string): Record<string, string> {
 	try {
-		return env.INTERNAL_SECRET ? createClientIpHeaders(ip, env.INTERNAL_SECRET) : {};
+		return INTERNAL_SECRET ? createClientIpHeaders(ip, INTERNAL_SECRET) : {};
 	} catch {
 		return {};
 	}

@@ -1,14 +1,14 @@
 <!-- src/lib/components/organisms/ForgotPasswordForm/ForgotPasswordForm.svelte -->
 <script lang="ts">
   import { enhance } from "$app/forms";
-  import Card from "$lib/components/layouts/Card/Card.svelte";
-  import BackLink from "$lib/components/molecules/BackLink/BackLink.svelte";
-  import IconFormHeader from "$lib/components/molecules/IconFormHeader/IconFormHeader.svelte";
-  import FormAlert from "$lib/components/molecules/FormAlert/FormAlert.svelte";
-  import FormField from "$lib/components/molecules/FormField/FormField.svelte";
-  import FormButton from "$lib/components/molecules/FormButton/FormButton.svelte";
-  import MailIcon from "$lib/components/atoms/MailIcon/MailIcon.svelte";
-  import { trackFormSubmission, type FormState } from "$lib/forms";
+  import Card from "#lib/components/layouts/Card/Card.svelte";
+  import BackLink from "#lib/components/molecules/BackLink/BackLink.svelte";
+  import IconFormHeader from "#lib/components/molecules/IconFormHeader/IconFormHeader.svelte";
+  import FormAlert from "#lib/components/molecules/FormAlert/FormAlert.svelte";
+  import FormField from "#lib/components/molecules/FormField/FormField.svelte";
+  import FormButton from "#lib/components/molecules/FormButton/FormButton.svelte";
+  import MailIcon from "#lib/components/atoms/MailIcon/MailIcon.svelte";
+  import { trackFormSubmission, type FormState } from "#lib/forms.ts";
 
   let submitting = $state(false);
   let { form }: { form: FormState } = $props();

@@ -1,17 +1,12 @@
 import { error, redirect } from '@sveltejs/kit';
-import type { Handle } from '@sveltejs/kit';
-import { backendFetch } from '$lib/server/backend';
+import type { Handle } from '@sveltejs/kit/hooks';
+import { backendFetch } from '#lib/server/backend.ts';
 import type { User } from './app';
-import { resolveSession } from '$lib/server/resolve-session';
+import { resolveSession } from '#lib/server/resolve-session.ts';
 
 export const handle: Handle = async ({ event, resolve }) => {
 	const pathname = event.url.pathname;
-	const isStaticAsset =
-		pathname.startsWith('/_app/') ||
-		pathname === '/favicon.svg' ||
-		pathname === '/robots.txt' ||
-		pathname === '/service-worker.js' ||
-		/\.(?:css|js|map|png|jpe?g|gif|webp|svg|ico|woff2?)$/i.test(pathname);
+	const isStaticAsset = pathname.startsWith('/_app/') || pathname === '/favicon.svg' || pathname === '/robots.txt' || pathname === '/service-worker.js' || (/\.(?:css|js|map|png|jpe?g|gif|webp|svg|ico|woff2?)$/i).test(pathname);
 
 	if (isStaticAsset) {
 		return resolve(event);

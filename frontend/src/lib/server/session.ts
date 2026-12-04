@@ -1,6 +1,6 @@
-import { dev } from '$app/environment';
+import { dev } from '$app/env';
 import type { Cookies } from '@sveltejs/kit';
-import { backendFetch } from '$lib/server/backend';
+import { backendFetch } from '#lib/server/backend.ts';
 
 const SESSION_COOKIE = 'session_token';
 const SESSION_MAX_AGE = 60 * 60 * 24 * 7;

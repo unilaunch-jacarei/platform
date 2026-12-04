@@ -1,6 +1,6 @@
 <script lang="ts">
-  import BrandIcon from "$lib/components/atoms/BrandIcon/BrandIcon.svelte";
-  import Typography from "$lib/components/atoms/Typography/Typography.svelte";
+  import BrandIcon from "#lib/components/atoms/BrandIcon/BrandIcon.svelte";
+  import Typography from "#lib/components/atoms/Typography/Typography.svelte";
 
   type BrandHeaderProps = {
     title?: string;

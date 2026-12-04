@@ -1,14 +1,14 @@
 <script lang="ts">
   import { enhance } from "$app/forms";
-  import CenteredContent from "$lib/components/layouts/CenteredContent/CenteredContent.svelte";
-  import Card from "$lib/components/layouts/Card/Card.svelte";
-  import BrandLogoSection from "$lib/components/organisms/BrandLogoSection/BrandLogoSection.svelte";
-  import BackLink from "$lib/components/molecules/BackLink/BackLink.svelte";
-  import FormAlert from "$lib/components/molecules/FormAlert/FormAlert.svelte";
-  import FormButton from "$lib/components/molecules/FormButton/FormButton.svelte";
-  import FormField from "$lib/components/molecules/FormField/FormField.svelte";
-  import FormHeader from "$lib/components/molecules/FormHeader/FormHeader.svelte";
-  import { trackFormSubmission } from "$lib/forms";
+  import CenteredContent from "#lib/components/layouts/CenteredContent/CenteredContent.svelte";
+  import Card from "#lib/components/layouts/Card/Card.svelte";
+  import BrandLogoSection from "#lib/components/organisms/BrandLogoSection/BrandLogoSection.svelte";
+  import BackLink from "#lib/components/molecules/BackLink/BackLink.svelte";
+  import FormAlert from "#lib/components/molecules/FormAlert/FormAlert.svelte";
+  import FormButton from "#lib/components/molecules/FormButton/FormButton.svelte";
+  import FormField from "#lib/components/molecules/FormField/FormField.svelte";
+  import FormHeader from "#lib/components/molecules/FormHeader/FormHeader.svelte";
+  import { trackFormSubmission } from "#lib/forms.ts";
 
   let { data, form } = $props();
   let submitting = $state(false);

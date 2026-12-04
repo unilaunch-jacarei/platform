@@ -1,6 +1,6 @@
 import { fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
-import { backendFetch } from '$lib/server/backend';
+import { backendFetch } from '#lib/server/backend.ts';
 
 export type HomePriority = 'low' | 'medium' | 'high' | 'urgent';
 export type HomeColumnStatus = 'backlog' | 'in_progress' | 'review' | 'done';

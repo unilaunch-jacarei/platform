@@ -1,16 +1,16 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
-	import Typography from '$lib/components/atoms/Typography/Typography.svelte';
-	import Card from '$lib/components/layouts/Card/Card.svelte';
-	import FormAlert from '$lib/components/molecules/FormAlert/FormAlert.svelte';
-	import FormButton from '$lib/components/molecules/FormButton/FormButton.svelte';
-	import FormCheckbox from '$lib/components/molecules/FormCheckbox/FormCheckbox.svelte';
-	import FormField from '$lib/components/molecules/FormField/FormField.svelte';
-	import CreatableCombobox from '$lib/components/molecules/CreatableCombobox/CreatableCombobox.svelte';
-	import InterestAreaMultiSelect from '$lib/components/molecules/InterestAreaMultiSelect/InterestAreaMultiSelect.svelte';
-	import SemesterSelect from '$lib/components/molecules/SemesterSelect/SemesterSelect.svelte';
-	import { trackFormSubmission } from '$lib/forms';
-	import type { InterestAreaOption, StudentLeadFormValues } from '$lib/lead-form';
+	import Typography from '#lib/components/atoms/Typography/Typography.svelte';
+	import Card from '#lib/components/layouts/Card/Card.svelte';
+	import FormAlert from '#lib/components/molecules/FormAlert/FormAlert.svelte';
+	import FormButton from '#lib/components/molecules/FormButton/FormButton.svelte';
+	import FormCheckbox from '#lib/components/molecules/FormCheckbox/FormCheckbox.svelte';
+	import FormField from '#lib/components/molecules/FormField/FormField.svelte';
+	import CreatableCombobox from '#lib/components/molecules/CreatableCombobox/CreatableCombobox.svelte';
+	import InterestAreaMultiSelect from '#lib/components/molecules/InterestAreaMultiSelect/InterestAreaMultiSelect.svelte';
+	import SemesterSelect from '#lib/components/molecules/SemesterSelect/SemesterSelect.svelte';
+	import { trackFormSubmission } from '#lib/forms.ts';
+	import type { InterestAreaOption, StudentLeadFormValues } from '#lib/lead-form.ts';
 
 	type StudentLeadFormState = { error?: string; success?: boolean; values?: StudentLeadFormValues } | null;
 	let {

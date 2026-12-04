@@ -1,17 +1,14 @@
 import { fail } from '@sveltejs/kit';
-import { env } from '$env/dynamic/private';
+import { INTERNAL_SECRET } from '$app/env/private';
 import type { Actions, PageServerLoad } from './$types';
-import { backendFetch } from '$lib/server/backend';
-import type { InterestAreaOption, StudentLeadFormValues } from '$lib/lead-form';
-import { buildLeadForwardHeaders, buildStudentLeadPayload, getBackendError, getLeadErrorStatus, normalizeLeadSource, readStudentLeadForm, validateStudentLeadForm } from '$lib/server/lead-capture';
+import { backendFetch } from '#lib/server/backend.ts';
+import type { InterestAreaOption, StudentLeadFormValues } from '#lib/lead-form.ts';
+import { buildLeadForwardHeaders, buildStudentLeadPayload, getBackendError, getLeadErrorStatus, normalizeLeadSource, readStudentLeadForm, validateStudentLeadForm } from '#lib/server/lead-capture.ts';
 
 export const load: PageServerLoad = async ({ url, request, getClientAddress }) => {
 	const source = normalizeLeadSource(url.searchParams.get('o'));
-	const forwardedHeaders = buildLeadForwardHeaders(
-		request,
-		getClientAddress(),
-		env.INTERNAL_SECRET ?? ''
-	);
+	const forwardedHeaders = buildLeadForwardHeaders(request, getClientAddress(), INTERNAL_SECRET ?? '');
+
 	const [tracking, catalog] = await Promise.allSettled([
 		backendFetch(`/api/v1/public/leads/views?o=${encodeURIComponent(source)}`, {
 			method: 'POST',
@@ -26,7 +23,7 @@ export const load: PageServerLoad = async ({ url, request, getClientAddress }) =
 
 	if (catalog.status === 'fulfilled' && catalog.value.ok) {
 		const body: unknown = await catalog.value.json().catch(() => []);
-		const interestAreas = Array.isArray(body) ? (body as InterestAreaOption[]) : [];
+		const interestAreas = Array.isArray(body) ? body as InterestAreaOption[] : [];
 		return { source, interestAreas, catalogError: '' };
 	}
 	return {
@@ -49,7 +46,7 @@ export const actions: Actions = {
 				method: 'POST',
 				headers: {
 					'content-type': 'application/json',
-					...buildLeadForwardHeaders(request, getClientAddress(), env.INTERNAL_SECRET ?? '')
+					...buildLeadForwardHeaders(request, getClientAddress(), INTERNAL_SECRET ?? '')
 				},
 				body: JSON.stringify(buildStudentLeadPayload(values))
 			});

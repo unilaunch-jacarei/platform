@@ -1,6 +1,6 @@
 import { fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
-import { backendFetch } from '$lib/server/backend';
+import { backendFetch } from '#lib/server/backend.ts';
 
 export const load: PageServerLoad = ({ url }) => ({
 	token: url.searchParams.get('token') ?? ''
