@@ -7,9 +7,11 @@ from sqlalchemy.ext.asyncio import async_engine_from_config
 
 from backend.config import get_settings
 from backend.database import Base
+from backend.domains.badges import models as _badge_models  # noqa: F401
 from backend.domains.boards import models as _board_models  # noqa: F401
 from backend.domains.companion import models as _companion_models  # noqa: F401
 from backend.domains.leads import models as _lead_models  # noqa: F401
+from backend.domains.ponto import models as _ponto_models  # noqa: F401
 from backend.domains.usuarios import models as _usuarios_models  # noqa: F401
 
 config = context.config

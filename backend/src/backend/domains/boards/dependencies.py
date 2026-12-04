@@ -19,6 +19,10 @@ ROLE_HIERARCHY: dict[BoardRole, int] = {
 }
 
 
+def has_board_role(user_role: BoardRole | None, minimum_role: BoardRole) -> bool:
+    return user_role is not None and ROLE_HIERARCHY[user_role] >= ROLE_HIERARCHY[minimum_role]
+
+
 async def get_user_board_role(
     session: AsyncSession,
     board_id: uuid.UUID,
@@ -67,9 +71,8 @@ def _ensure_allowed_role(
             detail="Você não é membro deste quadro",
         )
 
-    user_level = ROLE_HIERARCHY[user_role]
-    min_required_level = min(ROLE_HIERARCHY[role] for role in allowed_roles)
-    if user_level < min_required_level:
+    minimum_role = min(allowed_roles, key=ROLE_HIERARCHY.__getitem__)
+    if not has_board_role(user_role, minimum_role):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Você não possui permissão suficiente para esta operação",
@@ -105,7 +108,7 @@ async def ensure_assignable_user(
     )
     if member_role is None:
         raise UnprocessableEntityError("O responsável precisa ser membro do quadro")
-    if BoardRole(member_role) == BoardRole.VIEWER:
+    if not has_board_role(BoardRole(member_role), BoardRole.MEMBER):
         raise UnprocessableEntityError("O responsável precisa ter permissão de trabalho no quadro")
 
 
