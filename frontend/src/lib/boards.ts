@@ -1,0 +1,178 @@
+export type HomePriority = 'low' | 'medium' | 'high' | 'urgent';
+export type HomeColumnStatus = 'backlog' | 'in_progress' | 'review' | 'done';
+
+export type HomeTask = {
+	id: string;
+	column_id: string;
+	title: string;
+	description: string | null;
+	assignee_id: string | null;
+	priority: HomePriority;
+	due_date: string | null;
+	position: number;
+};
+
+export type HomeColumn = {
+	id: string;
+	name: string;
+	status: HomeColumnStatus;
+	position: number;
+	tasks: HomeTask[];
+};
+
+export type HomeMember = {
+	id: string;
+	user_id: string;
+	role: 'owner' | 'admin' | 'member' | 'viewer';
+	email: string;
+	nome: string | null;
+};
+
+export type HomeBoard = {
+	id: string;
+	title: string;
+	description: string | null;
+	owner_id: string;
+	columns: HomeColumn[];
+	members: HomeMember[];
+};
+
+const PRIORITIES: HomePriority[] = ['low', 'medium', 'high', 'urgent'];
+const COLUMN_STATUSES: HomeColumnStatus[] = ['backlog', 'in_progress', 'review', 'done'];
+const MEMBER_ROLES = ['owner', 'admin', 'member', 'viewer'] as const;
+
+function inferColumnStatus(name: string): HomeColumnStatus {
+	const normalized = name.toLocaleLowerCase('pt-BR');
+	if (
+		normalized.includes('conclu') || normalized.includes('finaliz') || normalized.includes('done')
+	) {
+		return 'done';
+	}
+	if (normalized.includes('review') || normalized.includes('revis')) return 'review';
+	if (
+		normalized.includes('andamento') ||
+		normalized.includes('progress') ||
+		normalized.includes('doing')
+	) {
+		return 'in_progress';
+	}
+	return 'backlog';
+}
+
+type BackendRecord = Record<string, unknown>;
+
+function asRecord(value: unknown): BackendRecord | null {
+	return value && typeof value === 'object' ? (value as BackendRecord) : null;
+}
+
+function parseTask(payload: unknown): HomeTask | null {
+	const task = asRecord(payload);
+	if (
+		!task ||
+		typeof task.id !== 'string' ||
+		typeof task.column_id !== 'string' ||
+		typeof task.title !== 'string'
+	) {
+		return null;
+	}
+
+	return {
+		id: task.id,
+		column_id: task.column_id,
+		title: task.title,
+		description: typeof task.description === 'string' ? task.description : null,
+		assignee_id: typeof task.assignee_id === 'string' ? task.assignee_id : null,
+		priority: parsePriority(task.priority),
+		due_date: typeof task.due_date === 'string' ? task.due_date : null,
+		position: typeof task.position === 'number' ? task.position : 0
+	};
+}
+
+function parseColumn(payload: unknown): HomeColumn | null {
+	const column = asRecord(payload);
+	if (!column || typeof column.id !== 'string' || typeof column.name !== 'string') {
+		return null;
+	}
+
+	const tasks = Array.isArray(column.tasks)
+		? column.tasks.flatMap((item) => {
+				const task = parseTask(item);
+				return task ? [task] : [];
+			})
+		: [];
+
+	const status = COLUMN_STATUSES.includes(column.status as HomeColumnStatus)
+		? (column.status as HomeColumnStatus)
+		: inferColumnStatus(column.name);
+
+	return {
+		id: column.id,
+		name: column.name,
+		status,
+		position: typeof column.position === 'number' ? column.position : 0,
+		tasks: tasks.sort((left, right) => left.position - right.position)
+	};
+}
+
+export function parseBoard(payload: unknown): HomeBoard | null {
+	const board = asRecord(payload);
+	if (!board || typeof board.id !== 'string' || typeof board.title !== 'string') {
+		return null;
+	}
+
+	const columns = Array.isArray(board.columns)
+		? board.columns.flatMap((item) => {
+				const column = parseColumn(item);
+				return column ? [column] : [];
+			})
+		: [];
+
+	const members = Array.isArray(board.members)
+		? board.members.flatMap((item) => {
+				const member = asRecord(item);
+				const user = asRecord(member?.user);
+				if (
+					!member ||
+					!user ||
+					typeof member.id !== 'string' ||
+					typeof member.user_id !== 'string' ||
+					typeof user.email !== 'string' ||
+					!MEMBER_ROLES.includes(member.role as (typeof MEMBER_ROLES)[number])
+				) {
+					return [];
+				}
+				return [
+					{
+						id: member.id,
+						user_id: member.user_id,
+						role: member.role as HomeMember['role'],
+						email: user.email,
+						nome: typeof user.nome === 'string' ? user.nome : null
+					}
+				];
+			})
+		: [];
+
+	return {
+		id: board.id,
+		title: board.title,
+		description: typeof board.description === 'string' ? board.description : null,
+		owner_id: typeof board.owner_id === 'string' ? board.owner_id : '',
+		columns: columns.sort((left, right) => left.position - right.position),
+		members
+	};
+}
+
+export function parsePriority(value: unknown): HomePriority {
+	return PRIORITIES.includes(value as HomePriority) ? (value as HomePriority) : 'medium';
+}
+
+export function boardProgress(columns: readonly HomeColumn[]): number {
+	let totalTasks = 0;
+	let completedTasks = 0;
+	for (const column of columns) {
+		totalTasks += column.tasks.length;
+		if (column.status === 'done') completedTasks += column.tasks.length;
+	}
+	return totalTasks ? Math.round((completedTasks / totalTasks) * 100) : 0;
+}

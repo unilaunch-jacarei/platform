@@ -13,9 +13,11 @@ backend/
 │   │   ├── domains/
 │   │   │   ├── usuarios/        # Modelos ORM, schemas Pydantic, manager e rotas
 │   │   │   ├── boards/          # Kanban, colunas, tarefas, responsáveis e auditoria
-│   │   │   ├── companion/       # Sessões de trabalho, capturas e painel do cliente
-│   │   │   └── badges/          # Catálogo de conquistas e concessões aos usuários
-│   │   ├── infra/               # Rate limiter (SlowAPI), e-mail, métricas e senhas (Argon2)
+│   │   │   ├── companion/       # Sessões por tarefa, capturas e painel do cliente
+│   │   │   ├── ponto/           # Ponto manual por projeto
+│   │   │   ├── badges/          # Catálogo de conquistas e concessões aos usuários
+│   │   │   └── leads/           # Captação e catálogos de leads
+│   │   ├── infra/               # Rate limiter (SlowAPI), e-mail e métricas
 │   │   ├── config.py            # Pydantic Settings e validações de produção
 │   │   ├── database.py          # SQLAlchemy 2.0 async engine & sessions
 │   │   ├── error.py             # AppExceptions e handlers seguros
@@ -39,8 +41,19 @@ companion/                       # Platform Companion (Rust + Tauri 2)
 ├── src/                         # UI Svelte 5 no WebView do sistema
 ├── src-tauri/src/               # Núcleo Rust: auth, API, timer, captura, IPC
 ├── src-tauri/tauri.conf.json    # Janela, CSP e empacotamento
-└── Cargo.toml                   # Dependências Rust
+└── src-tauri/Cargo.toml         # Dependências Rust
 ```
+
+## Responsabilidades dos domínios
+
+| Domínio | Responsabilidade |
+| --- | --- |
+| Boards | Projetos, tarefas, status de colunas, permissões e auditoria. O dashboard usa o status da coluna para calcular o progresso. |
+| Ponto | Registro manual de tempo por usuário e projeto. O registro fica aberto até o encerramento explícito. |
+| Companion | Sessão por tarefa atribuída e em andamento, com heartbeat, encerramento por inatividade e evidências. |
+| Badges | Catálogo de conquistas, critérios cadastrados e concessões. A avaliação automática de critérios de tempo está pendente. |
+
+Ponto e Companion reutilizam a hierarquia de permissões de Boards e calculam a duração no servidor. Cada fluxo aceita um intervalo ativo por usuário, de forma independente. Um usuário pode manter os dois ativos ao mesmo tempo, por isso somar as duas fontes diretamente pode contar as mesmas horas duas vezes. Antes de usar horas para relatórios ou concessões automáticas, é preciso definir como tratar períodos sobrepostos e quais registros contam para cada finalidade.
 
 ## Zero-trust e o Companion
 

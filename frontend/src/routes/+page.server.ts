@@ -1,47 +1,9 @@
 import { fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
+import { parseBoard, parsePriority } from '#lib/boards.ts';
 import { backendFetch } from '#lib/server/backend.ts';
 
-export type HomePriority = 'low' | 'medium' | 'high' | 'urgent';
-export type HomeColumnStatus = 'backlog' | 'in_progress' | 'review' | 'done';
-
-export type HomeTask = {
-	id: string;
-	column_id: string;
-	title: string;
-	description: string | null;
-	assignee_id: string | null;
-	priority: HomePriority;
-	due_date: string | null;
-	position: number;
-};
-
-export type HomeColumn = {
-	id: string;
-	name: string;
-	status: HomeColumnStatus;
-	position: number;
-	tasks: HomeTask[];
-};
-
-export type HomeMember = {
-	id: string;
-	user_id: string;
-	role: 'owner' | 'admin' | 'member' | 'viewer';
-	email: string;
-	nome: string | null;
-};
-
-export type HomeBoard = {
-	id: string;
-	title: string;
-	description: string | null;
-	owner_id: string;
-	columns: HomeColumn[];
-	members: HomeMember[];
-};
-
-export type HomeTimeEntry = {
+type HomeTimeEntry = {
 	id: string;
 	board_id: string;
 	board_title: string | null;
@@ -51,124 +13,12 @@ export type HomeTimeEntry = {
 	status: 'open' | 'closed';
 };
 
-const PRIORITIES: HomePriority[] = ['low', 'medium', 'high', 'urgent'];
-const COLUMN_STATUSES: HomeColumnStatus[] = ['backlog', 'in_progress', 'review', 'done'];
-const MEMBER_ROLES = ['owner', 'admin', 'member', 'viewer'] as const;
-
-function inferColumnStatus(name: string): HomeColumnStatus {
-	const normalized = name.toLocaleLowerCase('pt-BR');
-	if (normalized.includes('conclu') || normalized.includes('finaliz') || normalized.includes('done')) {
-		return 'done';
-	}
-	if (normalized.includes('review') || normalized.includes('revis')) return 'review';
-	if (normalized.includes('andamento') || normalized.includes('progress') || normalized.includes('doing')) {
-		return 'in_progress';
-	}
-	return 'backlog';
-}
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 type BackendRecord = Record<string, unknown>;
 
 function asRecord(value: unknown): BackendRecord | null {
 	return value && typeof value === 'object' ? (value as BackendRecord) : null;
-}
-
-function parseTask(payload: unknown): HomeTask | null {
-	const task = asRecord(payload);
-	if (!task || typeof task.id !== 'string' || typeof task.column_id !== 'string' || typeof task.title !== 'string') {
-		return null;
-	}
-
-	const priority = PRIORITIES.includes(task.priority as HomePriority)
-		? (task.priority as HomePriority)
-		: 'medium';
-
-	return {
-		id: task.id,
-		column_id: task.column_id,
-		title: task.title,
-		description: typeof task.description === 'string' ? task.description : null,
-		assignee_id: typeof task.assignee_id === 'string' ? task.assignee_id : null,
-		priority,
-		due_date: typeof task.due_date === 'string' ? task.due_date : null,
-		position: typeof task.position === 'number' ? task.position : 0
-	};
-}
-
-function parseColumn(payload: unknown): HomeColumn | null {
-	const column = asRecord(payload);
-	if (!column || typeof column.id !== 'string' || typeof column.name !== 'string') {
-		return null;
-	}
-
-	const tasks = Array.isArray(column.tasks)
-		? column.tasks.flatMap((item) => {
-				const task = parseTask(item);
-				return task ? [task] : [];
-			})
-		: [];
-
-	const status = COLUMN_STATUSES.includes(column.status as HomeColumnStatus)
-		? (column.status as HomeColumnStatus)
-		: inferColumnStatus(column.name);
-
-	return {
-		id: column.id,
-		name: column.name,
-		status,
-		position: typeof column.position === 'number' ? column.position : 0,
-		tasks: tasks.sort((left, right) => left.position - right.position)
-	};
-}
-
-function parseBoard(payload: unknown): HomeBoard | null {
-	const board = asRecord(payload);
-	if (!board || typeof board.id !== 'string' || typeof board.title !== 'string') {
-		return null;
-	}
-
-	const columns = Array.isArray(board.columns)
-		? board.columns.flatMap((item) => {
-				const column = parseColumn(item);
-				return column ? [column] : [];
-			})
-		: [];
-
-	const members = Array.isArray(board.members)
-		? board.members.flatMap((item) => {
-				const member = asRecord(item);
-				const user = asRecord(member?.user);
-				if (
-					!member ||
-					!user ||
-					typeof member.id !== 'string' ||
-					typeof member.user_id !== 'string' ||
-					typeof user.email !== 'string' ||
-					!MEMBER_ROLES.includes(member.role as (typeof MEMBER_ROLES)[number])
-				) {
-					return [];
-				}
-				return [
-					{
-						id: member.id,
-						user_id: member.user_id,
-						role: member.role as HomeMember['role'],
-						email: user.email,
-						nome: typeof user.nome === 'string' ? user.nome : null
-					}
-				];
-			})
-		: [];
-
-	return {
-		id: board.id,
-		title: board.title,
-		description: typeof board.description === 'string' ? board.description : null,
-		owner_id: typeof board.owner_id === 'string' ? board.owner_id : '',
-		columns: columns.sort((left, right) => left.position - right.position),
-		members
-	};
 }
 
 function requireToken(token: string | undefined): string {
@@ -302,9 +152,7 @@ export const actions: Actions = {
 		const columnId = String(formData.get('column_id') ?? '');
 		const rawAssignee = String(formData.get('assignee_id') ?? '');
 		const rawPriority = String(formData.get('priority') ?? 'medium');
-		const priority = PRIORITIES.includes(rawPriority as HomePriority)
-			? (rawPriority as HomePriority)
-			: 'medium';
+		const priority = parsePriority(rawPriority);
 		const values = { title, description, column_id: columnId, priority, assignee_id: rawAssignee };
 
 		if (!title) {

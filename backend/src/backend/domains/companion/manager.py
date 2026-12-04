@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from backend.config import Settings
-from backend.domains.boards.dependencies import get_user_board_role
+from backend.domains.boards.dependencies import get_user_board_role, has_board_role
 from backend.domains.boards.models import (
     Board,
     BoardColumn,
@@ -32,6 +32,7 @@ from backend.domains.companion.schemas import (
 )
 from backend.domains.companion.storage import ScreenshotStorage
 from backend.domains.usuarios.models import User
+from backend.durations import as_utc, elapsed_seconds, recorded_duration_seconds
 from backend.error import (
     BadRequestError,
     ConflictError,
@@ -40,24 +41,7 @@ from backend.error import (
     PayloadTooLargeError,
 )
 
-_VIEWER_ROLES = (BoardRole.VIEWER, BoardRole.MEMBER, BoardRole.ADMIN, BoardRole.OWNER)
 _CAPTURE_CLOCK_TOLERANCE = timedelta(minutes=1)
-
-
-def _as_utc(value: datetime | None) -> datetime | None:
-    if value is None:
-        return None
-    if value.tzinfo is None:
-        return value.replace(tzinfo=UTC)
-    return value.astimezone(UTC)
-
-
-def _elapsed_seconds(started_at: datetime, ended_at: datetime) -> int:
-    started = _as_utc(started_at)
-    ended = _as_utc(ended_at)
-    if started is None or ended is None:
-        return 0
-    return max(0, int((ended - started).total_seconds()))
 
 
 class CompanionManager:
@@ -174,7 +158,7 @@ class CompanionManager:
         role = await get_user_board_role(session, board.id, user)
         if role is None:
             raise ForbiddenError("Você não é membro deste quadro")
-        if role not in (BoardRole.MEMBER, BoardRole.ADMIN, BoardRole.OWNER):
+        if not has_board_role(role, BoardRole.MEMBER):
             raise ForbiddenError("Você não possui permissão para trabalhar neste quadro")
         if task.assignee_id != user.id:
             raise ForbiddenError("A tarefa não está atribuída a você")
@@ -233,13 +217,13 @@ class CompanionManager:
             return await self._to_session_read(session, work_session)
 
         now = datetime.now(UTC)
-        last_signal = _as_utc(work_session.last_heartbeat_at) or now
+        last_signal = as_utc(work_session.last_heartbeat_at) or now
         if now - last_signal > self._stale_delta(settings):
             work_session.ended_at = last_signal
-            work_session.duration_seconds = _elapsed_seconds(work_session.started_at, last_signal)
+            work_session.duration_seconds = elapsed_seconds(work_session.started_at, last_signal)
         else:
             work_session.last_heartbeat_at = now
-            work_session.duration_seconds = _elapsed_seconds(work_session.started_at, now)
+            work_session.duration_seconds = elapsed_seconds(work_session.started_at, now)
 
         await session.commit()
         await session.refresh(work_session)
@@ -257,10 +241,10 @@ class CompanionManager:
             return await self._to_session_read(session, work_session)
 
         now = datetime.now(UTC)
-        last_signal = _as_utc(work_session.last_heartbeat_at) or now
+        last_signal = as_utc(work_session.last_heartbeat_at) or now
         ended_at = last_signal if now - last_signal > self._stale_delta(settings) else now
         work_session.ended_at = ended_at
-        work_session.duration_seconds = _elapsed_seconds(work_session.started_at, ended_at)
+        work_session.duration_seconds = elapsed_seconds(work_session.started_at, ended_at)
         await session.commit()
         await session.refresh(work_session)
         return await self._to_session_read(session, work_session)
@@ -282,12 +266,12 @@ class CompanionManager:
     ) -> ScreenshotRead:
         work_session = await self._get_user_session(session, user.id, session_id)
 
-        normalized_capture = _as_utc(captured_at)
+        normalized_capture = as_utc(captured_at)
         if normalized_capture is None or captured_at.tzinfo is None:
             raise BadRequestError("captured_at deve conter fuso horário")
 
-        started_at = _as_utc(work_session.started_at)
-        ended_at = _as_utc(work_session.ended_at)
+        started_at = as_utc(work_session.started_at)
+        ended_at = as_utc(work_session.ended_at)
         now = datetime.now(UTC)
         if started_at is None or normalized_capture < started_at - _CAPTURE_CLOCK_TOLERANCE:
             raise BadRequestError("A captura é anterior ao início da sessão")
@@ -361,7 +345,7 @@ class CompanionManager:
             raise NotFoundError("Captura não encontrada")
 
         role = await get_user_board_role(session, screenshot.board_id, user)
-        if role not in _VIEWER_ROLES:
+        if not has_board_role(role, BoardRole.VIEWER):
             raise ForbiddenError("Você não possui acesso a este quadro")
 
         payload = storage.read(screenshot.storage_key)
@@ -375,7 +359,7 @@ class CompanionManager:
             raise NotFoundError("Quadro não encontrado")
 
         role = await get_user_board_role(session, board.id, user)
-        if role not in _VIEWER_ROLES:
+        if not has_board_role(role, BoardRole.VIEWER):
             raise ForbiddenError("Você não possui acesso a este quadro")
 
         screenshots = list(
@@ -433,7 +417,7 @@ class CompanionManager:
 
             group.screenshots.append(ScreenshotRead.model_validate(screenshot))
             work_session = screenshot.work_session
-            session_durations[key][work_session.id] = self._live_duration(work_session)
+            session_durations[key][work_session.id] = self._session_duration(work_session)
 
         for key, group in groups.items():
             group.total_duration_seconds = sum(session_durations[key].values())
@@ -467,11 +451,11 @@ class CompanionManager:
         )
         changed = False
         for work_session in active_sessions:
-            last_signal = _as_utc(work_session.last_heartbeat_at) or now
+            last_signal = as_utc(work_session.last_heartbeat_at) or now
             if now - last_signal <= self._stale_delta(settings):
                 continue
             work_session.ended_at = last_signal
-            work_session.duration_seconds = _elapsed_seconds(work_session.started_at, last_signal)
+            work_session.duration_seconds = elapsed_seconds(work_session.started_at, last_signal)
             changed = True
 
         if changed:
@@ -508,8 +492,6 @@ class CompanionManager:
         board_title = await session.scalar(
             select(Board.title).where(Board.id == work_session.board_id)
         )
-        is_active = work_session.ended_at is None
-        duration = self._live_duration(work_session) if is_active else work_session.duration_seconds
         return WorkSessionRead(
             id=work_session.id,
             task_id=work_session.task_id,
@@ -519,19 +501,15 @@ class CompanionManager:
             started_at=work_session.started_at,
             last_heartbeat_at=work_session.last_heartbeat_at,
             ended_at=work_session.ended_at,
-            duration_seconds=duration,
-            status="active" if is_active else "finished",
+            duration_seconds=self._session_duration(work_session),
+            status="active" if work_session.ended_at is None else "finished",
         )
 
-    def _live_duration(self, work_session: WorkSession) -> int:
-        if work_session.ended_at is not None:
-            return work_session.duration_seconds
-        started = _as_utc(work_session.started_at)
-        if started is None:
-            return work_session.duration_seconds
-        return max(
+    def _session_duration(self, work_session: WorkSession) -> int:
+        return recorded_duration_seconds(
+            work_session.started_at,
+            work_session.ended_at,
             work_session.duration_seconds,
-            int((datetime.now(UTC) - started).total_seconds()),
         )
 
     async def _get_by_capture_id(

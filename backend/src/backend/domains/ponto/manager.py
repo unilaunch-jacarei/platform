@@ -7,32 +7,16 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.domains.boards.dependencies import get_user_board_role
+from backend.domains.boards.dependencies import get_user_board_role, has_board_role
 from backend.domains.boards.models import Board, BoardRole
 from backend.domains.ponto.models import TimeEntry
 from backend.domains.ponto.schemas import TimeEntryListRead, TimeEntryRead
 from backend.domains.usuarios.models import User
+from backend.durations import elapsed_seconds, recorded_duration_seconds
 from backend.error import ConflictError, ForbiddenError, NotFoundError
 
-_WORK_ROLES = (BoardRole.MEMBER, BoardRole.ADMIN, BoardRole.OWNER)
 _DEFAULT_HISTORY_LIMIT = 50
 _MAX_HISTORY_LIMIT = 200
-
-
-def _as_utc(value: datetime | None) -> datetime | None:
-    if value is None:
-        return None
-    if value.tzinfo is None:
-        return value.replace(tzinfo=UTC)
-    return value.astimezone(UTC)
-
-
-def _elapsed_seconds(started_at: datetime, ended_at: datetime) -> int:
-    started = _as_utc(started_at)
-    ended = _as_utc(ended_at)
-    if started is None or ended is None:
-        return 0
-    return max(0, int((ended - started).total_seconds()))
 
 
 class TimeEntryManager:
@@ -46,7 +30,7 @@ class TimeEntryManager:
         role = await get_user_board_role(session, board.id, user)
         if role is None:
             raise ForbiddenError("Você não é membro deste projeto")
-        if role not in _WORK_ROLES:
+        if not has_board_role(role, BoardRole.MEMBER):
             raise ForbiddenError("Você não possui permissão para registrar ponto neste projeto")
 
         active = await self._get_open_entry(session, user.id)
@@ -126,7 +110,7 @@ class TimeEntryManager:
 
         ended_at = datetime.now(UTC)
         entry.ended_at = ended_at
-        entry.duration_seconds = _elapsed_seconds(entry.started_at, ended_at)
+        entry.duration_seconds = elapsed_seconds(entry.started_at, ended_at)
         await session.commit()
         await session.refresh(entry)
         return await self._to_read(session, entry)
@@ -146,27 +130,16 @@ class TimeEntryManager:
         return self._build_read(entry, board_title)
 
     def _build_read(self, entry: TimeEntry, board_title: str | None) -> TimeEntryRead:
-        is_open = entry.ended_at is None
-        duration = self._live_duration(entry) if is_open else entry.duration_seconds
         return TimeEntryRead(
             id=entry.id,
             board_id=entry.board_id,
             board_title=board_title,
             started_at=entry.started_at,
             ended_at=entry.ended_at,
-            duration_seconds=duration,
-            status="open" if is_open else "closed",
-        )
-
-    def _live_duration(self, entry: TimeEntry) -> int:
-        if entry.ended_at is not None:
-            return entry.duration_seconds
-        started = _as_utc(entry.started_at)
-        if started is None:
-            return entry.duration_seconds
-        return max(
-            entry.duration_seconds,
-            int((datetime.now(UTC) - started).total_seconds()),
+            duration_seconds=recorded_duration_seconds(
+                entry.started_at, entry.ended_at, entry.duration_seconds
+            ),
+            status="open" if entry.ended_at is None else "closed",
         )
 
 

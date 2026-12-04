@@ -1,9 +1,8 @@
 <script lang="ts">
 	import { enhance, type SubmitFunction } from '$app/forms';
+	import { boardProgress, type HomePriority as Priority } from '#lib/boards.ts';
 	import { tick } from 'svelte';
 	import type { ActionData, PageData } from './$types';
-
-	type Priority = 'low' | 'medium' | 'high' | 'urgent';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
 
@@ -34,12 +33,7 @@
 	let canEditTasks = $derived(
 		currentRole === 'owner' || currentRole === 'admin' || currentRole === 'member'
 	);
-	let totalTaskCount = $derived(columns.reduce((total, column) => total + column.tasks.length, 0));
-	let completedTaskCount = $derived(columns.find((column) => column.name.toLocaleLowerCase().includes('conclu'))?.tasks.length ?? 0);
-
-	let progress = $derived(totalTaskCount
-		? Math.round(completedTaskCount / totalTaskCount * 100)
-		: 0);
+	let progress = $derived(boardProgress(columns));
 
 	let activeEntry = $derived(data.activeEntry ?? null);
 	let startedAtMs = $derived(

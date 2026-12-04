@@ -101,3 +101,4 @@ temp/
 .tauri-cache/
 backend/var/
 companion/src-tauri/gen/
+/lazygit
