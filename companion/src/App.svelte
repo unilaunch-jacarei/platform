@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { listen, type UnlistenFn } from '@tauri-apps/api/event';
-	import BrandIcon from '../../frontend/src/lib/components/atoms/BrandIcon/BrandIcon.svelte';
+	import BrandIcon from '@unilaunch/ui/BrandIcon.svelte';
 	import * as companion from './lib/api';
 	import { normalizeError } from './lib/api';
 	import { formatDuration } from './lib/format';

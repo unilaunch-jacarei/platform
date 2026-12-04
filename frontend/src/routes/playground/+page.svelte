@@ -9,7 +9,7 @@
   import Button from "#lib/components/atoms/Button/Button.svelte";
   import Input from "#lib/components/atoms/Input/Input.svelte";
   import Checkbox from "#lib/components/atoms/Checkbox/Checkbox.svelte";
-  import BrandIcon from "#lib/components/atoms/BrandIcon/BrandIcon.svelte";
+  import BrandIcon from "@unilaunch/ui/BrandIcon.svelte";
 
   // Moléculas
   import FormField from "#lib/components/molecules/FormField/FormField.svelte";
