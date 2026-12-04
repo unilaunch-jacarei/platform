@@ -102,3 +102,6 @@ temp/
 backend/var/
 companion/src-tauri/gen/
 /lazygit
+
+# Referência local de design (protótipo), não versionada
+/base_estilo/
