@@ -198,6 +198,8 @@ async def test_companion_requires_authentication(companion_client: AsyncClient):
         ("get", "/api/v1/companion/projects"),
         ("get", "/api/v1/companion/tasks"),
         ("get", "/api/v1/companion/sessions/active"),
+        ("get", "/api/v1/companion/hours"),
+        ("get", "/api/v1/companion/boards/00000000-0000-0000-0000-000000000000/hours"),
         ("post", "/api/v1/companion/sessions"),
         ("get", "/api/v1/boards/00000000-0000-0000-0000-000000000000/screenshots"),
         ("get", "/api/v1/screenshots/00000000-0000-0000-0000-000000000000"),
@@ -628,3 +630,92 @@ async def test_screenshot_storage_corruption_returns_server_error(
         f"/api/v1/screenshots/{uploaded.json()['id']}", headers=scenario["dev"]
     )
     assert response.status_code == 500
+
+
+async def close_session_with_duration(
+    client: AsyncClient,
+    headers: dict[str, str],
+    task_id: str,
+    seconds: int,
+) -> str:
+    """Cria e encerra uma sessão com duração determinística."""
+    started = await start_work(client, headers, task_id)
+    assert started.status_code == 201, started.text
+    session_id = uuid.UUID(started.json()["id"])
+    async with client.session_factory() as session:
+        work_session = await session.get(WorkSession, session_id)
+        assert work_session is not None
+        work_session.ended_at = datetime.now(UTC)
+        work_session.duration_seconds = seconds
+        await session.commit()
+    return str(session_id)
+
+
+@pytest.mark.asyncio
+async def test_user_hours_aggregate_closed_sessions_by_project(companion_client: AsyncClient):
+    scenario = await build_scenario(companion_client)
+    await close_session_with_duration(
+        companion_client, scenario["dev"], scenario["task"]["id"], 3600
+    )
+    await close_session_with_duration(
+        companion_client, scenario["dev"], scenario["task"]["id"], 1800
+    )
+
+    response = await companion_client.get("/api/v1/companion/hours", headers=scenario["dev"])
+    assert response.status_code == 200
+    [total] = response.json()
+    assert total["board_id"] == scenario["board"]["id"]
+    assert total["board_title"] == "Produto X"
+    assert total["total_duration_seconds"] == 5400
+    assert total["sessions_count"] == 2
+    assert total["last_session_at"] is not None
+
+
+@pytest.mark.asyncio
+async def test_user_hours_ignore_active_sessions_and_other_users(companion_client: AsyncClient):
+    scenario = await build_scenario(companion_client)
+    await close_session_with_duration(
+        companion_client, scenario["dev"], scenario["task"]["id"], 600
+    )
+    active = await start_work(companion_client, scenario["dev"], scenario["task"]["id"])
+    assert active.status_code == 201
+
+    response = await companion_client.get("/api/v1/companion/hours", headers=scenario["dev"])
+    assert response.json()[0]["total_duration_seconds"] == 600
+    assert response.json()[0]["sessions_count"] == 1
+
+    viewer_hours = await companion_client.get("/api/v1/companion/hours", headers=scenario["viewer"])
+    assert viewer_hours.status_code == 200
+    assert viewer_hours.json() == []
+
+
+@pytest.mark.asyncio
+async def test_board_hours_group_by_member_and_require_admin(companion_client: AsyncClient):
+    scenario = await build_scenario(companion_client)
+    await close_session_with_duration(
+        companion_client, scenario["dev"], scenario["task"]["id"], 3600
+    )
+    board_id = scenario["board"]["id"]
+
+    owner_response = await companion_client.get(
+        f"/api/v1/companion/boards/{board_id}/hours", headers=scenario["owner"]
+    )
+    assert owner_response.status_code == 200
+    board_hours = owner_response.json()
+    assert board_hours["board_title"] == "Produto X"
+    assert board_hours["total_duration_seconds"] == 3600
+    assert len(board_hours["members"]) == 1
+    assert board_hours["members"][0]["user"]["email"] == "dev@example.com"
+    assert board_hours["members"][0]["total_duration_seconds"] == 3600
+    assert board_hours["members"][0]["sessions_count"] == 1
+
+    for headers in (scenario["dev"], scenario["viewer"], scenario["outsider"]):
+        forbidden = await companion_client.get(
+            f"/api/v1/companion/boards/{board_id}/hours", headers=headers
+        )
+        assert forbidden.status_code == 403
+
+    missing = await companion_client.get(
+        f"/api/v1/companion/boards/{uuid.uuid4()}/hours", headers=scenario["owner"]
+    )
+    assert missing.status_code == 404
