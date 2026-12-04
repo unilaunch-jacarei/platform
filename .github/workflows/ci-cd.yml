@@ -23,6 +23,19 @@ jobs:
     defaults:
       run:
         working-directory: backend
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: platform
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v4
       
@@ -48,6 +61,15 @@ jobs:
         run: uv run pytest
         env:
           DATABASE_URL: "sqlite+aiosqlite:///:memory:"
+          JWT_SECRET: "test-jwt-secret-key-minimum-32-chars-long!"
+          ENVIRONMENT: "testing"
+
+      - name: Check schema drift (Postgres)
+        run: |
+          uv run alembic upgrade head
+          uv run alembic check
+        env:
+          DATABASE_URL: "postgresql+psycopg://postgres:postgres@localhost:5432/platform"
           JWT_SECRET: "test-jwt-secret-key-minimum-32-chars-long!"
           ENVIRONMENT: "testing"
 
