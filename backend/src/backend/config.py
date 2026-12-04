@@ -1,7 +1,10 @@
+import base64
 from functools import lru_cache
 
-from pydantic import Field, computed_field, model_validator
+from pydantic import Field, computed_field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+DEV_SCREENSHOT_ENCRYPTION_KEY = "dW5pbGF1bmNoLWRldi1zY3JlZW5zaG90LWtleS0zMmI="
 
 
 class Settings(BaseSettings):
@@ -19,7 +22,7 @@ class Settings(BaseSettings):
 
     # Database
     database_url: str = Field(
-        default="postgresql+psycopg://postgres:postgres@localhost:5432/platform",
+        default="sqlite+aiosqlite:///platform.db",
         validation_alias="DATABASE_URL",
     )
 
@@ -36,6 +39,25 @@ class Settings(BaseSettings):
     )
     metrics_token: str | None = Field(default=None, validation_alias="METRICS_TOKEN")
     lead_retention_days: int = Field(default=365, ge=1, validation_alias="LEAD_RETENTION_DAYS")
+
+    # Capturas de tela do Platform Companion
+    screenshot_dir: str = Field(default="var/screenshots", validation_alias="SCREENSHOT_DIR")
+    screenshot_encryption_key: str = Field(
+        default=DEV_SCREENSHOT_ENCRYPTION_KEY,
+        validation_alias="SCREENSHOT_ENCRYPTION_KEY",
+    )
+    screenshot_max_bytes: int = Field(
+        default=8 * 1024 * 1024,
+        ge=64 * 1024,
+        le=32 * 1024 * 1024,
+        validation_alias="SCREENSHOT_MAX_BYTES",
+    )
+    work_session_stale_seconds: int = Field(
+        default=300,
+        ge=60,
+        le=3600,
+        validation_alias="WORK_SESSION_STALE_SECONDS",
+    )
 
     # JWT and Auth Settings
     jwt_secret: str = Field(
@@ -67,6 +89,17 @@ class Settings(BaseSettings):
     smtp_from_email: str | None = Field(default=None, validation_alias="SMTP_FROM_EMAIL")
     smtp_starttls: bool = Field(default=True, validation_alias="SMTP_STARTTLS")
 
+    @field_validator("screenshot_encryption_key")
+    @classmethod
+    def validate_screenshot_encryption_key(cls, value: str) -> str:
+        try:
+            decoded = base64.b64decode(value, validate=True)
+        except (ValueError, TypeError) as exc:
+            raise ValueError("SCREENSHOT_ENCRYPTION_KEY deve ser base64 válido") from exc
+        if len(decoded) != 32:
+            raise ValueError("SCREENSHOT_ENCRYPTION_KEY deve codificar exatamente 32 bytes")
+        return value
+
     @model_validator(mode="after")
     def validate_production_secrets(self) -> "Settings":
         environment = self.environment.lower()
@@ -74,6 +107,17 @@ class Settings(BaseSettings):
             not self.metrics_token or len(self.metrics_token) < 32
         ):
             raise ValueError("METRICS_TOKEN deve possuir no mínimo 32 caracteres no deploy")
+        if environment in {"production", "staging"} and not self.async_database_url.startswith(
+            "postgresql+"
+        ):
+            raise ValueError("DATABASE_URL deve apontar para PostgreSQL em staging e produção")
+        if (
+            environment in {"production", "staging"}
+            and self.screenshot_encryption_key == DEV_SCREENSHOT_ENCRYPTION_KEY
+        ):
+            raise ValueError(
+                "SCREENSHOT_ENCRYPTION_KEY deve ser uma chave própria em staging e produção"
+            )
         if environment == "production":
             if len(self.jwt_secret) < 32 or "dev" in self.jwt_secret.lower():
                 msg = (
@@ -104,6 +148,22 @@ class Settings(BaseSettings):
             return "postgresql+psycopg://" + url[len("postgresql://") :]
         return url
 
+    @field_validator("bind_addr")
+    @classmethod
+    def validate_bind_addr(cls, value: str) -> str:
+        if ":" not in value:
+            return value
+        host, _, raw_port = value.rpartition(":")
+        if not host:
+            raise ValueError("BIND_ADDR deve incluir um host antes da porta")
+        try:
+            port = int(raw_port)
+        except ValueError:
+            raise ValueError("BIND_ADDR deve usar uma porta numérica") from None
+        if not 1 <= port <= 65535:
+            raise ValueError("BIND_ADDR deve usar uma porta entre 1 e 65535")
+        return value
+
     @property
     def host(self) -> str:
         if ":" in self.bind_addr:
@@ -113,10 +173,7 @@ class Settings(BaseSettings):
     @property
     def port(self) -> int:
         if ":" in self.bind_addr:
-            try:
-                return int(self.bind_addr.rsplit(":", 1)[1])
-            except ValueError:
-                return 3000
+            return int(self.bind_addr.rsplit(":", 1)[1])
         return 3000
 
 

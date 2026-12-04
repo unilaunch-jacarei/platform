@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/Logo primária.svg" alt="Platform" width="full" />
+  <img src="docs/assets/Logo primária.png" alt="Platform" width="full" />
 </p>
 
 <h1 align="center">Platform</h1>
@@ -57,6 +57,14 @@ A plataforma gera relatórios com assinaturas e evidências das tasks concluída
 Quando o UniLaunch fecha projetos B2B, abrimos editais internos. Os critérios são baseados no histórico real da plataforma: por exemplo, experiência em backend Java ou número de tasks concluídas com Spring.
 
 Quem provou sua capacidade em projetos sociais passa a ter acesso a oportunidades remuneradas — e clientes podem descobrir talentos júnior já preparados para trabalhar em equipe.
+
+### Platform Companion
+
+Para quem desenvolve, criamos o **Platform Companion**: um aplicativo desktop leve em **Rust/Tauri**, com a mesma conta do Platform. Ele lista os projetos do desenvolvedor e apenas as tarefas atribuídas a ele que estão em andamento, inicia um cronômetro contabilizado pelo servidor e envia capturas periódicas da tela enquanto o trabalho acontece.
+
+O cliente do projeto acompanha as evidências no painel web, agrupadas por tarefa, com tempo registrado e acesso restrito aos membros do quadro. As capturas são criptografadas em repouso e nunca ficam públicas.
+
+Saiba mais em [docs/COMPANION.md](docs/COMPANION.md).
 
 ## Engenharia de sobrevivência
 

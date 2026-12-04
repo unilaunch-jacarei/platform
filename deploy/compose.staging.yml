@@ -10,6 +10,7 @@ services:
       RATE_LIMIT_STORAGE_URI: ${RATE_LIMIT_STORAGE_URI:?Defina RATE_LIMIT_STORAGE_URI, por exemplo redis://redis:6379/0}
       METRICS_TOKEN: ${METRICS_TOKEN:?Defina METRICS_TOKEN}
       LEAD_RETENTION_DAYS: ${LEAD_RETENTION_DAYS:-365}
+      SCREENSHOT_ENCRYPTION_KEY: ${SCREENSHOT_ENCRYPTION_KEY:?Defina SCREENSHOT_ENCRYPTION_KEY, base64 de 32 bytes}
       ENVIRONMENT: staging
       PUBLIC_APP_URL: ${PUBLIC_APP_URL:?Defina PUBLIC_APP_URL}
     networks:
@@ -28,6 +29,10 @@ services:
       RATE_LIMIT_STORAGE_URI: ${RATE_LIMIT_STORAGE_URI:?Defina RATE_LIMIT_STORAGE_URI, por exemplo redis://redis:6379/0}
       METRICS_TOKEN: ${METRICS_TOKEN:?Defina METRICS_TOKEN}
       LEAD_RETENTION_DAYS: ${LEAD_RETENTION_DAYS:-365}
+      SCREENSHOT_DIR: /var/lib/platform/screenshots
+      SCREENSHOT_ENCRYPTION_KEY: ${SCREENSHOT_ENCRYPTION_KEY:?Defina SCREENSHOT_ENCRYPTION_KEY, base64 de 32 bytes}
+      SCREENSHOT_MAX_BYTES: ${SCREENSHOT_MAX_BYTES:-8388608}
+      WORK_SESSION_STALE_SECONDS: ${WORK_SESSION_STALE_SECONDS:-300}
       BIND_ADDR: 0.0.0.0:8000
       ENVIRONMENT: staging
       PUBLIC_APP_URL: ${PUBLIC_APP_URL:?Defina PUBLIC_APP_URL}
@@ -37,6 +42,8 @@ services:
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       SMTP_FROM_EMAIL: ${SMTP_FROM_EMAIL:-}
       SMTP_STARTTLS: ${SMTP_STARTTLS:-true}
+    volumes:
+      - staging_screenshots:/var/lib/platform/screenshots
     expose:
       - "8000"
     networks:
@@ -72,3 +79,6 @@ services:
 networks:
   platform:
     driver: bridge
+
+volumes:
+  staging_screenshots:

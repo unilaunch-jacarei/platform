@@ -1,39 +1,41 @@
 import { error, redirect } from '@sveltejs/kit';
-import type { Handle } from '@sveltejs/kit';
-import { backendFetch } from '$lib/server/backend';
+import type { Handle } from '@sveltejs/kit/hooks';
+import { backendFetch } from '#lib/server/backend.ts';
 import type { User } from './app';
-import { resolveSession } from '$lib/server/resolve-session';
+import { resolveSession } from '#lib/server/resolve-session.ts';
 
 export const handle: Handle = async ({ event, resolve }) => {
 	const pathname = event.url.pathname;
-	const isStaticAsset =
-		pathname.startsWith('/_app/') ||
-		pathname === '/favicon.svg' ||
-		pathname === '/robots.txt' ||
-		pathname === '/service-worker.js' ||
-		/\.(?:css|js|map|png|jpe?g|gif|webp|svg|ico|woff2?)$/i.test(pathname);
+	const isStaticAsset = pathname.startsWith('/_app/') || pathname === '/favicon.svg' || pathname === '/robots.txt' || pathname === '/service-worker.js' || (/\.(?:css|js|map|png|jpe?g|gif|webp|svg|ico|woff2?)$/i).test(pathname);
 
 	if (isStaticAsset) {
 		return resolve(event);
 	}
 
 	const sessionToken = event.cookies.get('session_token');
+	const isScreenshotContent = pathname.startsWith('/api/screenshots/');
 	let sessionUnavailable = false;
 	event.locals.user = null;
 
 	if (sessionToken) {
-		const session = await resolveSession<User>(sessionToken, (token) =>
-			backendFetch('/api/v1/usuarios/me', token)
-		);
-
-		if (session.status === 'authenticated') {
-			event.locals.user = session.user;
-			event.locals.userId = session.user.id;
+		if (isScreenshotContent) {
+			// O backend valida o JWT e a participação no quadro ao servir a imagem.
+			// Evita um GET /usuarios/me por imagem e o respectivo rate limit.
 			event.locals.token = sessionToken;
-		} else if (session.status === 'invalid') {
-			event.cookies.delete('session_token', { path: '/' });
 		} else {
-			sessionUnavailable = true;
+			const session = await resolveSession<User>(sessionToken, (token) =>
+				backendFetch('/api/v1/usuarios/me', token)
+			);
+
+			if (session.status === 'authenticated') {
+				event.locals.user = session.user;
+				event.locals.userId = session.user.id;
+				event.locals.token = sessionToken;
+			} else if (session.status === 'invalid') {
+				event.cookies.delete('session_token', { path: '/' });
+			} else {
+				sessionUnavailable = true;
+			}
 		}
 	}
 

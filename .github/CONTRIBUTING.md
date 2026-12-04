@@ -12,10 +12,10 @@ Obrigado pelo interesse em construir o UniLaunch Platform.
 
 - Use uma branch específica para a mudança.
 - Mantenha o escopo pequeno e explique a motivação.
-- Execute `cargo fmt --all -- --check` e `SQLX_OFFLINE=true cargo test` no backend.
-- No PowerShell (Windows), use `$env:SQLX_OFFLINE="true"` antes de executar `cargo test`.
-- Execute `bun install` e `bun run check` no frontend.
-- Atualize migrations e o cache SQLx quando alterar queries.
+- No backend, execute `uv run ruff format --check .`, `uv run ruff check .` e `uv run pytest`.
+- No frontend, execute `bun install`, `bun run test`, `bun run check` e `bun run build`.
+- No companion, execute `bun run test`, `bun run check`, `cargo fmt --manifest-path src-tauri/Cargo.toml -- --check` e `cargo test --manifest-path src-tauri/Cargo.toml`.
+- Crie uma migration Alembic quando alterar o schema.
 - Não inclua segredos ou dados reais nos testes.
 
 ## Comunicação

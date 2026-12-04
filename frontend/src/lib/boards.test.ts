@@ -1,0 +1,83 @@
+import { expect, test } from 'bun:test';
+import { boardProgress, parseBoard } from './boards';
+
+test('calcula o progresso pelo status de todas as colunas', () => {
+	const board = parseBoard({
+		id: 'board',
+		title: 'Projeto',
+		columns: [
+			{
+				id: 'review',
+				name: 'Revisão concluída',
+				status: 'review',
+				tasks: [{ id: 'task-1', column_id: 'review', title: 'Revisar' }]
+			},
+			{
+				id: 'delivered',
+				name: 'Entregue',
+				status: 'done',
+				tasks: [{ id: 'task-2', column_id: 'delivered', title: 'Entregar' }]
+			},
+			{
+				id: 'published',
+				name: 'Publicado',
+				status: 'done',
+				tasks: [{ id: 'task-3', column_id: 'published', title: 'Publicar' }]
+			}
+		]
+	});
+
+	expect(board && boardProgress(board.columns)).toBe(67);
+});
+
+test('descarta payloads inválidos', () => {
+	expect(parseBoard(null)).toBeNull();
+	expect(parseBoard({ id: 'sem-titulo' })).toBeNull();
+});
+
+test('ordena colunas e tarefas e mapeia membros', () => {
+	const board = parseBoard({
+		id: 'board',
+		title: 'Projeto',
+		owner_id: 'owner',
+		columns: [
+			{
+				id: 'done',
+				name: 'Feito',
+				status: 'done',
+				position: 2,
+				tasks: [
+					{ id: 't2', column_id: 'done', title: 'Segunda', position: 2 },
+					{ id: 't1', column_id: 'done', title: 'Primeira', position: 1 }
+				]
+			},
+			{ id: 'todo', name: 'A fazer', status: 'backlog', position: 1, tasks: [] }
+		],
+		members: [
+			{
+				id: 'm1',
+				user_id: 'u1',
+				role: 'admin',
+				user: { email: 'ana@example.com', nome: 'Ana' }
+			}
+		]
+	});
+
+	expect(board?.columns.map((column) => column.id)).toEqual(['todo', 'done']);
+	expect(board?.columns[1].tasks.map((task) => task.title)).toEqual(['Primeira', 'Segunda']);
+	expect(board?.members[0]).toMatchObject({ email: 'ana@example.com', role: 'admin' });
+});
+
+test('infere status pelo nome quando o backend não envia status', () => {
+	const board = parseBoard({
+		id: 'board',
+		title: 'Projeto',
+		columns: [{ id: 'done', name: 'Concluído', tasks: [] }]
+	});
+
+	expect(board?.columns[0].status).toBe('done');
+});
+
+test('progresso é 0 quando não há tarefas', () => {
+	expect(boardProgress([])).toBe(0);
+});

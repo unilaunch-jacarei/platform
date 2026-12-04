@@ -1,4 +1,4 @@
-import type { SubmitFunction } from '@sveltejs/kit';
+import type { SubmitFunction } from '$app/forms';
 
 export type FormState = {
 	error?: string;
@@ -6,7 +6,6 @@ export type FormState = {
 	success?: boolean;
 	nome?: string;
 	email?: string;
-	cpf?: string;
 	errors?: Record<string, string | undefined>;
 } | null;
 

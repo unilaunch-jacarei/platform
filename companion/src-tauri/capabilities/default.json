@@ -1,0 +1,7 @@
+{
+	"$schema": "../gen/schemas/desktop-schema.json",
+	"identifier": "default",
+	"description": "Permissões mínimas da janela principal do companion",
+	"windows": ["main"],
+	"permissions": ["core:default"]
+}

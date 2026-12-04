@@ -1,20 +1,14 @@
 import { fail } from '@sveltejs/kit';
-import { env } from '$env/dynamic/private';
+import { INTERNAL_SECRET } from '$app/env/private';
 import type { Actions, PageServerLoad } from './$types';
-import { createClientIpHeaders } from '$lib/server/client-ip';
-import { backendFetch } from '$lib/server/backend';
-import type { StudentLeadFormValues } from '$lib/lead-form';
-import type { InterestAreaOption } from '$lib/lead-form';
-import { buildStudentLeadPayload, getBackendError, getLeadErrorStatus, normalizeLeadSource, readStudentLeadForm, validateStudentLeadForm } from '$lib/server/lead-capture';
-
-const getRequestId = (request: Request) => request.headers.get('X-Request-ID') ?? crypto.randomUUID();
+import { backendFetch } from '#lib/server/backend.ts';
+import type { InterestAreaOption, StudentLeadFormValues } from '#lib/lead-form.ts';
+import { buildLeadForwardHeaders, buildStudentLeadPayload, getBackendError, getLeadErrorStatus, normalizeLeadSource, readStudentLeadForm, validateStudentLeadForm } from '#lib/server/lead-capture.ts';
 
 export const load: PageServerLoad = async ({ url, request, getClientAddress }) => {
 	const source = normalizeLeadSource(url.searchParams.get('o'));
-	const forwardedHeaders = {
-		...createClientIpHeaders(getClientAddress(), env.INTERNAL_SECRET ?? ''),
-		'X-Request-ID': getRequestId(request)
-	};
+	const forwardedHeaders = buildLeadForwardHeaders(request, getClientAddress(), INTERNAL_SECRET ?? '');
+
 	const [tracking, catalog] = await Promise.allSettled([
 		backendFetch(`/api/v1/public/leads/views?o=${encodeURIComponent(source)}`, {
 			method: 'POST',
@@ -29,7 +23,7 @@ export const load: PageServerLoad = async ({ url, request, getClientAddress }) =
 
 	if (catalog.status === 'fulfilled' && catalog.value.ok) {
 		const body: unknown = await catalog.value.json().catch(() => []);
-		const interestAreas = Array.isArray(body) ? (body as InterestAreaOption[]) : [];
+		const interestAreas = Array.isArray(body) ? body as InterestAreaOption[] : [];
 		return { source, interestAreas, catalogError: '' };
 	}
 	return {
@@ -52,8 +46,7 @@ export const actions: Actions = {
 				method: 'POST',
 				headers: {
 					'content-type': 'application/json',
-					...createClientIpHeaders(getClientAddress(), env.INTERNAL_SECRET ?? ''),
-					'X-Request-ID': getRequestId(request)
+					...buildLeadForwardHeaders(request, getClientAddress(), INTERNAL_SECRET ?? '')
 				},
 				body: JSON.stringify(buildStudentLeadPayload(values))
 			});

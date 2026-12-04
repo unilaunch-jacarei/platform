@@ -1,0 +1,378 @@
+from __future__ import annotations
+
+import uuid
+
+from sqlalchemy import or_, select, update
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
+
+from backend.domains.boards.models import (
+    Board,
+    BoardColumn,
+    BoardColumnStatus,
+    BoardMember,
+    BoardRole,
+    Task,
+    TaskAuditLog,
+)
+from backend.domains.boards.schemas import (
+    BoardColumnCreate,
+    BoardColumnUpdate,
+    BoardCreate,
+    BoardMemberCreate,
+    BoardMemberUpdate,
+    BoardUpdate,
+    TaskCreate,
+    TaskUpdate,
+)
+from backend.domains.usuarios.models import User
+from backend.error import ConflictError, NotFoundError
+
+DEFAULT_BOARD_COLUMNS = [
+    ("A Fazer", BoardColumnStatus.BACKLOG, 0),
+    ("Em andamento", BoardColumnStatus.IN_PROGRESS, 1),
+    ("Em review", BoardColumnStatus.REVIEW, 2),
+    ("Concluído", BoardColumnStatus.DONE, 3),
+]
+
+
+class BoardManager:
+    """Gerenciador de regras de negócio e operações de persistência
+    para Boards, Colunas, Tarefas e Membros.
+    """
+
+    async def list(self, session: AsyncSession, user: User | None = None) -> list[Board]:
+        """Lista quadros ordenados pela data de criação.
+
+        Sem ``user`` retorna todos os quadros; com ``user``, superusuários veem
+        todos e os demais veem apenas quadros em que são donos ou membros.
+        """
+        query = self._board_query()
+        if user is not None and not user.is_superuser:
+            query = (
+                query.outerjoin(BoardMember)
+                .where(or_(Board.owner_id == user.id, BoardMember.user_id == user.id))
+                .distinct()
+            )
+        result = await session.scalars(query.order_by(Board.created_at.desc()))
+        return list(result)
+
+    async def get(self, session: AsyncSession, board_id: uuid.UUID) -> Board:
+        """Obtém um quadro específico pelo ID. Lança NotFoundError se não existir."""
+        board = await session.scalar(self._board_query().where(Board.id == board_id))
+        if board is None:
+            raise NotFoundError("Board não encontrado")
+        return board
+
+    async def create(
+        self, session: AsyncSession, data: BoardCreate, owner_id: uuid.UUID | None = None
+    ) -> Board:
+        """Cria um novo quadro no banco, popula as colunas padrão
+        e vincula automaticamente o criador como OWNER.
+        """
+        payload = {
+            "title": data.title,
+            "description": data.description,
+        }
+        if owner_id is not None:
+            payload["owner_id"] = owner_id
+
+        board = Board(**payload)
+        session.add(board)
+        await session.flush()
+
+        # Popula as colunas padrão do Kanban
+        default_columns = [
+            BoardColumn(board_id=board.id, name=name, status=status, position=pos)
+            for name, status, pos in DEFAULT_BOARD_COLUMNS
+        ]
+        session.add_all(default_columns)
+
+        # Vincula o criador automaticamente como membro OWNER
+        if owner_id is not None:
+            owner_member = BoardMember(board_id=board.id, user_id=owner_id, role=BoardRole.OWNER)
+            session.add(owner_member)
+
+        await session.commit()
+        return await self.get(session, board.id)
+
+    async def update(self, session: AsyncSession, board_id: uuid.UUID, data: BoardUpdate) -> Board:
+        """Atualiza parcialmente as informações de um quadro."""
+        board = await self.get(session, board_id)
+        update_data = data.model_dump(exclude_unset=True)
+        for key, value in update_data.items():
+            setattr(board, key, value)
+
+        await session.commit()
+        return await self.get(session, board.id)
+
+    async def delete(self, session: AsyncSession, board_id: uuid.UUID) -> None:
+        """Remove um quadro do banco de dados."""
+        board = await self.get(session, board_id)
+        await session.delete(board)
+        await session.commit()
+
+    # --- Operações de Colunas ---
+
+    async def create_column(self, session: AsyncSession, data: BoardColumnCreate) -> BoardColumn:
+        """Adiciona uma nova coluna a um quadro garantindo a existência do Board pai."""
+        await self.get(session, data.board_id)
+        column = BoardColumn(**data.model_dump())
+        session.add(column)
+        await session.commit()
+
+        reloaded = await session.scalar(
+            select(BoardColumn)
+            .where(BoardColumn.id == column.id)
+            .options(selectinload(BoardColumn.tasks))
+        )
+        if reloaded is None:
+            raise RuntimeError("Coluna criada não pôde ser recarregada")
+        return reloaded
+
+    async def update_column(
+        self, session: AsyncSession, column_id: uuid.UUID, data: BoardColumnUpdate
+    ) -> BoardColumn:
+        """Atualiza as propriedades de uma coluna existente."""
+        column = await session.scalar(
+            select(BoardColumn)
+            .where(BoardColumn.id == column_id)
+            .options(selectinload(BoardColumn.tasks))
+        )
+        if column is None:
+            raise NotFoundError("Coluna não encontrada")
+
+        update_data = data.model_dump(exclude_unset=True)
+        for key, value in update_data.items():
+            setattr(column, key, value)
+
+        await session.commit()
+        reloaded = await session.scalar(
+            select(BoardColumn)
+            .where(BoardColumn.id == column_id)
+            .options(selectinload(BoardColumn.tasks))
+        )
+        if reloaded is None:
+            raise NotFoundError("Coluna não encontrada")
+        return reloaded
+
+    async def delete_column(self, session: AsyncSession, column_id: uuid.UUID) -> None:
+        """Deleta uma coluna e suas tarefas associadas."""
+        column = await session.scalar(select(BoardColumn).where(BoardColumn.id == column_id))
+        if column is None:
+            raise NotFoundError("Coluna não encontrada")
+        await session.delete(column)
+        await session.commit()
+
+    # --- Operações de Tarefas e Auditoria ---
+
+    async def create_task(
+        self, session: AsyncSession, data: TaskCreate, user_id: uuid.UUID
+    ) -> Task:
+        """Cria uma tarefa dentro de uma coluna válida e registra auditoria."""
+        column = await session.scalar(select(BoardColumn).where(BoardColumn.id == data.column_id))
+        if column is None:
+            raise NotFoundError("Coluna de destino não encontrada")
+
+        task = Task(**data.model_dump())
+        session.add(task)
+        await session.flush()
+
+        # Cria registro de auditoria imutável (CREATED)
+        audit = TaskAuditLog(
+            task_id=task.id,
+            task_title=task.title,
+            user_id=user_id,
+            action="CREATED",
+            changes=f"Tarefa criada na coluna {column.name}",
+        )
+        session.add(audit)
+
+        await session.commit()
+        await session.refresh(task)
+        return task
+
+    async def update_task(
+        self, session: AsyncSession, task_id: uuid.UUID, data: TaskUpdate, user_id: uuid.UUID
+    ) -> Task:
+        """Atualiza dados do card/tarefa, incluindo troca de coluna, e registra auditoria."""
+        task = await session.scalar(select(Task).where(Task.id == task_id))
+        if task is None:
+            raise NotFoundError("Tarefa não encontrada")
+
+        update_data = data.model_dump(exclude_unset=True)
+        changes_list = []
+
+        if "column_id" in update_data and update_data["column_id"] is not None:
+            target_column = await session.scalar(
+                select(BoardColumn).where(BoardColumn.id == update_data["column_id"])
+            )
+            if target_column is None:
+                raise NotFoundError("Coluna de destino não encontrada")
+            source_board_id = await session.scalar(
+                select(BoardColumn.board_id)
+                .join(Task, Task.column_id == BoardColumn.id)
+                .where(Task.id == task_id)
+            )
+            if source_board_id != target_column.board_id:
+                raise ConflictError("Não é permitido mover uma tarefa entre quadros diferentes")
+            changes_list.append(f"Movida para coluna {target_column.name}")
+
+        for key, value in update_data.items():
+            if getattr(task, key) != value:
+                changes_list.append(f"Alterado {key} de '{getattr(task, key)}' para '{value}'")
+                setattr(task, key, value)
+
+        if changes_list:
+            audit = TaskAuditLog(
+                task_id=task.id,
+                task_title=task.title,
+                user_id=user_id,
+                action="UPDATED",
+                changes="; ".join(changes_list),
+            )
+            session.add(audit)
+
+        await session.commit()
+        await session.refresh(task)
+        return task
+
+    async def delete_task(
+        self, session: AsyncSession, task_id: uuid.UUID, user_id: uuid.UUID
+    ) -> None:
+        """Remove um card do quadro preservando o histórico de auditoria."""
+        task = await session.scalar(select(Task).where(Task.id == task_id))
+        if task is None:
+            raise NotFoundError("Tarefa não encontrada")
+
+        # Desvincula os logs existentes antes de remover a tarefa para que o
+        # histórico sobreviva em bancos que aplicam as foreign keys em cascata.
+        await session.execute(
+            update(TaskAuditLog).where(TaskAuditLog.task_id == task.id).values(task_id=None)
+        )
+
+        audit = TaskAuditLog(
+            task_id=None,
+            task_title=task.title,
+            user_id=user_id,
+            action="DELETED",
+            changes=f"Tarefa '{task.title}' removida",
+        )
+        session.add(audit)
+        await session.flush()
+
+        await session.delete(task)
+        await session.commit()
+
+    async def list_task_audit_logs(
+        self, session: AsyncSession, task_id: uuid.UUID
+    ) -> list[TaskAuditLog]:
+        """Lista o histórico de auditoria imutável de uma tarefa."""
+        stmt = (
+            select(TaskAuditLog)
+            .where(TaskAuditLog.task_id == task_id)
+            .options(selectinload(TaskAuditLog.user))
+            .order_by(TaskAuditLog.created_at.desc())
+        )
+        result = await session.scalars(stmt)
+        return list(result)
+
+    # --- Operações de Membros ---
+
+    async def list_members(self, session: AsyncSession, board_id: uuid.UUID) -> list[BoardMember]:
+        """Lista todos os membros associados a um determinado quadro."""
+        await self.get(session, board_id)
+        stmt = (
+            select(BoardMember)
+            .where(BoardMember.board_id == board_id)
+            .options(selectinload(BoardMember.user))
+            .order_by(BoardMember.created_at.asc())
+        )
+        result = await session.scalars(stmt)
+        return list(result)
+
+    async def add_member(
+        self, session: AsyncSession, board_id: uuid.UUID, data: BoardMemberCreate
+    ) -> BoardMember:
+        """Adiciona um novo membro a um quadro existente."""
+        await self.get(session, board_id)
+
+        user = await session.scalar(select(User).where(User.id == data.user_id))
+        if user is None:
+            raise NotFoundError("Usuário não encontrado")
+
+        existing = await session.scalar(
+            select(BoardMember).where(
+                BoardMember.board_id == board_id, BoardMember.user_id == data.user_id
+            )
+        )
+        if existing is not None:
+            raise ConflictError("Usuário já é membro deste quadro")
+
+        member = BoardMember(board_id=board_id, user_id=data.user_id, role=data.role)
+        session.add(member)
+        await session.commit()
+
+        reloaded = await session.scalar(
+            select(BoardMember)
+            .where(BoardMember.id == member.id)
+            .options(selectinload(BoardMember.user))
+        )
+        if reloaded is None:
+            raise RuntimeError("Membro criado não pôde ser recarregado")
+        return reloaded
+
+    async def update_member_role(
+        self,
+        session: AsyncSession,
+        board_id: uuid.UUID,
+        user_id: uuid.UUID,
+        data: BoardMemberUpdate,
+    ) -> BoardMember:
+        """Altera a função/papel de um membro no quadro."""
+        member = await session.scalar(
+            select(BoardMember)
+            .where(BoardMember.board_id == board_id, BoardMember.user_id == user_id)
+            .options(selectinload(BoardMember.user))
+        )
+        if member is None:
+            raise NotFoundError("Membro não encontrado neste quadro")
+
+        member.role = data.role
+        await session.commit()
+
+        reloaded = await session.scalar(
+            select(BoardMember)
+            .where(BoardMember.id == member.id)
+            .options(selectinload(BoardMember.user))
+        )
+        if reloaded is None:
+            raise NotFoundError("Membro não encontrado")
+        return reloaded
+
+    async def remove_member(
+        self, session: AsyncSession, board_id: uuid.UUID, user_id: uuid.UUID
+    ) -> None:
+        """Remove a associação de um membro com um quadro."""
+        member = await session.scalar(
+            select(BoardMember).where(
+                BoardMember.board_id == board_id, BoardMember.user_id == user_id
+            )
+        )
+        if member is None:
+            raise NotFoundError("Membro não encontrado neste quadro")
+
+        await session.delete(member)
+        await session.commit()
+
+    def _board_query(self):
+        """Query padrão para listagem e obtenção de Boards com eager
+        loading das colunas, tarefas e membros.
+        """
+        return select(Board).options(
+            selectinload(Board.columns).selectinload(BoardColumn.tasks),
+            selectinload(Board.members).selectinload(BoardMember.user),
+        )
+
+
+board_manager = BoardManager()

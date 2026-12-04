@@ -1,7 +1,7 @@
 import { fail, redirect } from '@sveltejs/kit';
 import type { Actions } from './$types';
-import { authenticateWithPassword, setSessionCookie, type LoginResult } from '$lib/server/session';
-import { safeInternalRedirect } from '$lib/server/redirect';
+import { authenticateWithPassword, setSessionCookie, type LoginResult } from '#lib/server/session.ts';
+import { safeInternalRedirect } from '#lib/server/redirect.ts';
 
 export const actions: Actions = {
 	default: async ({ request, cookies, url }) => {

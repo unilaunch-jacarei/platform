@@ -1,7 +1,7 @@
 import { fail, redirect } from '@sveltejs/kit';
 import type { Actions } from './$types';
-import { backendFetch } from '$lib/server/backend';
-import { authenticateWithPassword, setSessionCookie, type LoginResult } from '$lib/server/session';
+import { backendFetch } from '#lib/server/backend.ts';
+import { authenticateWithPassword, setSessionCookie, type LoginResult } from '#lib/server/session.ts';
 
 export const actions: Actions = {
 	default: async ({ request, cookies }) => {

@@ -54,6 +54,26 @@ class BadRequestError(AppException):
         )
 
 
+class ForbiddenError(AppException):
+    def __init__(self, message: str = "Acesso negado", details: Any | None = None):
+        super().__init__(
+            message=message,
+            status_code=status.HTTP_403_FORBIDDEN,
+            code="forbidden",
+            details=details,
+        )
+
+
+class PayloadTooLargeError(AppException):
+    def __init__(self, message: str = "Arquivo acima do limite", details: Any | None = None):
+        super().__init__(
+            message=message,
+            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+            code="payload_too_large",
+            details=details,
+        )
+
+
 class ConflictError(AppException):
     def __init__(self, message: str = "Conflito de dados", details: Any | None = None):
         super().__init__(
@@ -107,7 +127,7 @@ def register_exception_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(Exception)
     async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
-        logger.error("Exceção não tratada na requisição tipo=%s", type(exc).__name__)
+        logger.exception("Exceção não tratada na requisição tipo=%s", type(exc).__name__)
         return JSONResponse(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             content={"error": "Erro interno da aplicação", "code": "internal_error"},

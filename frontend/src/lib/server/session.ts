@@ -1,6 +1,6 @@
-import { dev } from '$app/environment';
+import { dev } from '$app/env';
 import type { Cookies } from '@sveltejs/kit';
-import { backendFetch } from '$lib/server/backend';
+import { backendFetch } from '#lib/server/backend.ts';
 
 const SESSION_COOKIE = 'session_token';
 const SESSION_MAX_AGE = 60 * 60 * 24 * 7;
@@ -10,12 +10,19 @@ export type LoginResult = {
 	token_type?: string;
 };
 
-export function authenticateWithPassword(email: string, password: string): Promise<Response> {
+export function authenticateWithPassword(
+	email: string,
+	password: string,
+	extraHeaders: Record<string, string> = {}
+): Promise<Response> {
 	const credentials = new URLSearchParams({ username: email, password });
 
 	return backendFetch('/api/v1/auth/jwt/login', {
 		method: 'POST',
-		headers: { 'content-type': 'application/x-www-form-urlencoded' },
+		headers: {
+			'content-type': 'application/x-www-form-urlencoded',
+			...extraHeaders
+		},
 		body: credentials.toString()
 	});
 }

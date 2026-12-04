@@ -86,3 +86,22 @@ Desktop.ini
 *.seed
 tmp/
 temp/
+
+# -----------------------------------------------------------------------------
+# Local build caches (never committed)
+# -----------------------------------------------------------------------------
+.cargo-home/
+.cargo-tmp/
+.ccache/
+.ccache-tmp/
+.uv-cache/
+.runtime/
+.bun-cache/
+.bun-tmp/
+.tauri-cache/
+backend/var/
+companion/src-tauri/gen/
+/lazygit
+
+# Referência local de design (protótipo), não versionada
+/base_estilo/

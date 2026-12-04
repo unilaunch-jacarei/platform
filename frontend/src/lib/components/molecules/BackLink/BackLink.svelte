@@ -1,6 +1,6 @@
 <!-- src/lib/components/molecules/BackLink/BackLink.svelte -->
 <script lang="ts">
-  import Typography from "$lib/components/atoms/Typography/Typography.svelte";
+  import Typography from "#lib/components/atoms/Typography/Typography.svelte";
 
   type BackLinkProps = {
     href: string;
