@@ -6,6 +6,7 @@ import pytest_asyncio
 from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
+from backend.config import DEV_BADGE_SIGNING_KEY
 from backend.database import Base
 from backend.domains.badges.manager import BadgeManager
 from backend.domains.badges.models import UserBadge
@@ -14,6 +15,7 @@ from backend.domains.badges.schemas import (
     BadgeCreate,
     BadgeUpdate,
 )
+from backend.domains.badges.signing import BadgeSigner
 from backend.domains.usuarios.models import User
 from backend.error import (
     BadRequestError,
@@ -36,6 +38,8 @@ MERIT = BadgeCreate(
     description="Ajudou a turma além do esperado",
     grant_type="merit",
 )
+
+SIGNER = BadgeSigner(DEV_BADGE_SIGNING_KEY)
 
 
 @pytest_asyncio.fixture
@@ -184,7 +188,7 @@ class TestAward:
         badge = await manager.create(badge_session, AUTOMATIC)
 
         award = await manager.award(
-            badge_session, badge.id, AwardBadgeRequest(user_id=member.id), moderator
+            badge_session, badge.id, AwardBadgeRequest(user_id=member.id), moderator, SIGNER
         )
 
         assert award.user_id == member.id
@@ -203,6 +207,7 @@ class TestAward:
             badge.id,
             AwardBadgeRequest(user_id=member.id, justification="Destaque no projeto"),
             moderator,
+            SIGNER,
         )
 
         assert award.awarded_by_id == moderator.id
@@ -214,7 +219,7 @@ class TestAward:
 
         with pytest.raises(UnprocessableEntityError):
             await manager.award(
-                badge_session, badge.id, AwardBadgeRequest(user_id=member.id), moderator
+                badge_session, badge.id, AwardBadgeRequest(user_id=member.id), moderator, SIGNER
             )
 
     async def test_automatica_com_justificativa_levanta_bad_request(
@@ -229,16 +234,17 @@ class TestAward:
                 badge.id,
                 AwardBadgeRequest(user_id=member.id, justification="manual"),
                 moderator,
+                SIGNER,
             )
 
     async def test_concessao_duplicada_levanta_conflito(self, badge_session, moderator, member):
         manager = BadgeManager()
         badge = await manager.create(badge_session, AUTOMATIC)
         request = AwardBadgeRequest(user_id=member.id)
-        await manager.award(badge_session, badge.id, request, moderator)
+        await manager.award(badge_session, badge.id, request, moderator, SIGNER)
 
         with pytest.raises(ConflictError):
-            await manager.award(badge_session, badge.id, request, moderator)
+            await manager.award(badge_session, badge.id, request, moderator, SIGNER)
 
     async def test_conceder_a_conquista_inexistente_levanta_not_found(
         self, badge_session, moderator, member
@@ -247,7 +253,7 @@ class TestAward:
 
         with pytest.raises(NotFoundError):
             await manager.award(
-                badge_session, uuid.uuid4(), AwardBadgeRequest(user_id=member.id), moderator
+                badge_session, uuid.uuid4(), AwardBadgeRequest(user_id=member.id), moderator, SIGNER
             )
 
     async def test_conceder_a_usuario_inexistente_levanta_not_found(self, badge_session, moderator):
@@ -256,14 +262,14 @@ class TestAward:
 
         with pytest.raises(NotFoundError):
             await manager.award(
-                badge_session, badge.id, AwardBadgeRequest(user_id=uuid.uuid4()), moderator
+                badge_session, badge.id, AwardBadgeRequest(user_id=uuid.uuid4()), moderator, SIGNER
             )
 
     async def test_busca_concessao(self, badge_session, moderator, member):
         manager = BadgeManager()
         badge = await manager.create(badge_session, AUTOMATIC)
         created = await manager.award(
-            badge_session, badge.id, AwardBadgeRequest(user_id=member.id), moderator
+            badge_session, badge.id, AwardBadgeRequest(user_id=member.id), moderator, SIGNER
         )
 
         found = await manager.get_award(badge_session, created.id)
@@ -286,13 +292,14 @@ class TestQueries:
         first = await manager.create(badge_session, AUTOMATIC)
         second = await manager.create(badge_session, MERIT)
         old = await manager.award(
-            badge_session, first.id, AwardBadgeRequest(user_id=member.id), moderator
+            badge_session, first.id, AwardBadgeRequest(user_id=member.id), moderator, SIGNER
         )
         new = await manager.award(
             badge_session,
             second.id,
             AwardBadgeRequest(user_id=member.id, justification="Motivo"),
             moderator,
+            SIGNER,
         )
         await badge_session.execute(
             update(UserBadge)
@@ -322,6 +329,7 @@ class TestQueries:
             badge.id,
             AwardBadgeRequest(user_id=member.id, justification="Motivo"),
             moderator,
+            SIGNER,
         )
 
         awards = await manager.list_badge_awards(badge_session, badge.id)
@@ -340,7 +348,7 @@ class TestQueries:
         manager = BadgeManager()
         badge = await manager.create(badge_session, AUTOMATIC)
         await manager.award(
-            badge_session, badge.id, AwardBadgeRequest(user_id=member.id), moderator
+            badge_session, badge.id, AwardBadgeRequest(user_id=member.id), moderator, SIGNER
         )
 
         await manager.delete(badge_session, badge.id)
