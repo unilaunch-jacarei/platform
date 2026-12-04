@@ -16,6 +16,7 @@ from backend.domains.badges.schemas import (
     AwardBadgeRequest,
     BadgeCertificateRead,
     BadgeCreate,
+    BadgeOverviewRead,
     BadgePublicKeyRead,
     BadgeRead,
     BadgeUpdate,
@@ -56,6 +57,22 @@ async def list_my_badges(
 ) -> list[UserBadgeRead]:
     """Lista as conquistas do usuário autenticado."""
     return await badge_manager.list_user_badges(session, current_user.id)
+
+
+@badges_router.get("/me/progresso", response_model=BadgeOverviewRead)
+async def my_badge_progress(
+    current_user: CurrentUser, session: DatabaseSession
+) -> BadgeOverviewRead:
+    """Lista as conquistas acessíveis e o progresso do usuário."""
+    return await badge_manager.overview(session, current_user)
+
+
+@badges_router.post("/me/progresso", response_model=BadgeOverviewRead)
+async def evaluate_my_badges(
+    current_user: CurrentUser, session: DatabaseSession, signer: Signer
+) -> BadgeOverviewRead:
+    """Emite certificados dos critérios cumpridos e devolve o progresso atualizado."""
+    return await badge_manager.overview(session, current_user, signer)
 
 
 @badges_router.get("/public-key", response_model=BadgePublicKeyRead)

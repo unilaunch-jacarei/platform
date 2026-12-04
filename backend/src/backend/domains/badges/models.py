@@ -41,6 +41,12 @@ class BadgeCriteriaType(StrEnum):
     HOURS_WORKED = "hours_worked"
 
 
+class BadgeTier(StrEnum):
+    COMMON = "common"
+    RARE = "rare"
+    LEGENDARY = "legendary"
+
+
 class Badge(Base):
     """Catálogo de conquistas disponíveis na plataforma."""
 
@@ -57,6 +63,10 @@ class Badge(Base):
         CheckConstraint(
             "grant_type IN ('automatic', 'merit')",
             name="ck_badges_grant_type",
+        ),
+        CheckConstraint(
+            "tier IN ('common', 'rare', 'legendary')",
+            name="ck_badges_tier",
         ),
         CheckConstraint(
             "criteria_type IS NULL OR criteria_type IN ('hours_worked')",
@@ -87,6 +97,10 @@ class Badge(Base):
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     icon: Mapped[str | None] = mapped_column(String(64), nullable=True)
     image_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    tier: Mapped[str] = mapped_column(
+        String(12), default=BadgeTier.COMMON, server_default=BadgeTier.COMMON, nullable=False
+    )
+    relief_svg: Mapped[str | None] = mapped_column(Text, nullable=True)
     grant_type: Mapped[str] = mapped_column(
         String(20),
         nullable=False,

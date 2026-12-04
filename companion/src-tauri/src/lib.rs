@@ -41,6 +41,7 @@ pub fn run() {
             commands::get_workspace,
             commands::start_work,
             commands::stop_work,
+            commands::evaluate_badges,
             commands::get_active_session,
             commands::get_app_version,
         ])

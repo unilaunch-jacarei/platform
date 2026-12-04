@@ -26,6 +26,7 @@ const FORWARDED_HEADERS = [
  */
 export function buildCompanionBackendPath(path: string | undefined): string | null {
 	if (!path || path.length > 200) return null;
+	if (path === 'badges/progress') return '/api/v1/badges/me/progresso';
 	if (!ALLOWED_PATHS.some((pattern) => pattern.test(path))) return null;
 	return `/api/v1/companion/${path}`;
 }

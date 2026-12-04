@@ -1,0 +1,134 @@
+<script lang="ts">
+	import { enhance } from '$app/forms';
+	import BadgeMedal from '#lib/components/organisms/BadgeMedal/BadgeMedal.svelte';
+	import { badgeProgress, formatBadgeDate, type BadgeAchievement, type BadgeTier } from '#lib/badges.ts';
+	import type { ActionData, PageData } from './$types';
+
+	let { data, form }: { data: PageData; form: ActionData } = $props();
+	let selected = $state<BadgeAchievement | null>(null);
+	let editorOpen = $state(false);
+	let previewName = $state('Mestre da jornada');
+	let previewDescription = $state('Uma conquista para reconhecer dedicação e constância.');
+	let previewTier = $state<BadgeTier>('rare');
+	let previewSvg = $state<string | null>(null);
+	let svgError = $state('');
+	let automatic = $state(true);
+
+	let overview = $derived(data.overview);
+	let earned = $derived(overview?.achievements.filter((item) => item.award_id) ?? []);
+	let available = $derived(overview?.achievements.filter((item) => !item.award_id) ?? []);
+	let canCreate = $derived(Boolean(overview?.can_create_global || overview?.projects.some((p) => p.can_create)));
+
+	const tierNames: Record<BadgeTier, string> = { common: 'Comum', rare: 'Rara', legendary: 'Lendária' };
+
+	function readSvg(event: Event) {
+		const file = (event.currentTarget as HTMLInputElement).files?.[0];
+		svgError = '';
+		if (!file) { previewSvg = null; return; }
+		if (file.type !== 'image/svg+xml' && !file.name.toLowerCase().endsWith('.svg')) {
+			svgError = 'Escolha um arquivo SVG.'; return;
+		}
+		if (file.size > 32 * 1024) { svgError = 'O SVG deve ter até 32 KiB.'; return; }
+		const reader = new FileReader();
+		reader.onload = () => { previewSvg = typeof reader.result === 'string' ? reader.result : null; };
+		reader.readAsText(file);
+	}
+
+	function hours(seconds: number | null) {
+		return Math.floor((seconds ?? 0) / 3600);
+	}
+</script>
+
+<svelte:head><title>Conquistas | UniLaunch</title><meta name="description" content="Badges, certificados e progresso das conquistas." /></svelte:head>
+
+<main class="achievements-page">
+	<header class="hero">
+		<div><p class="eyebrow">Sua jornada</p><h1>Conquistas</h1><p>Acompanhe sua evolução e celebre cada marco alcançado.</p></div>
+		<div class="hero-actions">
+			<form method="POST" action="?/evaluate" use:enhance><button class="secondary" type="submit">↻ Atualizar progresso</button></form>
+			{#if canCreate}<button class="primary" type="button" onclick={() => editorOpen = true}>＋ Nova conquista</button>{/if}
+		</div>
+	</header>
+
+	{#if form?.badgeError}<p class="alert" role="alert">{form.badgeError}</p>{/if}
+	{#if form?.badgeSuccess}<p class="notice" role="status">{form.badgeSuccess}</p>{/if}
+
+	{#if data.unavailable || !overview}
+		<section class="empty"><h2>Não foi possível carregar as conquistas</h2><p>Tente novamente em instantes.</p></section>
+	{:else}
+		<section aria-labelledby="earned-title">
+			<div class="section-heading"><div><p class="eyebrow">Coleção</p><h2 id="earned-title">Badges conquistadas</h2></div><span>{earned.length} de {overview.achievements.length}</span></div>
+			{#if earned.length}
+				<div class="badge-grid earned-grid">
+					{#each earned as achievement (achievement.badge.id)}
+						<button class="badge-card {achievement.badge.tier}" type="button" onclick={() => selected = achievement}>
+							<BadgeMedal tier={achievement.badge.tier} reliefSvg={achievement.badge.relief_svg} />
+							<div class="card-copy"><span class="tier">{tierNames[achievement.badge.tier]}</span><h3>{achievement.badge.name}</h3><p>{achievement.badge.description ?? 'Conquista desbloqueada.'}</p><small>Emitida em {formatBadgeDate(achievement.awarded_at)}</small></div>
+						</button>
+					{/each}
+				</div>
+			{:else}<div class="empty"><h3>Sua coleção começa aqui</h3><p>Avance nos requisitos abaixo para conquistar sua primeira badge.</p></div>{/if}
+		</section>
+
+		<section aria-labelledby="available-title">
+			<div class="section-heading"><div><p class="eyebrow">Próximos marcos</p><h2 id="available-title">Conquistas disponíveis</h2></div></div>
+			<div class="badge-grid">
+				{#each available as achievement (achievement.badge.id)}
+					{@const progress = badgeProgress(achievement)}
+					<article class="badge-card available-card">
+						<BadgeMedal tier={achievement.badge.tier} reliefSvg={achievement.badge.relief_svg} size="small" locked />
+						<div class="card-copy"><span class="tier">{tierNames[achievement.badge.tier]} · {achievement.board_title ?? 'Global'}</span><h3>{achievement.badge.name}</h3><p>{achievement.badge.description ?? 'Continue evoluindo para desbloquear.'}</p>
+							{#if progress !== null}<div class="progress-label"><span>{hours(achievement.completed_seconds)}h de {hours(achievement.target_seconds)}h</span><strong>{progress}%</strong></div><div class="progress" aria-label={`${progress}% concluído`}><i style={`width:${progress}%`}></i></div>
+							{:else}<small>Concedida por mérito por um gestor do projeto.</small>{/if}
+						</div>
+					</article>
+				{/each}
+			</div>
+		</section>
+	{/if}
+</main>
+
+{#if selected}
+	<button class="backdrop" type="button" aria-label="Fechar certificado" onclick={() => selected = null}></button>
+	<dialog open class="certificate {selected.badge.tier}" aria-labelledby="certificate-title">
+		<button class="close" type="button" aria-label="Fechar" onclick={() => selected = null}>×</button>
+		<div class="certificate-glow"></div><p class="eyebrow">Certificado digital · UniLaunch</p><BadgeMedal tier={selected.badge.tier} reliefSvg={selected.badge.relief_svg} size="large" />
+		<p class="certificate-intro">Certificamos a conquista</p><h2 id="certificate-title">{selected.badge.name}</h2><p>{selected.badge.description}</p><div class="issue"><span>Emitida em</span><strong>{formatBadgeDate(selected.awarded_at)}</strong></div><small>Certificado verificável · ID {selected.award_id}</small>
+	</dialog>
+{/if}
+
+{#if editorOpen}
+	<button class="backdrop" type="button" aria-label="Fechar editor" onclick={() => editorOpen = false}></button>
+	<dialog open class="editor" aria-labelledby="editor-title">
+		<header><div><p class="eyebrow">Gestão</p><h2 id="editor-title">Criar conquista</h2></div><button class="close" type="button" aria-label="Fechar" onclick={() => editorOpen = false}>×</button></header>
+		<form method="POST" action="?/create" use:enhance class="editor-grid">
+			<div class="fields">
+				<label>Nome<input name="name" bind:value={previewName} maxlength="120" required /></label>
+				<label>Descrição<textarea name="description" bind:value={previewDescription} rows="3"></textarea></label>
+				<div class="field-row"><label>Tier<select name="tier" bind:value={previewTier}><option value="common">Comum</option><option value="rare">Rara</option><option value="legendary">Lendária</option></select></label>
+				<label>Projeto<select name="board_id">{#if overview?.can_create_global}<option value="">Global</option>{/if}{#each overview?.projects.filter((p) => p.can_create) ?? [] as project}<option value={project.id}>{project.title}</option>{/each}</select></label></div>
+				<label>Forma em relevo <span>SVG monocromático, até 32 KiB</span><input type="file" accept=".svg,image/svg+xml" onchange={readSvg} /></label><input type="hidden" name="relief_svg" value={previewSvg ?? ''} />{#if svgError}<p class="field-error">{svgError}</p>{/if}
+				<fieldset><legend>Como desbloquear?</legend><label class="radio"><input type="radio" name="grant_type" value="automatic" checked={automatic} onchange={() => automatic = true} />Automaticamente por horas</label><label class="radio"><input type="radio" name="grant_type" value="merit" checked={!automatic} onchange={() => automatic = false} />Por mérito do gestor</label></fieldset>
+				{#if automatic}<label>Horas necessárias<input name="criteria_value" type="number" min="1" value="10" required /></label>{/if}
+				<button class="primary submit" type="submit" disabled={Boolean(svgError)}>Criar conquista</button>
+			</div>
+			<aside class="preview {previewTier}"><span>Preview em tempo real</span><BadgeMedal tier={previewTier} reliefSvg={previewSvg} size="large" /><div><b>{tierNames[previewTier]}</b><h3>{previewName || 'Conquista sem nome'}</h3><p>{previewDescription}</p></div></aside>
+		</form>
+	</dialog>
+{/if}
+
+<style>
+	:global(body) { background: #080a18; }
+	.achievements-page { min-height: calc(100vh - 4.4rem); padding: 3rem clamp(1rem,5vw,5rem) 5rem; color:#edf0fa; background: radial-gradient(circle at 20% 0,#182150 0,transparent 30%),#080a18; }
+	.hero,.section-heading { display:flex; align-items:end; justify-content:space-between; gap:2rem; max-width:78rem; margin:0 auto 2rem; }
+	.hero { align-items:center; padding-bottom:2.5rem; border-bottom:1px solid #252b4e; }
+	h1,h2,h3,p { margin:0; } h1 { font:800 clamp(2.2rem,5vw,4.3rem) var(--app-font-display); letter-spacing:-.06em; } h2 { font:750 1.55rem var(--app-font-display); } h3 { font:750 1.05rem var(--app-font-display); }
+	.hero p:not(.eyebrow), .card-copy p { color:#8e99b7; line-height:1.55; }
+	.eyebrow,.tier { color:#9880ff; font-size:.68rem; font-weight:800; letter-spacing:.15em; text-transform:uppercase; }
+	.hero-actions { display:flex; gap:.7rem; } button { font:inherit; } .primary,.secondary { border-radius:.7rem; padding:.75rem 1rem; cursor:pointer; font-weight:750; } .primary { border:0; background:linear-gradient(135deg,#8164ff,#6642de); color:white; box-shadow:0 8px 24px #6343dc44; } .secondary { border:1px solid #30375e; background:#11152c; color:#cbd1e4; }
+	section { max-width:78rem; margin:0 auto 3.5rem; }.section-heading span { color:#8790aa; font-size:.8rem; }.section-heading h2 { margin-top:.25rem; }
+	.badge-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(18rem,1fr)); gap:1rem; }.badge-card { display:flex; align-items:center; gap:1rem; min-height:10rem; box-sizing:border-box; padding:1.25rem; border:1px solid #262c4b; border-radius:1rem; background:linear-gradient(145deg,#14182f,#0e1124); color:inherit; text-align:left; }.earned-grid .badge-card { cursor:pointer; }.earned-grid .badge-card:hover { border-color:#795df0; transform:translateY(-2px); }.badge-card.rare { background:linear-gradient(145deg,#111d3c,#101329); }.badge-card.legendary { background:linear-gradient(145deg,#31200e,#151328); }.card-copy { flex:1; min-width:0; }.card-copy h3 { margin:.35rem 0; }.card-copy p { font-size:.82rem; }.card-copy small { display:block; margin-top:.8rem; color:#68738e; font-size:.7rem; }.progress-label { display:flex; justify-content:space-between; margin-top:1rem; color:#8d96b0; font-size:.7rem; }.progress-label strong { color:#bdb1ff; }.progress { height:.35rem; margin-top:.4rem; overflow:hidden; border-radius:1rem; background:#252a43; }.progress i { display:block; height:100%; border-radius:inherit; background:linear-gradient(90deg,#5d42dc,#aa7cff); }.empty,.alert,.notice { max-width:78rem; margin:0 auto 2rem; padding:1.3rem; border:1px solid #293052; border-radius:.8rem; background:#11152b; }.empty p { margin-top:.4rem;color:#8490ad;}.alert { color:#ff9cae;border-color:#713547}.notice { color:#8fe2bf;border-color:#255d4d}
+	.backdrop { position:fixed; z-index:20; inset:0; width:100%; height:100%; border:0; background:#02030bd9; backdrop-filter:blur(8px); }.certificate,.editor { position:fixed; z-index:21; inset:50% auto auto 50%; margin:0; transform:translate(-50%,-50%); box-sizing:border-box; max-height:92vh; overflow:auto; border:1px solid #535b85; border-radius:1.2rem; color:#edf0fa; box-shadow:0 30px 100px #000; }.close { position:absolute; z-index:3; top:1rem; right:1rem; width:2rem; height:2rem; border:1px solid #ffffff22; border-radius:50%; background:#0b0e20aa; color:white; cursor:pointer; font-size:1.2rem; }.certificate { display:flex; width:min(92vw,44rem); min-height:38rem; align-items:center; flex-direction:column; justify-content:center; padding:3rem; overflow:hidden; background:radial-gradient(circle at 50% 35%,#26335d,#0b0e20 64%); text-align:center; }.certificate.rare { background:radial-gradient(circle at 50% 35%,#123f6a,#0a1024 66%); }.certificate.legendary { background:radial-gradient(circle at 50% 35%,#744514,#170e16 68%); }.certificate-glow { position:absolute; inset:-50%; background:conic-gradient(transparent,#8367ff18,transparent,#65eaff18,transparent); animation:certificate-spin 14s linear infinite; }.certificate>*:not(.certificate-glow) { z-index:1; }.certificate h2 { margin:.4rem 0;font-size:2rem;}.certificate-intro { color:#8f9ab5;}.issue { display:flex; margin:1.5rem 0; flex-direction:column; color:#9da8c0;}.issue strong { margin-top:.25rem;color:white;}.certificate>small { color:#6f7993; }.editor { width:min(94vw,62rem); padding:1.5rem; background:#0d1022; }.editor>header { position:relative; display:flex; justify-content:space-between; margin-bottom:1.3rem; }.editor-grid { display:grid; grid-template-columns:minmax(0,1fr) minmax(20rem,.9fr); gap:1.5rem; }.fields { display:grid; gap:1rem; }.fields label:not(.radio) { display:grid; gap:.4rem; color:#aeb7ce; font-size:.78rem; font-weight:700; }.fields label span { color:#697590;font-size:.68rem;font-weight:400;}.fields input,.fields textarea,.fields select { box-sizing:border-box; width:100%; border:1px solid #303757; border-radius:.55rem; padding:.7rem; background:#12162c; color:white; font:inherit; }.field-row { display:grid; grid-template-columns:1fr 1fr; gap:.8rem; } fieldset { border:1px solid #29304f;border-radius:.6rem;color:#aab3cb;} .radio { display:block;margin:.5rem 0;font-size:.78rem;}.radio input { width:auto;margin-right:.5rem;}.field-error { color:#ff8fa1;font-size:.75rem;}.submit { margin-top:.5rem;}.preview { display:flex; min-height:30rem; align-items:center; flex-direction:column; justify-content:center; padding:1.5rem; border:1px solid #273459; border-radius:.8rem; background:radial-gradient(circle,#1c2849,#0b0f20 70%); text-align:center;}.preview.rare { background:radial-gradient(circle,#103f6b,#0b1022 70%);}.preview.legendary { background:radial-gradient(circle,#613b12,#160d17 70%);}.preview>span { align-self:flex-start;color:#73809c;font-size:.68rem;text-transform:uppercase;}.preview h3 { margin:.4rem;font-size:1.35rem;}.preview p { color:#929db7;font-size:.8rem;}.preview b { color:#b2a4ff;font-size:.68rem;text-transform:uppercase;}@keyframes certificate-spin { to { transform:rotate(360deg); } }
+	@media(max-width:760px){.hero { align-items:flex-start;flex-direction:column;}.hero-actions { width:100%;flex-wrap:wrap;}.editor-grid { grid-template-columns:1fr;}.preview { min-height:24rem;}.certificate { min-height:34rem;padding:2rem 1rem;}.field-row { grid-template-columns:1fr; }}
+	@media(prefers-reduced-motion:reduce){.certificate-glow{animation:none;}}
+</style>
