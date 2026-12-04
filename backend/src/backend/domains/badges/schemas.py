@@ -4,7 +4,8 @@ from typing import Self
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from backend.domains.badges.models import BadgeCriteriaType, BadgeGrantType
+from backend.domains.badges.models import BadgeCriteriaType, BadgeGrantType, BadgeTier
+from backend.domains.badges.relief import normalize_relief
 
 
 def _normalize_text(value: str | None) -> str | None:
@@ -45,9 +46,13 @@ class BadgeCreate(BaseModel):
     description: str | None = None
     icon: str | None = Field(default=None, max_length=64)
     image_url: str | None = Field(default=None, max_length=500)
+    tier: BadgeTier = BadgeTier.COMMON
+    relief_svg: str | None = Field(default=None, max_length=32 * 1024)
     grant_type: BadgeGrantType = Field(default=BadgeGrantType.AUTOMATIC)
     criteria_type: BadgeCriteriaType | None = None
-    criteria_value: int | None = Field(default=None, ge=1)
+    criteria_value: int | None = Field(default=None, ge=1, le=2_147_483_647)
+
+    _normalize_relief = field_validator("relief_svg")(normalize_relief)
 
     @field_validator("name", "description", "icon", "image_url", mode="before")
     @classmethod
@@ -67,9 +72,13 @@ class BadgeUpdate(BaseModel):
     description: str | None = None
     icon: str | None = Field(default=None, max_length=64)
     image_url: str | None = Field(default=None, max_length=500)
+    tier: BadgeTier = BadgeTier.COMMON
+    relief_svg: str | None = Field(default=None, max_length=32 * 1024)
     grant_type: BadgeGrantType | None = None
     criteria_type: BadgeCriteriaType | None = None
-    criteria_value: int | None = Field(default=None, ge=1)
+    criteria_value: int | None = Field(default=None, ge=1, le=2_147_483_647)
+
+    _normalize_relief = field_validator("relief_svg")(normalize_relief)
 
     @field_validator("name", "description", "icon", "image_url", mode="before")
     @classmethod
@@ -87,6 +96,8 @@ class BadgeRead(BaseModel):
     description: str | None
     icon: str | None
     image_url: str | None
+    tier: BadgeTier
+    relief_svg: str | None
     grant_type: BadgeGrantType
     criteria_type: BadgeCriteriaType | None
     criteria_value: int | None
@@ -100,6 +111,37 @@ class BadgeAwardUserRead(BaseModel):
     id: uuid.UUID
     email: str
     nome: str | None = None
+
+
+class BadgeProjectRead(BaseModel):
+    id: uuid.UUID
+    title: str
+    can_create: bool
+
+
+class BadgeProgressRead(BaseModel):
+    badge: BadgeRead
+    board_title: str | None = None
+    award_id: uuid.UUID | None = None
+    awarded_at: datetime | None = None
+    completed_seconds: int | None = None
+    target_seconds: int | None = None
+
+    @field_validator("awarded_at")
+    @classmethod
+    def normalize_datetime(cls, value: datetime | None) -> datetime | None:
+        if value is None:
+            return None
+        if value.tzinfo is None:
+            return value.replace(tzinfo=UTC)
+        return value.astimezone(UTC)
+
+
+class BadgeOverviewRead(BaseModel):
+    achievements: list[BadgeProgressRead]
+    projects: list[BadgeProjectRead]
+    can_create_global: bool
+    newly_earned: list[BadgeProgressRead] = Field(default_factory=list)
 
 
 class AwardBadgeRequest(BaseModel):

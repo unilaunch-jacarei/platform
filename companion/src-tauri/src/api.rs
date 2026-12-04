@@ -80,6 +80,24 @@ struct HeartbeatResponse {
     session: WorkSession,
 }
 
+#[derive(Debug, Deserialize, Serialize)]
+pub struct EarnedBadge {
+    pub award_id: String,
+    pub badge: BadgeAppearance,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+pub struct BadgeAppearance {
+    pub name: String,
+    pub tier: String,
+    pub relief_svg: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct BadgeProgress {
+    newly_earned: Vec<EarnedBadge>,
+}
+
 #[derive(Debug, Deserialize)]
 struct ErrorBody {
     error: Option<String>,
@@ -261,6 +279,22 @@ impl PlatformApi {
             None,
         )
         .await
+    }
+
+    pub async fn evaluate_badges(
+        &self,
+        base: &str,
+        token: &str,
+    ) -> Result<Vec<EarnedBadge>, CommandError> {
+        let progress: BadgeProgress = self
+            .send_json(
+                Method::POST,
+                Self::url(base, "/api/companion/badges/progress"),
+                Some(token),
+                None,
+            )
+            .await?;
+        Ok(progress.newly_earned)
     }
 
     pub async fn upload_screenshot(

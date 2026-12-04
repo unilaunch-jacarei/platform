@@ -1,4 +1,5 @@
 import uuid
+from types import SimpleNamespace
 
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
@@ -8,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from backend.config import Settings, get_settings
 from backend.database import Base, get_db
 from backend.domains.badges.models import UserBadge
+from backend.domains.companion.manager import companion_manager
 from backend.domains.usuarios.models import User
 from backend.infra.limiter import limiter
 from backend.main import create_app
@@ -121,6 +123,31 @@ async def add_member(
 
 
 class TestCatalog:
+    async def test_avaliacao_retorna_apenas_badges_recém_emitidas(self, badge_client, monkeypatch):
+        moderator = await register(badge_client, "mod@example.com", superuser=True)
+        member = await register(badge_client, "member@example.com")
+        created = await create_badge(
+            badge_client, moderator, {**AUTOMATIC_BADGE, "criteria_value": 1}
+        )
+        assert created.status_code == 201
+
+        async def user_hours(_session, _user):
+            return [SimpleNamespace(board_id=uuid.uuid4(), total_duration_seconds=3600)]
+
+        monkeypatch.setattr(companion_manager, "user_hours", user_hours)
+        path = "/api/v1/badges/me/progresso"
+        first = await badge_client.post(path, headers=auth(member))
+        assert first.status_code == 200, first.text
+        assert first.json()["newly_earned"][0]["badge"]["id"] == created.json()["id"]
+
+        second = await badge_client.post(path, headers=auth(member))
+        assert second.status_code == 200, second.text
+        assert second.json()["newly_earned"] == []
+        assert (
+            second.json()["achievements"][0]["award_id"]
+            == first.json()["newly_earned"][0]["award_id"]
+        )
+
     async def test_moderador_cadastra_conquista_automatica(self, badge_client):
         moderator = await register(badge_client, "mod@example.com", superuser=True)
 

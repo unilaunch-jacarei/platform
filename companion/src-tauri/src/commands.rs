@@ -227,6 +227,13 @@ pub async fn start_work(
 }
 
 #[tauri::command]
+pub async fn evaluate_badges(app: AppHandle) -> Result<Vec<crate::api::EarnedBadge>, CommandError> {
+    let state = app.state::<AppState>();
+    let token = state.require_token()?;
+    state.api.evaluate_badges(&state.platform_url(), &token).await
+}
+
+#[tauri::command]
 pub async fn stop_work(app: AppHandle) -> Result<WorkSession, CommandError> {
     let session_id = app.state::<AppState>().active_session_id().await;
     let result = session::stop_active(&app).await;
