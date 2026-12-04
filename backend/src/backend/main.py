@@ -16,6 +16,7 @@ from backend.domains.badges.routes import badges_router
 from backend.domains.boards.routes import boards_router
 from backend.domains.companion.routes import companion_router, screenshots_router
 from backend.domains.leads.routes import leads_router, public_leads_router
+from backend.domains.ponto.routes import ponto_router
 from backend.domains.usuarios.routes import auth_router, users_router
 from backend.error import register_exception_handlers
 from backend.infra.limiter import limiter
@@ -119,6 +120,7 @@ def create_app() -> FastAPI:
     app.include_router(leads_router, prefix="/api/v1")
     app.include_router(boards_router, prefix="/api/v1")
     app.include_router(badges_router, prefix="/api/v1")
+    app.include_router(ponto_router, prefix="/api/v1")
     app.include_router(companion_router, prefix="/api/v1")
     app.include_router(screenshots_router, prefix="/api/v1")
 

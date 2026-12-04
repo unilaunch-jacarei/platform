@@ -113,6 +113,10 @@ DELETE /api/v1/badges/{id}              # Remove conquista (moderador)
 GET    /api/v1/badges/me                # Conquistas do usuário autenticado
 POST   /api/v1/badges/{id}/conceder     # Concede a conquista a um usuário (moderador)
 GET    /api/v1/badges/{id}/concedidas   # Quem conquistou, com moderador e justificativa
+GET    /api/v1/ponto/ativo              # Registro de ponto em aberto do usuário
+POST   /api/v1/ponto/iniciar            # Abre o registro de ponto em um projeto
+POST   /api/v1/ponto/encerrar           # Encerra o registro ativo e calcula a duração
+GET    /api/v1/ponto/registros          # Histórico de registros de ponto do usuário
 GET    /api/v1/companion/projects       # Projetos com contagem de tarefas em andamento
 GET    /api/v1/companion/tasks          # Tarefas atribuídas ao usuário em andamento
 POST   /api/v1/companion/sessions       # Inicia sessão e timer autoritativo
