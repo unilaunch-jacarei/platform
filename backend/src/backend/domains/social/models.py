@@ -9,6 +9,7 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    Index,
     String,
     Text,
     UniqueConstraint,
@@ -83,6 +84,8 @@ class Post(Base):
             "OR (event_type IS NOT NULL AND event_id IS NOT NULL)",
             name="ck_posts_event_consistency",
         ),
+        Index("ix_posts_post_type_created_at", "post_type", "created_at"),
+        Index("ix_posts_project_id_created_at", "project_id", "created_at"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(GUID(), primary_key=True, default=uuid.uuid4)
