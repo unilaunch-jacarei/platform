@@ -24,6 +24,7 @@ backend/
 │   │   │   ├── companion/       # Sessões por tarefa, capturas e painel do cliente
 │   │   │   ├── ponto/           # Ponto legado (contabilização migrou para o Companion)
 │   │   │   ├── badges/          # Catálogo de conquistas e concessões aos usuários
+│   │   │   ├── social/          # Feed, publicações, comentários, curtidas e salvamentos
 │   │   │   └── leads/           # Captação e catálogos de leads
 │   │   ├── infra/               # Rate limiter (SlowAPI), e-mail e métricas
 │   │   ├── config.py            # Pydantic Settings e validações de produção
@@ -60,6 +61,7 @@ companion/                       # Platform Companion (Rust + Tauri 2)
 | Ponto | **Descontinuado na interface.** Os endpoints e a tabela seguem como legado, sem uso pelo web. |
 | Companion | Sessão por tarefa atribuída e em andamento, com heartbeat, encerramento por inatividade e evidências. É a **fonte única de horas trabalhadas**. |
 | Badges | Catálogo de conquistas automáticas (critério mensurável) e por mérito. Conquistas de projeto podem ser criadas/concedidas por owner/admin; globais, pelo moderador. Cada concessão recebe um certificado Ed25519 verificável. A avaliação automática de critérios de tempo está pendente. |
+| Social | Publicações do feed, comentários (um nível de resposta), curtidas e salvamentos. Distingue conteúdo escrito por usuários de atividades geradas pela plataforma, com vínculo opcional a projeto e referência ao evento de origem. |
 
 O Companion reutiliza a hierarquia de permissões de Boards e calcula a duração no servidor. A consolidação soma as sessões **encerradas** por usuário e projeto (`GET /api/v1/companion/hours`). Owner e admin do quadro também veem o total por membro e o total do projeto (`GET /api/v1/companion/boards/{board_id}/hours`); member, viewer e não membros recebem 403. O web é somente leitura: iniciar e encerrar horas é exclusivo do Companion. Ver [ADR 0002](adr/0002-companion-fonte-unica-de-horas.md).
 
