@@ -1,0 +1,173 @@
+from __future__ import annotations
+
+import uuid
+
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
+
+from backend.domains.boards.models import Board
+from backend.domains.social.models import (
+    Comment,
+    Post,
+    PostAuthorType,
+    PostBookmark,
+    PostLike,
+    PostType,
+)
+from backend.domains.social.schemas import (
+    PostAuthorRead,
+    PostCreate,
+    PostProjectRead,
+    PostRead,
+)
+from backend.domains.usuarios.models import User
+from backend.error import ForbiddenError, NotFoundError
+
+
+class SocialManager:
+    """Publicações manuais do feed e consulta da timeline."""
+
+    async def create(self, session: AsyncSession, user: User, data: PostCreate) -> PostRead:
+        """Publica um texto em nome do usuário autenticado."""
+        project: Board | None = None
+        if data.project_id is not None:
+            project = await session.get(Board, data.project_id)
+            if project is None:
+                raise NotFoundError("Projeto não encontrado")
+
+        post = Post(
+            user_id=user.id,
+            author_type=PostAuthorType.USER,
+            post_type=PostType.STATUS,
+            content=data.content,
+            project_id=data.project_id,
+        )
+        session.add(post)
+        await session.commit()
+        await session.refresh(post)
+
+        return self._to_read(post, user, project, 0, 0, liked=False, saved=False)
+
+    async def list(
+        self,
+        session: AsyncSession,
+        user: User,
+        *,
+        limit: int,
+        offset: int,
+        post_type: PostType | None = None,
+        project_id: uuid.UUID | None = None,
+    ) -> list[PostRead]:
+        """Lista as publicações do feed, da mais recente para a mais antiga."""
+        statement = select(Post).options(selectinload(Post.user), selectinload(Post.project))
+        if post_type is not None:
+            statement = statement.where(Post.post_type == post_type)
+        if project_id is not None:
+            statement = statement.where(Post.project_id == project_id)
+        statement = (
+            statement.order_by(Post.created_at.desc(), Post.id.desc()).offset(offset).limit(limit)
+        )
+        posts = list(await session.scalars(statement))
+        return await self._reads(session, user, posts)
+
+    async def delete(self, session: AsyncSession, user: User, post_id: uuid.UUID) -> None:
+        """Remove uma publicação manual do próprio autor."""
+        post = await session.get(Post, post_id)
+        if post is None:
+            raise NotFoundError("Publicação não encontrada")
+        if post.author_type != PostAuthorType.USER:
+            raise ForbiddenError("Publicações automáticas não podem ser excluídas")
+        if post.user_id != user.id:
+            raise ForbiddenError("Você não pode excluir publicações de outro usuário")
+
+        await session.delete(post)
+        await session.commit()
+
+    async def _reads(self, session: AsyncSession, user: User, posts: list[Post]) -> list[PostRead]:
+        """Monta os cards calculando contagens e flags em poucas consultas."""
+        if not posts:
+            return []
+
+        post_ids = [post.id for post in posts]
+        likes = dict(
+            (
+                await session.execute(
+                    select(PostLike.post_id, func.count())
+                    .where(PostLike.post_id.in_(post_ids))
+                    .group_by(PostLike.post_id)
+                )
+            ).all()
+        )
+        comments = dict(
+            (
+                await session.execute(
+                    select(Comment.post_id, func.count())
+                    .where(Comment.post_id.in_(post_ids))
+                    .group_by(Comment.post_id)
+                )
+            ).all()
+        )
+        liked_ids = set(
+            await session.scalars(
+                select(PostLike.post_id).where(
+                    PostLike.post_id.in_(post_ids),
+                    PostLike.user_id == user.id,
+                )
+            )
+        )
+        saved_ids = set(
+            await session.scalars(
+                select(PostBookmark.post_id).where(
+                    PostBookmark.post_id.in_(post_ids),
+                    PostBookmark.user_id == user.id,
+                )
+            )
+        )
+
+        return [
+            self._to_read(
+                post,
+                post.user,
+                post.project,
+                likes.get(post.id, 0),
+                comments.get(post.id, 0),
+                liked=post.id in liked_ids,
+                saved=post.id in saved_ids,
+            )
+            for post in posts
+        ]
+
+    @staticmethod
+    def _to_read(
+        post: Post,
+        author: User,
+        project: Board | None,
+        likes_count: int,
+        comments_count: int,
+        *,
+        liked: bool,
+        saved: bool,
+    ) -> PostRead:
+        return PostRead(
+            id=post.id,
+            author_type=post.author_type,
+            post_type=post.post_type,
+            content=post.content,
+            project_id=post.project_id,
+            project=PostProjectRead.model_validate(project) if project is not None else None,
+            event_type=post.event_type,
+            event_id=post.event_id,
+            image_url=post.image_url,
+            is_edited=post.is_edited,
+            author=PostAuthorRead.model_validate(author),
+            likes_count=likes_count,
+            comments_count=comments_count,
+            liked=liked,
+            saved=saved,
+            created_at=post.created_at,
+            updated_at=post.updated_at,
+        )
+
+
+social_manager = SocialManager()
