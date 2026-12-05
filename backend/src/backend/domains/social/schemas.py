@@ -64,3 +64,11 @@ class PostRead(BaseModel):
         if value.tzinfo is None:
             return value.replace(tzinfo=UTC)
         return value.astimezone(UTC)
+
+
+class PostPage(BaseModel):
+    """Página da timeline com cursor para continuar a navegação."""
+
+    items: list[PostRead]
+    next_cursor: str | None = None
+    has_more: bool = False

@@ -190,7 +190,10 @@ class TestList:
         response = await post_client.get("/api/v1/posts", headers=auth(token))
 
         assert response.status_code == 200
-        assert response.json() == []
+        body = response.json()
+        assert body["items"] == []
+        assert body["has_more"] is False
+        assert body["next_cursor"] is None
 
     async def test_lista_mais_recente_primeiro(self, post_client):
         token = await register(post_client, "autor@example.com")
@@ -200,7 +203,7 @@ class TestList:
         response = await post_client.get("/api/v1/posts", headers=auth(token))
 
         assert response.status_code == 200
-        assert [post["id"] for post in response.json()] == [second["id"], first["id"]]
+        assert [post["id"] for post in response.json()["items"]] == [second["id"], first["id"]]
 
     async def test_lista_com_contagens_e_flags(self, post_client):
         owner = await register(post_client, "owner@example.com")
@@ -222,7 +225,7 @@ class TestList:
 
         response = await post_client.get("/api/v1/posts", headers=auth(other))
 
-        body = response.json()
+        body = response.json()["items"]
         assert len(body) == 1
         assert body[0]["likes_count"] == 1
         assert body[0]["comments_count"] == 1
@@ -249,7 +252,7 @@ class TestList:
 
         response = await post_client.get("/api/v1/posts?post_type=task", headers=auth(token))
 
-        body = response.json()
+        body = response.json()["items"]
         assert len(body) == 1
         assert body[0]["post_type"] == "task"
 
@@ -263,19 +266,82 @@ class TestList:
             f"/api/v1/posts?project_id={board['id']}", headers=auth(token)
         )
 
-        body = response.json()
+        body = response.json()["items"]
         assert len(body) == 1
         assert body[0]["project_id"] == board["id"]
 
-    async def test_lista_paginada(self, post_client):
+    async def test_lista_tem_mais_e_cursor(self, post_client):
         token = await register(post_client, "autor@example.com")
         for index in range(3):
             await create_post(post_client, token, f"post {index}")
 
-        response = await post_client.get("/api/v1/posts?limit=1&offset=1", headers=auth(token))
+        response = await post_client.get("/api/v1/posts?limit=2", headers=auth(token))
 
         assert response.status_code == 200
-        assert len(response.json()) == 1
+        body = response.json()
+        assert len(body["items"]) == 2
+        assert body["has_more"] is True
+        assert body["next_cursor"] is not None
+
+    async def test_ultima_pagina_sem_mais_resultados(self, post_client):
+        token = await register(post_client, "autor@example.com")
+        await create_post(post_client, token, "único")
+
+        response = await post_client.get("/api/v1/posts?limit=2", headers=auth(token))
+
+        body = response.json()
+        assert len(body["items"]) == 1
+        assert body["has_more"] is False
+        assert body["next_cursor"] is None
+
+    async def test_nova_publicacao_entre_consultas_nao_duplica(self, post_client):
+        token = await register(post_client, "autor@example.com")
+        for index in range(3):
+            await create_post(post_client, token, f"post {index}")
+
+        page1 = (await post_client.get("/api/v1/posts?limit=2", headers=auth(token))).json()
+        assert page1["has_more"] is True
+        first_page_ids = {post["id"] for post in page1["items"]}
+
+        new_post = (await create_post(post_client, token, "novo entre consultas")).json()
+
+        page2 = (
+            await post_client.get(
+                f"/api/v1/posts?limit=2&cursor={page1['next_cursor']}", headers=auth(token)
+            )
+        ).json()
+        second_page_ids = {post["id"] for post in page2["items"]}
+
+        assert not (first_page_ids & second_page_ids)
+        assert new_post["id"] not in second_page_ids
+
+    async def test_pagina_por_cursor_cobre_todos_sem_duplicados(self, post_client):
+        token = await register(post_client, "autor@example.com")
+        created = [
+            (await create_post(post_client, token, f"post {index}")).json() for index in range(5)
+        ]
+
+        seen: list[str] = []
+        cursor: str | None = None
+        while True:
+            url = "/api/v1/posts?limit=2"
+            if cursor is not None:
+                url += f"&cursor={cursor}"
+            body = (await post_client.get(url, headers=auth(token))).json()
+            seen.extend(post["id"] for post in body["items"])
+            cursor = body["next_cursor"]
+            if not body["has_more"]:
+                break
+
+        assert len(seen) == len(set(seen))
+        assert set(seen) == {post["id"] for post in created}
+
+    async def test_cursor_invalido_retorna_422(self, post_client):
+        token = await register(post_client, "autor@example.com")
+
+        response = await post_client.get("/api/v1/posts?cursor=invalido", headers=auth(token))
+
+        assert response.status_code == 422
 
     async def test_tipo_invalido_retorna_422(self, post_client):
         token = await register(post_client, "autor@example.com")
@@ -299,7 +365,7 @@ class TestDelete:
 
         assert response.status_code == 204
         listing = (await post_client.get("/api/v1/posts", headers=auth(token))).json()
-        assert listing == []
+        assert listing["items"] == []
 
     async def test_nao_exclui_publicacao_de_outro(self, post_client):
         owner = await register(post_client, "owner@example.com")
