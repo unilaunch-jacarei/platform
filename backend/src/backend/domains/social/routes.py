@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from backend.database import get_db
 from backend.domains.social.manager import social_manager
 from backend.domains.social.models import PostType
-from backend.domains.social.schemas import PostCreate, PostRead
+from backend.domains.social.schemas import PostCreate, PostPage, PostRead
 from backend.domains.usuarios.auth import current_active_user
 from backend.domains.usuarios.models import User
 
@@ -17,21 +17,21 @@ CurrentUser = Annotated[User, Depends(current_active_user)]
 DatabaseSession = Annotated[AsyncSession, Depends(get_db)]
 
 
-@posts_router.get("", response_model=list[PostRead])
+@posts_router.get("", response_model=PostPage)
 async def list_posts(
     current_user: CurrentUser,
     session: DatabaseSession,
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
-    offset: Annotated[int, Query(ge=0)] = 0,
+    cursor: str | None = None,
     post_type: PostType | None = None,
     project_id: uuid.UUID | None = None,
-) -> list[PostRead]:
-    """Lista as publicações do feed, da mais recente para a mais antiga."""
+) -> PostPage:
+    """Lista a timeline por cursor, da mais recente para a mais antiga."""
     return await social_manager.list(
         session,
         current_user,
         limit=limit,
-        offset=offset,
+        cursor=cursor,
         post_type=post_type,
         project_id=project_id,
     )
