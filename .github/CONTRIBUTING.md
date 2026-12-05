@@ -13,7 +13,7 @@ Obrigado pelo interesse em construir o UniLaunch Platform.
 - Use uma branch específica para a mudança.
 - Mantenha o escopo pequeno e explique a motivação.
 - No backend, execute `uv run ruff format --check .`, `uv run ruff check .` e `uv run pytest`.
-- No frontend, execute `bun install`, `bun run test`, `bun run check` e `bun run build`.
+- Na raiz, execute `bun install` (workspace) e depois, no frontend, `bun run test`, `bun run check` e `bun run build`.
 - No companion, execute `bun run test`, `bun run check`, `cargo fmt --manifest-path src-tauri/Cargo.toml -- --check` e `cargo test --manifest-path src-tauri/Cargo.toml`.
 - Crie uma migration Alembic quando alterar o schema.
 - Não inclua segredos ou dados reais nos testes.

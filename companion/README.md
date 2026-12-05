@@ -30,8 +30,8 @@ sudo apt-get install pkg-config libclang-dev libxcb1-dev libxrandr-dev libdbus-1
 Com o frontend web e o backend rodando (`bun run dev` em `frontend/` e `uv run backend` em `backend/`):
 
 ```bash
+bun install   # na raiz do repositório (workspace)
 cd companion
-bun install
 bun run tauri dev
 ```
 
@@ -40,15 +40,15 @@ O endereço do Platform pode ser alterado na tela de login e fica salvo nas conf
 Build de produção:
 
 ```bash
+bun install --frozen-lockfile   # na raiz do repositório (workspace)
 cd companion
-bun install --frozen-lockfile
 bun run build
 bun run tauri build
 ```
 
 Os artefatos ficam em `src-tauri/target/release/bundle/`.
 
-A interface reutiliza a marca e os estilos de base do frontend e segue a referência do Figma (o protótipo local fica em `base_estilo/`, que não é versionado). Quando o ícone compartilhado mudar, rode `bun run tauri icon ../frontend/src/lib/assets/unilaunch-app-icon.svg` em `companion/` para atualizar os ícones nativos.
+A interface reutiliza a marca e os estilos de base do frontend e segue a referência do Figma (o protótipo local fica em `base_estilo/`, que não é versionado). Quando o ícone compartilhado mudar, rode `bun run tauri icon ../packages/ui/src/unilaunch-app-icon.svg` em `companion/` para atualizar os ícones nativos.
 
 ## Qualidade
 

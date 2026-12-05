@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { listen, type UnlistenFn } from '@tauri-apps/api/event';
-	import BrandIcon from '../../frontend/src/lib/components/atoms/BrandIcon/BrandIcon.svelte';
+	import BrandIcon from '@unilaunch/ui/BrandIcon.svelte';
 	import * as companion from './lib/api';
 	import { normalizeError } from './lib/api';
 	import { formatDuration } from './lib/format';
@@ -31,6 +31,53 @@
 	let stopping = $state(false);
 	let now = $state(Date.now());
 	let toast = $state<ToastMessage | null>(null);
+	let unlocked = $state<companion.EarnedBadge[]>([]);
+	let viewingBadge = $state(false);
+	let audioContext: AudioContext | undefined;
+	let checkingBadges = false;
+
+	function enableBadgeAudio() {
+		try {
+			audioContext ??= new AudioContext();
+			void audioContext.resume().catch(() => {});
+		} catch {
+			// The visual notification remains available without audio.
+		}
+	}
+
+	function playBadgeSound() {
+		const audio = audioContext;
+		if (audio?.state !== 'running') return;
+		const start = audio.currentTime;
+		for (const [index, frequency] of [523.25, 659.25, 783.99, 1046.5].entries()) {
+			const note = audio.createOscillator();
+			const volume = audio.createGain();
+			const time = start + index * 0.09;
+			note.frequency.value = frequency;
+			volume.gain.setValueAtTime(0, time);
+			volume.gain.linearRampToValueAtTime(0.08, time + 0.025);
+			volume.gain.exponentialRampToValueAtTime(0.001, time + 0.32);
+			note.connect(volume).connect(audio.destination);
+			note.start(time);
+			note.stop(time + 0.33);
+		}
+	}
+
+	async function checkBadges() {
+		const userId = user?.id;
+		if (!userId || checkingBadges) return;
+		checkingBadges = true;
+		try {
+			const badges = await companion.evaluateBadges();
+			if (user?.id !== userId || !badges.length) return;
+			unlocked = [...unlocked, ...badges];
+			playBadgeSound();
+		} catch {
+			// Badge evaluation can be retried after the next session.
+		} finally {
+			checkingBadges = false;
+		}
+	}
 
 	let toastTimer: ReturnType<typeof setTimeout> | undefined;
 	let unlisteners: UnlistenFn[] = [];
@@ -42,6 +89,7 @@
 
 		return () => {
 			clearInterval(clock);
+			void audioContext?.close().catch(() => {});
 			if (toastTimer) clearTimeout(toastTimer);
 			for (const unlisten of unlisteners) unlisten();
 		};
@@ -57,12 +105,15 @@
 			await listen<{ id: string }>('session-ended', () => {
 				active = null;
 				void loadWorkspace();
+				void checkBadges();
 				showToast('success', 'Trabalho encerrado. O tempo foi contabilizado.');
 			})
 		);
 		unlisteners.push(
 			await listen('auth-expired', () => {
 				user = null;
+				unlocked = [];
+				viewingBadge = false;
 				active = null;
 				workspace = null;
 				showToast('warning', 'Sua sessão expirou. Entre novamente.');
@@ -160,6 +211,7 @@
 	}
 
 	async function handleStart(taskId: string) {
+		enableBadgeAudio();
 		const view = await companion.startWork(taskId);
 		active = view;
 		await loadWorkspace();
@@ -167,10 +219,12 @@
 	}
 
 	async function handleStop() {
+		enableBadgeAudio();
 		stopping = true;
 		try {
 			const session = await companion.stopWork();
 			active = null;
+			void checkBadges();
 			await loadWorkspace();
 			showToast(
 				'success',
@@ -199,6 +253,8 @@
 		user = null;
 		active = null;
 		workspace = null;
+		unlocked = [];
+		viewingBadge = false;
 	}
 </script>
 
@@ -236,11 +292,85 @@
 	/>
 {/if}
 
+{#if user && unlocked[0]}
+	{@const achievement = unlocked[0]}
+	<aside class="badge-notification" aria-label="Conquista desbloqueada">
+		{#if viewingBadge}
+			<div class="badge-reveal {achievement.badge.tier}" aria-hidden="true">
+				{#if achievement.badge.relief_svg}
+					<span class="badge-relief" style:mask-image={`url("data:image/svg+xml,${encodeURIComponent(achievement.badge.relief_svg)}")`}></span>
+				{:else}
+					★
+				{/if}
+			</div>
+		{/if}
+		<p role="status">Conquista desbloqueada · <strong>{achievement.badge.name}</strong></p>
+		{#if viewingBadge}
+			<button class="ui-button" type="button" onclick={() => {
+				viewingBadge = false;
+				unlocked = unlocked.slice(1);
+			}}>Concluir</button>
+		{:else}
+			<button class="ui-button" type="button" onclick={() => viewingBadge = true}>Ver conquista</button>
+		{/if}
+	</aside>
+{/if}
+
 {#if toast}
 	<Toast {toast} onDismiss={() => (toast = null)} />
 {/if}
 
 <style>
+	.badge-notification {
+		position: fixed;
+		z-index: 10;
+		inset: 1rem 1rem auto auto;
+		max-width: calc(100vw - 2rem);
+		padding: 1rem;
+		border: 1px solid #8b79dd;
+		border-radius: 1rem;
+		background: #16142a;
+		color: #faf8ff;
+		text-align: center;
+		box-shadow: 0 12px 34px #0006;
+	}
+
+	.badge-reveal {
+		--shine: #dce4fb;
+		display: grid;
+		place-items: center;
+		width: 5rem;
+		aspect-ratio: 1;
+		margin: 0 auto;
+		border: 4px double var(--shine);
+		border-radius: 50%;
+		background: radial-gradient(circle at 35% 25%, #fffc, transparent 65%), #24284d;
+		color: var(--shine);
+		box-shadow: 0 0 1.5rem var(--shine);
+		font-size: 2rem;
+		animation: badge-reveal .65s cubic-bezier(.2,.75,.3,1);
+	}
+
+	.badge-reveal.rare { --shine: #84dcff; }
+	.badge-reveal.legendary { --shine: #ffce66; }
+
+	.badge-relief {
+		width: 55%;
+		aspect-ratio: 1;
+		background: var(--shine);
+		mask-position: center;
+		mask-repeat: no-repeat;
+		mask-size: contain;
+	}
+
+	@keyframes badge-reveal {
+		from { opacity: 0; transform: perspective(400px) rotateY(-160deg) scale(.55); }
+		75% { transform: perspective(400px) rotateY(12deg) scale(1.08); }
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.badge-reveal { animation: none; }
+	}
 	.splash {
 		display: grid;
 		min-height: 100vh;

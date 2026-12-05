@@ -22,12 +22,15 @@ from backend.domains.boards.models import (
 from backend.domains.companion.media import InvalidImageError, inspect_image
 from backend.domains.companion.models import Screenshot, WorkSession
 from backend.domains.companion.schemas import (
+    BoardMemberHoursRead,
     BoardScreenshotsRead,
+    BoardWorkHoursRead,
     CompanionProjectRead,
     CompanionTaskRead,
     CompanionUserRead,
     ScreenshotRead,
     ScreenshotTaskGroupRead,
+    WorkHourTotalRead,
     WorkSessionRead,
 )
 from backend.domains.companion.storage import ScreenshotStorage
@@ -248,6 +251,86 @@ class CompanionManager:
         await session.commit()
         await session.refresh(work_session)
         return await self._to_session_read(session, work_session)
+
+    # --- Consolidação de horas ---
+
+    async def user_hours(self, session: AsyncSession, user: User) -> list[WorkHourTotalRead]:
+        """Soma as sessões encerradas do usuário por projeto."""
+        rows = (
+            await session.execute(
+                select(
+                    WorkSession.board_id,
+                    Board.title,
+                    func.coalesce(func.sum(WorkSession.duration_seconds), 0),
+                    func.count(WorkSession.id),
+                    func.max(WorkSession.ended_at),
+                )
+                .join(Board, Board.id == WorkSession.board_id)
+                .where(
+                    WorkSession.user_id == user.id,
+                    WorkSession.ended_at.is_not(None),
+                )
+                .group_by(WorkSession.board_id, Board.title)
+                .order_by(func.max(WorkSession.ended_at).desc())
+            )
+        ).all()
+
+        return [
+            WorkHourTotalRead(
+                board_id=board_id,
+                board_title=board_title,
+                total_duration_seconds=int(total or 0),
+                sessions_count=int(count),
+                last_session_at=as_utc(last_session_at),
+            )
+            for board_id, board_title, total, count, last_session_at in rows
+        ]
+
+    async def board_hours(
+        self, session: AsyncSession, user: User, board_id: uuid.UUID
+    ) -> BoardWorkHoursRead:
+        """Consolida as horas do projeto por membro (owner/admin)."""
+        board = await session.scalar(select(Board).where(Board.id == board_id))
+        if board is None:
+            raise NotFoundError("Quadro não encontrado")
+
+        role = await get_user_board_role(session, board.id, user)
+        if not has_board_role(role, BoardRole.ADMIN):
+            raise ForbiddenError("Você não possui permissão para ver as horas deste projeto")
+
+        rows = (
+            await session.execute(
+                select(
+                    WorkSession.user_id,
+                    User.email,
+                    User.nome,
+                    func.coalesce(func.sum(WorkSession.duration_seconds), 0),
+                    func.count(WorkSession.id),
+                )
+                .join(User, User.id == WorkSession.user_id)
+                .where(
+                    WorkSession.board_id == board_id,
+                    WorkSession.ended_at.is_not(None),
+                )
+                .group_by(WorkSession.user_id, User.email, User.nome)
+                .order_by(func.sum(WorkSession.duration_seconds).desc())
+            )
+        ).all()
+
+        members = [
+            BoardMemberHoursRead(
+                user=CompanionUserRead(id=user_id, email=email, nome=nome),
+                total_duration_seconds=int(total or 0),
+                sessions_count=int(count),
+            )
+            for user_id, email, nome, total, count in rows
+        ]
+        return BoardWorkHoursRead(
+            board_id=board.id,
+            board_title=board.title,
+            total_duration_seconds=sum(member.total_duration_seconds for member in members),
+            members=members,
+        )
 
     # --- Capturas de tela ---
 

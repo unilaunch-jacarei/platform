@@ -54,6 +54,15 @@ export async function stopWork(): Promise<WorkSession> {
 	return invoke<WorkSession>('stop_work');
 }
 
+export type EarnedBadge = {
+	award_id: string;
+	badge: { name: string; tier: 'common' | 'rare' | 'legendary'; relief_svg: string | null };
+};
+
+export function evaluateBadges(): Promise<EarnedBadge[]> {
+	return invoke('evaluate_badges');
+}
+
 export async function getActiveSession(): Promise<ActiveSessionView | null> {
 	return invoke<ActiveSessionView | null>('get_active_session');
 }
