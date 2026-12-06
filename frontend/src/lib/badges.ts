@@ -2,14 +2,10 @@ export type BadgeTier = 'common' | 'rare' | 'legendary';
 
 export type Badge = {
 	id: string;
-	board_id: string | null;
 	name: string;
 	description: string | null;
 	tier: BadgeTier;
 	relief_svg: string | null;
-	grant_type: 'automatic' | 'merit';
-	criteria_type: 'hours_worked' | null;
-	criteria_value: number | null;
 };
 
 export type BadgeAchievement = {

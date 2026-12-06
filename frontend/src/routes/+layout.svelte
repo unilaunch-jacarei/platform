@@ -45,7 +45,6 @@
         : page.url.pathname.startsWith("/conquistas") ? "Conquistas" : "Kanban"}
     </strong>
     <div class="profile-area">
-      <span class="notifications" aria-label="4 notificações">♧<b>4</b></span>
       <form method="POST" action="/logout">
         <button type="submit" class="avatar" aria-label="Sair da conta" title="Sair">L</button>
       </form>
@@ -109,16 +108,14 @@
   }
 
   .profile-area { display: flex; align-items: center; gap: 0.65rem; }
-  .notifications { position: relative; display: grid; width: 2.45rem; height: 2.45rem; place-items: center; border: 1px solid #2b315a; border-radius: 50%; color: #70809e; font-size: 1rem; }
-  .notifications b { position: absolute; top: -0.3rem; right: -0.18rem; display: grid; width: 1.2rem; height: 1.2rem; place-items: center; border-radius: 50%; background: #744cf0; color: #fff; font-size: 0.63rem; }
   @media (max-width: 900px) {
     .topbar-title { display: none; }
     .primary-nav { position: static; margin-left: auto; margin-right: 1rem; }
   }
 
   @media (max-width: 620px) {
-    .primary-nav a:first-child { display: none; }
-    .topbar { padding-inline: 1rem; }
+    .topbar { flex-wrap: wrap; gap: .65rem; padding-inline: 1rem; }
+    .primary-nav { order: 1; flex-basis: 100%; flex-wrap: wrap; margin: 0; }
   }
 
   .avatar {
