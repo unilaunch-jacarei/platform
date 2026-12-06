@@ -5,7 +5,7 @@ import json
 import uuid
 from datetime import datetime
 
-from sqlalchemy import func, select, tuple_
+from sqlalchemy import Select, func, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -89,19 +89,33 @@ class SocialManager:
             statement = statement.where(
                 tuple_(Post.created_at, Post.id) < (cursor_created_at, cursor_id)
             )
-        statement = statement.order_by(Post.created_at.desc(), Post.id.desc()).limit(limit + 1)
+        statement = statement.order_by(Post.created_at.desc(), Post.id.desc())
 
-        posts = list(await session.scalars(statement))
-        has_more = len(posts) > limit
-        page_posts = posts[:limit]
+        return await self._page(session, user, statement, limit)
 
-        items = await self._reads(session, user, page_posts)
-        next_cursor = None
-        if has_more and page_posts:
-            last = page_posts[-1]
-            next_cursor = _encode_cursor(last.created_at, last.id)
+    async def list_saved(
+        self,
+        session: AsyncSession,
+        user: User,
+        *,
+        limit: int,
+        cursor: str | None = None,
+    ) -> PostPage:
+        """Lista as publicações salvas pelo usuário, sem expor as de terceiros."""
+        statement = (
+            select(Post)
+            .join(PostBookmark, PostBookmark.post_id == Post.id)
+            .where(PostBookmark.user_id == user.id)
+            .options(selectinload(Post.user), selectinload(Post.project))
+        )
+        if cursor is not None:
+            cursor_created_at, cursor_id = _decode_cursor(cursor)
+            statement = statement.where(
+                tuple_(Post.created_at, Post.id) < (cursor_created_at, cursor_id)
+            )
+        statement = statement.order_by(Post.created_at.desc(), Post.id.desc())
 
-        return PostPage(items=items, next_cursor=next_cursor, has_more=has_more)
+        return await self._page(session, user, statement, limit)
 
     async def delete(self, session: AsyncSession, user: User, post_id: uuid.UUID) -> None:
         """Remove uma publicação manual do próprio autor."""
@@ -184,6 +198,26 @@ class SocialManager:
     async def _read_one(self, session: AsyncSession, user: User, post: Post) -> PostRead:
         """Monta o card atualizado de uma única publicação."""
         return (await self._reads(session, user, [post]))[0]
+
+    async def _page(
+        self,
+        session: AsyncSession,
+        user: User,
+        statement: Select,
+        limit: int,
+    ) -> PostPage:
+        """Executa a consulta paginada por cursor e monta a página de cards."""
+        posts = list(await session.scalars(statement.limit(limit + 1)))
+        has_more = len(posts) > limit
+        page_posts = posts[:limit]
+
+        items = await self._reads(session, user, page_posts)
+        next_cursor = None
+        if has_more and page_posts:
+            last = page_posts[-1]
+            next_cursor = _encode_cursor(last.created_at, last.id)
+
+        return PostPage(items=items, next_cursor=next_cursor, has_more=has_more)
 
     async def _reads(self, session: AsyncSession, user: User, posts: list[Post]) -> list[PostRead]:
         """Monta os cards calculando contagens e flags em poucas consultas."""

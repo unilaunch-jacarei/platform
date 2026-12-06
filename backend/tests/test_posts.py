@@ -591,3 +591,86 @@ class TestSave:
         response = await post_client.delete(f"/api/v1/posts/{uuid.uuid4()}/bookmark")
 
         assert response.status_code == 401
+
+
+class TestSavedList:
+    async def test_lista_salvamentos_vazia(self, post_client):
+        token = await register(post_client, "autor@example.com")
+        await create_post(post_client, token, "não salvo")
+
+        response = await post_client.get("/api/v1/posts/saved", headers=auth(token))
+
+        assert response.status_code == 200
+        body = response.json()
+        assert body["items"] == []
+        assert body["has_more"] is False
+        assert body["next_cursor"] is None
+
+    async def test_lista_apenas_salvamentos_do_usuario(self, post_client):
+        owner = await register(post_client, "owner@example.com")
+        other = await register(post_client, "other@example.com")
+        owner_post = (await create_post(post_client, owner, "post do owner")).json()
+        other_post = (await create_post(post_client, other, "post do other")).json()
+        await post_client.post(f"/api/v1/posts/{owner_post['id']}/bookmark", headers=auth(owner))
+        await post_client.post(f"/api/v1/posts/{other_post['id']}/bookmark", headers=auth(other))
+
+        response = await post_client.get("/api/v1/posts/saved", headers=auth(owner))
+
+        assert response.status_code == 200
+        items = response.json()["items"]
+        assert [item["id"] for item in items] == [owner_post["id"]]
+        assert items[0]["saved"] is True
+
+        other_items = (await post_client.get("/api/v1/posts/saved", headers=auth(other))).json()[
+            "items"
+        ]
+        assert [item["id"] for item in other_items] == [other_post["id"]]
+
+    async def test_curtir_nao_aparece_como_salvamento(self, post_client):
+        token = await register(post_client, "autor@example.com")
+        post = (await create_post(post_client, token, "curtido")).json()
+        await post_client.post(f"/api/v1/posts/{post['id']}/like", headers=auth(token))
+
+        response = await post_client.get("/api/v1/posts/saved", headers=auth(token))
+
+        assert response.json()["items"] == []
+
+    async def test_lista_salvamentos_pagina_por_cursor(self, post_client):
+        token = await register(post_client, "autor@example.com")
+        created = []
+        for index in range(3):
+            post = (await create_post(post_client, token, f"post {index}")).json()
+            created.append(post)
+            await post_client.post(f"/api/v1/posts/{post['id']}/bookmark", headers=auth(token))
+
+        first = (await post_client.get("/api/v1/posts/saved?limit=2", headers=auth(token))).json()
+        assert len(first["items"]) == 2
+        assert first["has_more"] is True
+        assert first["next_cursor"] is not None
+        assert all(item["saved"] is True for item in first["items"])
+
+        second = (
+            await post_client.get(
+                f"/api/v1/posts/saved?limit=2&cursor={first['next_cursor']}",
+                headers=auth(token),
+            )
+        ).json()
+        assert len(second["items"]) == 1
+        assert second["has_more"] is False
+        assert second["next_cursor"] is None
+
+        seen = [item["id"] for item in first["items"] + second["items"]]
+        assert len(seen) == len(set(seen))
+        assert set(seen) == {post["id"] for post in created}
+
+    async def test_cursor_invalido_retorna_422(self, post_client):
+        token = await register(post_client, "autor@example.com")
+
+        response = await post_client.get("/api/v1/posts/saved?cursor=invalido", headers=auth(token))
+
+        assert response.status_code == 422
+
+    async def test_listar_salvamentos_exige_autenticacao(self, post_client):
+        response = await post_client.get("/api/v1/posts/saved")
+
+        assert response.status_code == 401

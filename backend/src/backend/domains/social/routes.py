@@ -37,6 +37,17 @@ async def list_posts(
     )
 
 
+@posts_router.get("/saved", response_model=PostPage)
+async def list_saved_posts(
+    current_user: CurrentUser,
+    session: DatabaseSession,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    cursor: str | None = None,
+) -> PostPage:
+    """Lista as publicações salvas apenas pelo usuário autenticado."""
+    return await social_manager.list_saved(session, current_user, limit=limit, cursor=cursor)
+
+
 @posts_router.post("", response_model=PostRead, status_code=status.HTTP_201_CREATED)
 async def create_post(
     data: PostCreate,
