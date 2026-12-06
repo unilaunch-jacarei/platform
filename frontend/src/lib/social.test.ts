@@ -1,8 +1,12 @@
 import { describe, expect, test } from 'bun:test';
 import {
 	authorInitial,
+	commentContentError,
 	formatPostDate,
+	MAX_COMMENT_CONTENT,
 	MAX_POST_CONTENT,
+	parseComment,
+	parseCommentPage,
 	parseFeedPage,
 	parsePost,
 	parsePostType,
@@ -186,6 +190,117 @@ describe('postContentError', () => {
 	test('rejeita texto acima do limite', () => {
 		expect(postContentError('a'.repeat(MAX_POST_CONTENT + 1))).toBe(
 			`O texto pode ter no máximo ${MAX_POST_CONTENT} caracteres.`
+		);
+	});
+});
+
+function commentPayload(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+	return {
+		id: 'comment-1',
+		post_id: 'post-1',
+		parent_id: null,
+		content: 'Comentário',
+		author: { id: 'user-1', nome: 'Ana', email: 'ana@example.com' },
+		likes_count: 2,
+		liked: true,
+		replies: [],
+		created_at: '2026-12-06T11:00:00Z',
+		updated_at: '2026-12-06T11:00:00Z',
+		...overrides
+	};
+}
+
+describe('parseComment', () => {
+	test('mapeia comentário e respostas', () => {
+		const comment = parseComment(
+			commentPayload({
+				replies: [
+					commentPayload({ id: 'reply-1', parent_id: 'comment-1', content: 'Resposta' })
+				]
+			})
+		);
+
+		expect(comment).not.toBeNull();
+		expect(comment?.post_id).toBe('post-1');
+		expect(comment?.likes_count).toBe(2);
+		expect(comment?.liked).toBe(true);
+		expect(comment?.replies).toHaveLength(1);
+		expect(comment?.replies[0]).toMatchObject({
+			id: 'reply-1',
+			parent_id: 'comment-1',
+			content: 'Resposta'
+		});
+	});
+
+	test('descarta respostas malformadas', () => {
+		const comment = parseComment(
+			commentPayload({ replies: [commentPayload(), { id: 'quebrado' }] })
+		);
+
+		expect(comment?.replies).toHaveLength(1);
+	});
+
+	test('normaliza campos ausentes', () => {
+		const comment = parseComment(
+			commentPayload({ likes_count: null, replies: null, liked: 'sim' })
+		);
+
+		expect(comment?.likes_count).toBe(0);
+		expect(comment?.liked).toBe(false);
+		expect(comment?.replies).toEqual([]);
+	});
+
+	test('rejeita payload inválido', () => {
+		expect(parseComment(null)).toBeNull();
+		expect(parseComment({ ...commentPayload(), id: 1 })).toBeNull();
+		expect(parseComment({ ...commentPayload(), content: null })).toBeNull();
+		expect(parseComment({ ...commentPayload(), created_at: undefined })).toBeNull();
+		expect(parseComment({ ...commentPayload(), author: null })).toBeNull();
+	});
+});
+
+describe('parseCommentPage', () => {
+	test('mapeia itens, cursor e flag', () => {
+		const page = parseCommentPage({
+			items: [commentPayload()],
+			next_cursor: 'abc',
+			has_more: true
+		});
+
+		expect(page?.items).toHaveLength(1);
+		expect(page?.next_cursor).toBe('abc');
+		expect(page?.has_more).toBe(true);
+	});
+
+	test('descarta itens inválidos e normaliza ausentes', () => {
+		const page = parseCommentPage({ items: [commentPayload(), { id: 'x' }] });
+
+		expect(page?.items.map((item) => item.id)).toEqual(['comment-1']);
+		expect(page?.next_cursor).toBeNull();
+		expect(page?.has_more).toBe(false);
+	});
+
+	test('rejeita payload inválido', () => {
+		expect(parseCommentPage(null)).toBeNull();
+		expect(parseCommentPage({})).toBeNull();
+		expect(parseCommentPage({ items: 'nada' })).toBeNull();
+	});
+});
+
+describe('commentContentError', () => {
+	test('exige texto não vazio', () => {
+		expect(commentContentError('')).toBe('Escreva um comentário.');
+		expect(commentContentError('   ')).toBe('Escreva um comentário.');
+	});
+
+	test('aceita texto normal e no limite', () => {
+		expect(commentContentError('Boa!')).toBeNull();
+		expect(commentContentError('a'.repeat(MAX_COMMENT_CONTENT))).toBeNull();
+	});
+
+	test('rejeita acima do limite', () => {
+		expect(commentContentError('a'.repeat(MAX_COMMENT_CONTENT + 1))).toBe(
+			`O comentário pode ter no máximo ${MAX_COMMENT_CONTENT} caracteres.`
 		);
 	});
 });
