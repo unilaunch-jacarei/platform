@@ -5,7 +5,15 @@
 	import PostCard from '#lib/components/organisms/PostCard/PostCard.svelte';
 	import PostComposer from '#lib/components/organisms/PostComposer/PostComposer.svelte';
 	import { setPostLiked, setPostSaved } from '#lib/social-api.ts';
-	import { POST_TYPE_FILTERS, type FeedPost } from '#lib/social.ts';
+	import {
+		mergeEngagement,
+		POST_TYPE_FILTERS,
+		revertLikeState,
+		revertSaveState,
+		toggleLikeState,
+		toggleSaveState,
+		type FeedPost
+	} from '#lib/social.ts';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
@@ -50,10 +58,8 @@
 		postOverrides = { ...postOverrides, [post.id]: post };
 	}
 
-	function restorePost(postId: string) {
-		const next = { ...postOverrides };
-		delete next[postId];
-		postOverrides = next;
+	function currentPost(post: FeedPost): FeedPost {
+		return postOverrides[post.id] ?? post;
 	}
 
 	function setPending(postId: string, value: boolean) {
@@ -65,15 +71,11 @@
 
 		const wasLiked = post.liked;
 		setPending(post.id, true);
-		overridePost({
-			...post,
-			liked: !wasLiked,
-			likes_count: Math.max(0, post.likes_count + (wasLiked ? -1 : 1))
-		});
+		overridePost(toggleLikeState(post));
 
 		const updated = await setPostLiked(post.id, wasLiked);
-		if (updated) overridePost(updated);
-		else restorePost(post.id);
+		if (updated) overridePost(mergeEngagement(currentPost(post), updated));
+		else overridePost(revertLikeState(currentPost(post), post));
 		setPending(post.id, false);
 	}
 
@@ -82,11 +84,11 @@
 
 		const wasSaved = post.saved;
 		setPending(post.id, true);
-		overridePost({ ...post, saved: !wasSaved });
+		overridePost(toggleSaveState(post));
 
 		const updated = await setPostSaved(post.id, wasSaved);
-		if (updated) overridePost(updated);
-		else restorePost(post.id);
+		if (updated) overridePost(mergeEngagement(currentPost(post), updated));
+		else overridePost(revertSaveState(currentPost(post), post));
 		setPending(post.id, false);
 	}
 

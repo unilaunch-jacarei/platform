@@ -262,3 +262,33 @@ export function parseCommentPage(value: unknown): CommentPage | null {
 		has_more: page.has_more === true
 	};
 }
+
+export function toggleLikeState(post: FeedPost): FeedPost {
+	return {
+		...post,
+		liked: !post.liked,
+		likes_count: Math.max(0, post.likes_count + (post.liked ? -1 : 1))
+	};
+}
+
+export function toggleSaveState(post: FeedPost): FeedPost {
+	return { ...post, saved: !post.saved };
+}
+
+/** Aplica o engajamento autoritativo sem descartar contadores locais (ex.: comentários). */
+export function mergeEngagement(current: FeedPost, updated: FeedPost): FeedPost {
+	return {
+		...current,
+		liked: updated.liked,
+		likes_count: updated.likes_count,
+		saved: updated.saved
+	};
+}
+
+export function revertLikeState(current: FeedPost, previous: FeedPost): FeedPost {
+	return { ...current, liked: previous.liked, likes_count: previous.likes_count };
+}
+
+export function revertSaveState(current: FeedPost, previous: FeedPost): FeedPost {
+	return { ...current, saved: previous.saved };
+}

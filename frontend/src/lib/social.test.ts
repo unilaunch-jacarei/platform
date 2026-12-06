@@ -5,13 +5,19 @@ import {
 	formatPostDate,
 	MAX_COMMENT_CONTENT,
 	MAX_POST_CONTENT,
+	mergeEngagement,
 	parseComment,
 	parseCommentPage,
 	parseFeedPage,
 	parsePost,
 	parsePostType,
 	postContentError,
-	postTypeLabel
+	postTypeLabel,
+	revertLikeState,
+	revertSaveState,
+	toggleLikeState,
+	toggleSaveState,
+	type FeedPost
 } from './social';
 
 const now = new Date('2026-12-06T12:00:00Z');
@@ -302,5 +308,94 @@ describe('commentContentError', () => {
 		expect(commentContentError('a'.repeat(MAX_COMMENT_CONTENT + 1))).toBe(
 			`O comentário pode ter no máximo ${MAX_COMMENT_CONTENT} caracteres.`
 		);
+	});
+});
+
+function feedPost(overrides: Record<string, unknown> = {}): FeedPost {
+	const parsed = parsePost(postPayload(overrides));
+	if (!parsed) throw new Error('payload inválido para FeedPost');
+	return parsed;
+}
+
+describe('estado de engajamento do post', () => {
+	test('toggleLikeState alterna sem ficar negativo', () => {
+		const liked = feedPost({ liked: true, likes_count: 1 });
+		const unliked = toggleLikeState(liked);
+		expect(unliked.liked).toBe(false);
+		expect(unliked.likes_count).toBe(0);
+
+		const zero = feedPost({ liked: true, likes_count: 0 });
+		expect(toggleLikeState(zero).likes_count).toBe(0);
+
+		const notLiked = feedPost({ liked: false, likes_count: 2 });
+		const next = toggleLikeState(notLiked);
+		expect(next.liked).toBe(true);
+		expect(next.likes_count).toBe(3);
+	});
+
+	test('toggleSaveState alterna o salvamento', () => {
+		expect(toggleSaveState(feedPost({ saved: false })).saved).toBe(true);
+		expect(toggleSaveState(feedPost({ saved: true })).saved).toBe(false);
+	});
+
+	test('mergeEngagement preserva comentários locais', () => {
+		const current = feedPost({ comments_count: 5, liked: true, likes_count: 1, saved: false });
+		const updated = feedPost({
+			comments_count: 0,
+			liked: false,
+			likes_count: 0,
+			saved: true
+		});
+
+		const merged = mergeEngagement(current, updated);
+
+		expect(merged.comments_count).toBe(5);
+		expect(merged.liked).toBe(false);
+		expect(merged.likes_count).toBe(0);
+		expect(merged.saved).toBe(true);
+	});
+
+	test('revertLikeState mantém comentários e salvamento atuais', () => {
+		const previous = feedPost({
+			liked: false,
+			likes_count: 1,
+			saved: false,
+			comments_count: 0
+		});
+		const current = feedPost({
+			liked: true,
+			likes_count: 2,
+			saved: true,
+			comments_count: 3
+		});
+
+		const reverted = revertLikeState(current, previous);
+
+		expect(reverted.liked).toBe(false);
+		expect(reverted.likes_count).toBe(1);
+		expect(reverted.saved).toBe(true);
+		expect(reverted.comments_count).toBe(3);
+	});
+
+	test('revertSaveState mantém curtida e comentários atuais', () => {
+		const previous = feedPost({
+			saved: false,
+			liked: false,
+			likes_count: 0,
+			comments_count: 0
+		});
+		const current = feedPost({
+			saved: true,
+			liked: true,
+			likes_count: 2,
+			comments_count: 3
+		});
+
+		const reverted = revertSaveState(current, previous);
+
+		expect(reverted.saved).toBe(false);
+		expect(reverted.liked).toBe(true);
+		expect(reverted.likes_count).toBe(2);
+		expect(reverted.comments_count).toBe(3);
 	});
 });
