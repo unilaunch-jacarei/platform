@@ -8,11 +8,16 @@ function token(value: string | undefined): string {
 	return value;
 }
 
-async function message(response: Response): Promise<string> {
+async function message(response: Response, fallback: string): Promise<string> {
 	try {
-		const body = await response.json() as { detail?: string; error?: string };
-		return body.detail ?? body.error ?? 'Não foi possível salvar a conquista.';
-	} catch { return 'Não foi possível salvar a conquista.'; }
+		const body = await response.json() as { detail?: unknown; error?: unknown };
+		if (typeof body.detail === 'string') return body.detail;
+		if (typeof body.error === 'string') return body.error;
+		if (response.status === 422) return 'Confira o nome, os requisitos e o formato do SVG.';
+	} catch {
+		return fallback;
+	}
+	return fallback;
 }
 
 export const load: PageServerLoad = async ({ locals }) => {
@@ -46,7 +51,9 @@ export const actions: Actions = {
 			const response = await backendFetch('/api/v1/badges', auth, {
 				method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload)
 			});
-			if (!response.ok) return fail(response.status, { badgeError: await message(response) });
+			if (!response.ok) return fail(response.status, {
+				badgeError: await message(response, 'Não foi possível salvar a conquista.')
+			});
 			return { badgeSuccess: 'Conquista criada e adicionada ao catálogo.' };
 		} catch { return fail(503, { badgeError: 'O serviço de conquistas está indisponível.' }); }
 	},
@@ -54,7 +61,9 @@ export const actions: Actions = {
 		const auth = token(locals.token);
 		try {
 			const response = await backendFetch('/api/v1/badges/me/progresso', auth, { method: 'POST' });
-			if (!response.ok) return fail(response.status, { badgeError: await message(response) });
+			if (!response.ok) return fail(response.status, {
+				badgeError: await message(response, 'Não foi possível atualizar seu progresso.')
+			});
 			return { badgeSuccess: 'Progresso atualizado.' };
 		} catch { return fail(503, { badgeError: 'Não foi possível atualizar seu progresso.' }); }
 	}
