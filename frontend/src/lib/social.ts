@@ -172,3 +172,15 @@ export function formatPostDate(value: string, now: Date = new Date()): string {
 		year: 'numeric'
 	});
 }
+
+export const MAX_POST_CONTENT = 5000;
+
+/** Valida o texto antes do envio e devolve a mensagem de erro (ou null). */
+export function postContentError(value: string): string | null {
+	const content = value.trim();
+	if (!content) return 'Escreva algo para publicar.';
+	if (content.length > MAX_POST_CONTENT) {
+		return `O texto pode ter no máximo ${MAX_POST_CONTENT} caracteres.`;
+	}
+	return null;
+}

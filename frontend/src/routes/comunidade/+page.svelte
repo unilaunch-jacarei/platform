@@ -3,6 +3,7 @@
 	import { afterNavigate } from '$app/navigation';
 	import { navigating } from '$app/state';
 	import PostCard from '#lib/components/organisms/PostCard/PostCard.svelte';
+	import PostComposer from '#lib/components/organisms/PostComposer/PostComposer.svelte';
 	import { POST_TYPE_FILTERS, type FeedPost } from '#lib/social.ts';
 	import type { PageData } from './$types';
 
@@ -23,6 +24,14 @@
 		loadingMore = false;
 		loadMoreError = '';
 	});
+
+	function resetPagination() {
+		appended = [];
+		appendedCursor = null;
+		appendedHasMore = false;
+		loadedMore = false;
+		loadMoreError = '';
+	}
 
 	const posts = $derived([...(data.page?.items ?? []), ...appended]);
 	const cursor = $derived(appendedCursor ?? data.page?.next_cursor ?? null);
@@ -76,6 +85,10 @@
 			<p>Acompanhe as publicações e atividades da plataforma.</p>
 		</div>
 	</header>
+
+	{#if data.user}
+		<PostComposer user={data.user} projects={data.projects} onPublished={resetPagination} />
+	{/if}
 
 	<nav class="filters" aria-label="Filtrar publicações por tipo">
 		<a
