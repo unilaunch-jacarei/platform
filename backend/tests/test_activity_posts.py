@@ -1,3 +1,4 @@
+import base64
 import uuid
 
 import pytest
@@ -8,12 +9,17 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 
 import backend.domains.boards.models  # noqa: F401 — registra Board nas FKs
 from backend.database import Base
+from backend.domains.badges.manager import badge_manager
+from backend.domains.badges.models import Badge, BadgeGrantType
+from backend.domains.badges.schemas import AwardBadgeRequest
+from backend.domains.badges.signing import BadgeSigner
 from backend.domains.boards.manager import board_manager
 from backend.domains.boards.models import BoardColumnStatus, Task
 from backend.domains.boards.schemas import BoardCreate, TaskUpdate
 from backend.domains.social.models import Post, PostEventType, PostType
 from backend.domains.social.service import create_activity_post
 from backend.domains.usuarios.models import User
+from backend.error import ConflictError
 
 
 @pytest_asyncio.fixture
@@ -197,5 +203,93 @@ class TestTaskCompletion:
 
         total = await activity_session.scalar(
             select(func.count()).select_from(Post).where(Post.event_type == "task")
+        )
+        assert total == 1
+
+
+def _signer() -> BadgeSigner:
+    return BadgeSigner(base64.b64encode(b"x" * 32).decode())
+
+
+class TestBadgeAward:
+    async def test_conceder_badge_global_gera_publicacao(self, activity_session) -> None:
+        user = await _user(activity_session)
+        moderator = await _user(activity_session, "moderador@example.com")
+        badge = Badge(name="Mentor", grant_type=BadgeGrantType.MERIT)
+        activity_session.add(badge)
+        await activity_session.commit()
+        await activity_session.refresh(badge)
+
+        award = await badge_manager.award(
+            activity_session,
+            badge.id,
+            AwardBadgeRequest(user_id=user.id, justification="Ajudou a equipe"),
+            moderator,
+            _signer(),
+        )
+
+        post = await activity_session.scalar(
+            select(Post).where(Post.event_type == "badge", Post.event_id == award.id)
+        )
+        assert post is not None
+        assert post.author_type == "system"
+        assert post.post_type == "badge"
+        assert post.user_id == user.id
+        assert post.project_id is None
+        assert "Mentor" in post.content
+
+    async def test_conceder_badge_de_projeto_gera_publicacao_restrita(
+        self, activity_session
+    ) -> None:
+        user = await _user(activity_session)
+        moderator = await _user(activity_session, "moderador@example.com")
+        board = await board_manager.create(
+            activity_session, BoardCreate(title="Projeto"), owner_id=moderator.id
+        )
+        badge = Badge(name="Destaque", grant_type=BadgeGrantType.MERIT, board_id=board.id)
+        activity_session.add(badge)
+        await activity_session.commit()
+        await activity_session.refresh(badge)
+
+        award = await badge_manager.award(
+            activity_session,
+            badge.id,
+            AwardBadgeRequest(user_id=user.id, justification="Destaque no projeto"),
+            moderator,
+            _signer(),
+        )
+
+        post = await activity_session.scalar(
+            select(Post).where(Post.event_type == "badge", Post.event_id == award.id)
+        )
+        assert post is not None
+        assert post.project_id == board.id
+
+    async def test_concessao_duplicada_nao_gera_segundo_post(self, activity_session) -> None:
+        user = await _user(activity_session)
+        moderator = await _user(activity_session, "moderador@example.com")
+        badge = Badge(name="Mentor", grant_type=BadgeGrantType.MERIT)
+        activity_session.add(badge)
+        await activity_session.commit()
+        await activity_session.refresh(badge)
+
+        await badge_manager.award(
+            activity_session,
+            badge.id,
+            AwardBadgeRequest(user_id=user.id, justification="Ajudou a equipe"),
+            moderator,
+            _signer(),
+        )
+        with pytest.raises(ConflictError):
+            await badge_manager.award(
+                activity_session,
+                badge.id,
+                AwardBadgeRequest(user_id=user.id, justification="Ajudou a equipe"),
+                moderator,
+                _signer(),
+            )
+
+        total = await activity_session.scalar(
+            select(func.count()).select_from(Post).where(Post.event_type == "badge")
         )
         assert total == 1

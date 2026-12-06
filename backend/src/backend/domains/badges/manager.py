@@ -26,6 +26,8 @@ from backend.domains.badges.signing import BadgeSigner, canonical_payload, paylo
 from backend.domains.boards.dependencies import get_user_board_role, has_board_role
 from backend.domains.boards.models import Board, BoardMember, BoardRole
 from backend.domains.companion.manager import companion_manager
+from backend.domains.social.models import PostEventType, PostType
+from backend.domains.social.service import create_activity_post
 from backend.domains.usuarios.models import User
 from backend.error import (
     BadRequestError,
@@ -148,6 +150,15 @@ class BadgeManager:
         award = self._signed_award(badge, target.id, signer, awarded_by_id, justification)
         session.add(award)
         try:
+            await create_activity_post(
+                session,
+                post_type=PostType.BADGE,
+                event_type=PostEventType.BADGE,
+                event_id=award.id,
+                user_id=target.id,
+                content=f"Conquistou a badge “{badge.name}”.",
+                project_id=badge.board_id,
+            )
             await session.commit()
         except IntegrityError:
             await session.rollback()
