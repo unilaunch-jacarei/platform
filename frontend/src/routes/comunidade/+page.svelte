@@ -26,6 +26,7 @@
 	let loadMoreError = $state('');
 	let postOverrides = $state<Record<string, FeedPost>>({});
 	let pendingPosts = $state<Record<string, boolean>>({});
+	let postErrors = $state<Record<string, string>>({});
 
 	afterNavigate(() => {
 		appended = [];
@@ -36,6 +37,7 @@
 		loadMoreError = '';
 		postOverrides = {};
 		pendingPosts = {};
+		postErrors = {};
 	});
 
 	function resetPagination() {
@@ -46,6 +48,7 @@
 		loadMoreError = '';
 		postOverrides = {};
 		pendingPosts = {};
+		postErrors = {};
 	}
 
 	const basePosts = $derived([...(data.page?.items ?? []), ...appended]);
@@ -70,16 +73,22 @@
 		post: FeedPost,
 		optimistic: FeedPost,
 		revert: (current: FeedPost) => FeedPost,
-		request: () => Promise<FeedPost | null>
+		request: () => Promise<FeedPost | null>,
+		failureMessage: string
 	) {
 		if (pendingPosts[post.id]) return;
 
 		setPending(post.id, true);
+		postErrors = { ...postErrors, [post.id]: '' };
 		overridePost(optimistic);
 
 		const updated = await request();
-		if (updated) overridePost(mergeEngagement(currentPost(post), updated));
-		else overridePost(revert(currentPost(post)));
+		if (updated) {
+			overridePost(mergeEngagement(currentPost(post), updated));
+		} else {
+			overridePost(revert(currentPost(post)));
+			postErrors = { ...postErrors, [post.id]: failureMessage };
+		}
 		setPending(post.id, false);
 	}
 
@@ -88,7 +97,8 @@
 			post,
 			toggleLikeState(post),
 			(current) => revertLikeState(current, post),
-			() => setPostLiked(post.id, post.liked)
+			() => setPostLiked(post.id, post.liked),
+			'Não foi possível curtir. Tente novamente.'
 		);
 	}
 
@@ -97,7 +107,8 @@
 			post,
 			toggleSaveState(post),
 			(current) => revertSaveState(current, post),
-			() => setPostSaved(post.id, post.saved)
+			() => setPostSaved(post.id, post.saved),
+			'Não foi possível salvar. Tente novamente.'
 		);
 	}
 
@@ -209,6 +220,7 @@
 							onToggleLike={() => toggleLike(post)}
 							onToggleSave={() => toggleSave(post)}
 							onCommentsChanged={(delta) => bumpComments(post.id, delta)}
+							errorMessage={postErrors[post.id] ?? ''}
 						/>
 					{/each}
 				</div>

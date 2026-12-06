@@ -7,13 +7,15 @@
 		pending,
 		onToggleLike,
 		onToggleSave,
-		onCommentsChanged
+		onCommentsChanged,
+		errorMessage
 	}: {
 		post: FeedPost;
 		pending: boolean;
 		onToggleLike: () => void;
 		onToggleSave: () => void;
 		onCommentsChanged: (delta: number) => void;
+		errorMessage: string;
 	} = $props();
 
 	let commentsOpen = $state(false);
@@ -83,6 +85,10 @@
 		</button>
 		{#if post.is_edited}<span class="edited">editado</span>{/if}
 	</footer>
+
+	{#if errorMessage}
+		<p class="action-error" role="alert">{errorMessage}</p>
+	{/if}
 
 	{#if commentsMounted}
 		<div id={`comments-${post.id}`} hidden={!commentsOpen}>
@@ -235,6 +241,12 @@
 		margin-left: auto;
 		color: #66718c;
 		font-size: 0.68rem;
+	}
+
+	.action-error {
+		margin: 0;
+		color: #ff9cae;
+		font-size: 0.76rem;
 	}
 
 	@media (max-width: 480px) {
