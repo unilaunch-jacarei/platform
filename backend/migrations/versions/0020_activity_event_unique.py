@@ -1,12 +1,8 @@
-"""social: unicidade de eventos de atividade
+"""social: unicidade de eventos de atividade (índice parcial único).
 
 Revision ID: 0020_activity_event_unique
 Revises: 0019_comment_likes
 Create Date: 2026-12-06 20:00:00.000000
-
-Publicações automáticas são únicas por evento de origem: o índice parcial em
-``(event_type, event_id)`` ignora as publicações manuais (``event_id`` nulo) e
-serve de backstop para reprocessamentos concorrentes.
 """
 
 from typing import Sequence
