@@ -66,30 +66,39 @@
 		pendingPosts = { ...pendingPosts, [postId]: value };
 	}
 
-	async function toggleLike(post: FeedPost) {
+	async function runToggle(
+		post: FeedPost,
+		optimistic: FeedPost,
+		revert: (current: FeedPost) => FeedPost,
+		request: () => Promise<FeedPost | null>
+	) {
 		if (pendingPosts[post.id]) return;
 
-		const wasLiked = post.liked;
 		setPending(post.id, true);
-		overridePost(toggleLikeState(post));
+		overridePost(optimistic);
 
-		const updated = await setPostLiked(post.id, wasLiked);
+		const updated = await request();
 		if (updated) overridePost(mergeEngagement(currentPost(post), updated));
-		else overridePost(revertLikeState(currentPost(post), post));
+		else overridePost(revert(currentPost(post)));
 		setPending(post.id, false);
 	}
 
+	async function toggleLike(post: FeedPost) {
+		await runToggle(
+			post,
+			toggleLikeState(post),
+			(current) => revertLikeState(current, post),
+			() => setPostLiked(post.id, post.liked)
+		);
+	}
+
 	async function toggleSave(post: FeedPost) {
-		if (pendingPosts[post.id]) return;
-
-		const wasSaved = post.saved;
-		setPending(post.id, true);
-		overridePost(toggleSaveState(post));
-
-		const updated = await setPostSaved(post.id, wasSaved);
-		if (updated) overridePost(mergeEngagement(currentPost(post), updated));
-		else overridePost(revertSaveState(currentPost(post), post));
-		setPending(post.id, false);
+		await runToggle(
+			post,
+			toggleSaveState(post),
+			(current) => revertSaveState(current, post),
+			() => setPostSaved(post.id, post.saved)
+		);
 	}
 
 	function bumpComments(postId: string, delta: number) {
