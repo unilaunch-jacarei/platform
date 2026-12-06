@@ -16,7 +16,13 @@
 		onCommentsChanged: (delta: number) => void;
 	} = $props();
 
-	let open = $state(false);
+	let commentsOpen = $state(false);
+	let commentsMounted = $state(false);
+
+	function toggleComments() {
+		commentsOpen = !commentsOpen;
+		if (commentsOpen) commentsMounted = true;
+	}
 
 	const authorName = $derived(post.author.nome.trim() || post.author.email || 'Alguém');
 	const createdLabel = $derived(formatPostDate(post.created_at));
@@ -68,18 +74,18 @@
 		<button
 			type="button"
 			class="action comments"
-			class:active={open}
-			aria-expanded={open}
+			class:active={commentsOpen}
+			aria-expanded={commentsOpen}
 			aria-controls={`comments-${post.id}`}
-			onclick={() => (open = !open)}
+			onclick={toggleComments}
 		>
 			💬 {post.comments_count}
 		</button>
 		{#if post.is_edited}<span class="edited">editado</span>{/if}
 	</footer>
 
-	{#if open}
-		<div id={`comments-${post.id}`}>
+	{#if commentsMounted}
+		<div id={`comments-${post.id}`} hidden={!commentsOpen}>
 			<CommentThread postId={post.id} {onCommentsChanged} />
 		</div>
 	{/if}

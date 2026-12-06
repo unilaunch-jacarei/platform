@@ -131,7 +131,7 @@
 			return;
 		}
 		comments = comments.map((comment) => (comment.id === optimistic.id ? created : comment));
-		draft = '';
+		if (draft.trim() === content) draft = '';
 	}
 
 	async function submitReply(commentId: string, event: SubmitEvent) {
@@ -176,7 +176,7 @@
 					}
 				: comment
 		);
-		replyDraft = '';
+		if (replyDraft.trim() === content) replyDraft = '';
 		replyTo = null;
 	}
 
