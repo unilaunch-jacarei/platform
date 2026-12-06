@@ -497,3 +497,97 @@ class TestLike:
         response = await post_client.delete(f"/api/v1/posts/{uuid.uuid4()}/like")
 
         assert response.status_code == 401
+
+
+class TestSave:
+    async def test_salvar_persiste_e_retorna_estado(self, post_client):
+        token = await register(post_client, "autor@example.com")
+        post = (await create_post(post_client, token, "salvável")).json()
+
+        response = await post_client.post(
+            f"/api/v1/posts/{post['id']}/bookmark", headers=auth(token)
+        )
+
+        assert response.status_code == 200, response.text
+        body = response.json()
+        assert body["saved"] is True
+        assert body["liked"] is False
+        assert body["likes_count"] == 0
+
+    async def test_salvar_repetido_nao_duplica(self, post_client):
+        token = await register(post_client, "autor@example.com")
+        post = (await create_post(post_client, token, "salvável")).json()
+
+        first = await post_client.post(f"/api/v1/posts/{post['id']}/bookmark", headers=auth(token))
+        second = await post_client.post(f"/api/v1/posts/{post['id']}/bookmark", headers=auth(token))
+
+        assert first.status_code == 200, first.text
+        assert second.status_code == 200, second.text
+        assert second.json()["saved"] is True
+        async with post_client.session_factory() as session:
+            total = await session.scalar(
+                select(func.count())
+                .select_from(PostBookmark)
+                .where(PostBookmark.post_id == uuid.UUID(post["id"]))
+            )
+        assert total == 1
+
+    async def test_desfazer_salvamento_remove(self, post_client):
+        token = await register(post_client, "autor@example.com")
+        post = (await create_post(post_client, token, "salvável")).json()
+        await post_client.post(f"/api/v1/posts/{post['id']}/bookmark", headers=auth(token))
+
+        response = await post_client.delete(
+            f"/api/v1/posts/{post['id']}/bookmark", headers=auth(token)
+        )
+
+        assert response.status_code == 200, response.text
+        assert response.json()["saved"] is False
+
+    async def test_desfazer_salvamento_sem_salvar_e_idempotente(self, post_client):
+        token = await register(post_client, "autor@example.com")
+        post = (await create_post(post_client, token, "salvável")).json()
+
+        response = await post_client.delete(
+            f"/api/v1/posts/{post['id']}/bookmark", headers=auth(token)
+        )
+
+        assert response.status_code == 200, response.text
+        assert response.json()["saved"] is False
+
+    async def test_salvamento_de_outro_usuario_nao_marca_atual(self, post_client):
+        owner = await register(post_client, "owner@example.com")
+        other = await register(post_client, "other@example.com")
+        post = (await create_post(post_client, owner, "salvável")).json()
+        await post_client.post(f"/api/v1/posts/{post['id']}/bookmark", headers=auth(other))
+
+        listing = (await post_client.get("/api/v1/posts", headers=auth(owner))).json()
+
+        assert listing["items"][0]["saved"] is False
+
+    async def test_salvar_publicacao_inexistente_retorna_404(self, post_client):
+        token = await register(post_client, "autor@example.com")
+
+        response = await post_client.post(
+            f"/api/v1/posts/{uuid.uuid4()}/bookmark", headers=auth(token)
+        )
+
+        assert response.status_code == 404
+        assert response.json()["code"] == "not_found"
+
+    async def test_salvar_id_invalido_retorna_422(self, post_client):
+        token = await register(post_client, "autor@example.com")
+
+        response = await post_client.post("/api/v1/posts/nao-e-uuid/bookmark", headers=auth(token))
+
+        assert response.status_code == 422
+
+    async def test_salvar_exige_autenticacao(self, post_client):
+        response = await post_client.post(f"/api/v1/posts/{uuid.uuid4()}/bookmark")
+
+        assert response.status_code == 401
+
+    async def test_desfazer_salvamento_exige_autenticacao(self, post_client):
+        response = await post_client.delete(f"/api/v1/posts/{uuid.uuid4()}/bookmark")
+
+        assert response.status_code == 401

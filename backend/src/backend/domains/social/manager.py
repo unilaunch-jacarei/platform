@@ -140,6 +140,36 @@ class SocialManager:
 
         return await self._read_one(session, user, post)
 
+    async def save(self, session: AsyncSession, user: User, post_id: uuid.UUID) -> PostRead:
+        """Salva uma publicação para o usuário, sem duplicar quando repetido."""
+        post = await self._get_post(session, post_id)
+        existing = await session.scalar(
+            select(PostBookmark).where(
+                PostBookmark.post_id == post_id,
+                PostBookmark.user_id == user.id,
+            )
+        )
+        if existing is None:
+            session.add(PostBookmark(post_id=post_id, user_id=user.id))
+            await session.commit()
+
+        return await self._read_one(session, user, post)
+
+    async def unsave(self, session: AsyncSession, user: User, post_id: uuid.UUID) -> PostRead:
+        """Desfaz o salvamento do usuário, sem erro quando ele não existe."""
+        post = await self._get_post(session, post_id)
+        bookmark = await session.scalar(
+            select(PostBookmark).where(
+                PostBookmark.post_id == post_id,
+                PostBookmark.user_id == user.id,
+            )
+        )
+        if bookmark is not None:
+            await session.delete(bookmark)
+            await session.commit()
+
+        return await self._read_one(session, user, post)
+
     async def _get_post(self, session: AsyncSession, post_id: uuid.UUID) -> Post:
         """Carrega a publicação com as relações necessárias para montar o card."""
         post = await session.get(
