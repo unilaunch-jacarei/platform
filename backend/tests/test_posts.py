@@ -2,7 +2,7 @@ import uuid
 
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from backend.config import Settings, get_settings
@@ -406,5 +406,94 @@ class TestDelete:
 
     async def test_excluir_exige_autenticacao(self, post_client):
         response = await post_client.delete(f"/api/v1/posts/{uuid.uuid4()}")
+
+        assert response.status_code == 401
+
+
+class TestLike:
+    async def test_curtir_persiste_e_retorna_estado(self, post_client):
+        token = await register(post_client, "autor@example.com")
+        post = (await create_post(post_client, token, "curtível")).json()
+
+        response = await post_client.post(f"/api/v1/posts/{post['id']}/like", headers=auth(token))
+
+        assert response.status_code == 200, response.text
+        body = response.json()
+        assert body["likes_count"] == 1
+        assert body["liked"] is True
+        assert body["saved"] is False
+
+    async def test_curtir_repetido_nao_duplica(self, post_client):
+        token = await register(post_client, "autor@example.com")
+        post = (await create_post(post_client, token, "curtível")).json()
+
+        first = await post_client.post(f"/api/v1/posts/{post['id']}/like", headers=auth(token))
+        second = await post_client.post(f"/api/v1/posts/{post['id']}/like", headers=auth(token))
+
+        assert first.status_code == 200, first.text
+        assert second.status_code == 200, second.text
+        assert second.json()["likes_count"] == 1
+        async with post_client.session_factory() as session:
+            total = await session.scalar(
+                select(func.count())
+                .select_from(PostLike)
+                .where(PostLike.post_id == uuid.UUID(post["id"]))
+            )
+        assert total == 1
+
+    async def test_descurtir_remove(self, post_client):
+        token = await register(post_client, "autor@example.com")
+        post = (await create_post(post_client, token, "curtível")).json()
+        await post_client.post(f"/api/v1/posts/{post['id']}/like", headers=auth(token))
+
+        response = await post_client.delete(f"/api/v1/posts/{post['id']}/like", headers=auth(token))
+
+        assert response.status_code == 200, response.text
+        body = response.json()
+        assert body["likes_count"] == 0
+        assert body["liked"] is False
+
+    async def test_descurtir_sem_curtida_e_idempotente(self, post_client):
+        token = await register(post_client, "autor@example.com")
+        post = (await create_post(post_client, token, "curtível")).json()
+
+        response = await post_client.delete(f"/api/v1/posts/{post['id']}/like", headers=auth(token))
+
+        assert response.status_code == 200, response.text
+        assert response.json()["liked"] is False
+
+    async def test_curtida_de_outro_usuario_conta_sem_marcar_atual(self, post_client):
+        owner = await register(post_client, "owner@example.com")
+        other = await register(post_client, "other@example.com")
+        post = (await create_post(post_client, owner, "curtível")).json()
+        await post_client.post(f"/api/v1/posts/{post['id']}/like", headers=auth(other))
+
+        listing = (await post_client.get("/api/v1/posts", headers=auth(owner))).json()
+
+        assert listing["items"][0]["likes_count"] == 1
+        assert listing["items"][0]["liked"] is False
+
+    async def test_curtir_publicacao_inexistente_retorna_404(self, post_client):
+        token = await register(post_client, "autor@example.com")
+
+        response = await post_client.post(f"/api/v1/posts/{uuid.uuid4()}/like", headers=auth(token))
+
+        assert response.status_code == 404
+        assert response.json()["code"] == "not_found"
+
+    async def test_curtir_id_invalido_retorna_422(self, post_client):
+        token = await register(post_client, "autor@example.com")
+
+        response = await post_client.post("/api/v1/posts/nao-e-uuid/like", headers=auth(token))
+
+        assert response.status_code == 422
+
+    async def test_curtir_exige_autenticacao(self, post_client):
+        response = await post_client.post(f"/api/v1/posts/{uuid.uuid4()}/like")
+
+        assert response.status_code == 401
+
+    async def test_descurtir_exige_autenticacao(self, post_client):
+        response = await post_client.delete(f"/api/v1/posts/{uuid.uuid4()}/like")
 
         assert response.status_code == 401

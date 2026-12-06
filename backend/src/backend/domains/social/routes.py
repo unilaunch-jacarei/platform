@@ -56,3 +56,23 @@ async def delete_post(
     """Exclui uma publicação manual do próprio usuário autenticado."""
     await social_manager.delete(session, current_user, post_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@posts_router.post("/{post_id}/like", response_model=PostRead)
+async def like_post(
+    post_id: uuid.UUID,
+    current_user: CurrentUser,
+    session: DatabaseSession,
+) -> PostRead:
+    """Curte uma publicação; repetir a ação não cria registros duplicados."""
+    return await social_manager.like(session, current_user, post_id)
+
+
+@posts_router.delete("/{post_id}/like", response_model=PostRead)
+async def unlike_post(
+    post_id: uuid.UUID,
+    current_user: CurrentUser,
+    session: DatabaseSession,
+) -> PostRead:
+    """Desfaz a curtida do usuário autenticado."""
+    return await social_manager.unlike(session, current_user, post_id)

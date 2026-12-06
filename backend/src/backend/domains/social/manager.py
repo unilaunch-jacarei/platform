@@ -116,6 +116,45 @@ class SocialManager:
         await session.delete(post)
         await session.commit()
 
+    async def like(self, session: AsyncSession, user: User, post_id: uuid.UUID) -> PostRead:
+        """Registra a curtida do usuário, sem duplicar quando repetida."""
+        post = await self._get_post(session, post_id)
+        existing = await session.scalar(
+            select(PostLike).where(PostLike.post_id == post_id, PostLike.user_id == user.id)
+        )
+        if existing is None:
+            session.add(PostLike(post_id=post_id, user_id=user.id))
+            await session.commit()
+
+        return await self._read_one(session, user, post)
+
+    async def unlike(self, session: AsyncSession, user: User, post_id: uuid.UUID) -> PostRead:
+        """Desfaz a curtida do usuário, sem erro quando ela não existe."""
+        post = await self._get_post(session, post_id)
+        like = await session.scalar(
+            select(PostLike).where(PostLike.post_id == post_id, PostLike.user_id == user.id)
+        )
+        if like is not None:
+            await session.delete(like)
+            await session.commit()
+
+        return await self._read_one(session, user, post)
+
+    async def _get_post(self, session: AsyncSession, post_id: uuid.UUID) -> Post:
+        """Carrega a publicação com as relações necessárias para montar o card."""
+        post = await session.get(
+            Post,
+            post_id,
+            options=[selectinload(Post.user), selectinload(Post.project)],
+        )
+        if post is None:
+            raise NotFoundError("Publicação não encontrada")
+        return post
+
+    async def _read_one(self, session: AsyncSession, user: User, post: Post) -> PostRead:
+        """Monta o card atualizado de uma única publicação."""
+        return (await self._reads(session, user, [post]))[0]
+
     async def _reads(self, session: AsyncSession, user: User, posts: list[Post]) -> list[PostRead]:
         """Monta os cards calculando contagens e flags em poucas consultas."""
         if not posts:
