@@ -184,3 +184,111 @@ export function postContentError(value: string): string | null {
 	}
 	return null;
 }
+
+export type CommentItem = {
+	id: string;
+	post_id: string;
+	parent_id: string | null;
+	content: string;
+	author: FeedAuthor;
+	likes_count: number;
+	liked: boolean;
+	replies: CommentItem[];
+	created_at: string;
+	updated_at: string;
+};
+
+export type CommentPage = {
+	items: CommentItem[];
+	next_cursor: string | null;
+	has_more: boolean;
+};
+
+export const MAX_COMMENT_CONTENT = 2000;
+
+/** Valida o texto do comentário/resposta antes do envio. */
+export function commentContentError(value: string): string | null {
+	const content = value.trim();
+	if (!content) return 'Escreva um comentário.';
+	if (content.length > MAX_COMMENT_CONTENT) {
+		return `O comentário pode ter no máximo ${MAX_COMMENT_CONTENT} caracteres.`;
+	}
+	return null;
+}
+
+export function parseComment(value: unknown): CommentItem | null {
+	const comment = asRecord(value);
+	if (
+		!comment ||
+		typeof comment.id !== 'string' ||
+		typeof comment.content !== 'string' ||
+		typeof comment.created_at !== 'string'
+	) {
+		return null;
+	}
+
+	const author = parseAuthor(comment.author);
+	if (!author) return null;
+
+	return {
+		id: comment.id,
+		post_id: typeof comment.post_id === 'string' ? comment.post_id : '',
+		parent_id: typeof comment.parent_id === 'string' ? comment.parent_id : null,
+		content: comment.content,
+		author,
+		likes_count: asCount(comment.likes_count),
+		liked: comment.liked === true,
+		replies: Array.isArray(comment.replies)
+			? comment.replies.flatMap((reply) => {
+					const parsed = parseComment(reply);
+					return parsed ? [parsed] : [];
+				})
+			: [],
+		created_at: comment.created_at,
+		updated_at: typeof comment.updated_at === 'string' ? comment.updated_at : comment.created_at
+	};
+}
+
+export function parseCommentPage(value: unknown): CommentPage | null {
+	const page = asRecord(value);
+	if (!page || !Array.isArray(page.items)) return null;
+
+	return {
+		items: page.items.flatMap((item) => {
+			const comment = parseComment(item);
+			return comment ? [comment] : [];
+		}),
+		next_cursor: typeof page.next_cursor === 'string' ? page.next_cursor : null,
+		has_more: page.has_more === true
+	};
+}
+
+export function toggleLikeState(post: FeedPost): FeedPost {
+	return {
+		...post,
+		liked: !post.liked,
+		likes_count: Math.max(0, post.likes_count + (post.liked ? -1 : 1))
+	};
+}
+
+export function toggleSaveState(post: FeedPost): FeedPost {
+	return { ...post, saved: !post.saved };
+}
+
+/** Aplica o engajamento autoritativo sem descartar contadores locais (ex.: comentários). */
+export function mergeEngagement(current: FeedPost, updated: FeedPost): FeedPost {
+	return {
+		...current,
+		liked: updated.liked,
+		likes_count: updated.likes_count,
+		saved: updated.saved
+	};
+}
+
+export function revertLikeState(current: FeedPost, previous: FeedPost): FeedPost {
+	return { ...current, liked: previous.liked, likes_count: previous.likes_count };
+}
+
+export function revertSaveState(current: FeedPost, previous: FeedPost): FeedPost {
+	return { ...current, saved: previous.saved };
+}

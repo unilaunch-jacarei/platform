@@ -1,7 +1,30 @@
 <script lang="ts">
 	import { authorInitial, formatPostDate, postTypeLabel, type FeedPost } from '#lib/social.ts';
+	import CommentThread from '#lib/components/organisms/CommentThread/CommentThread.svelte';
 
-	let { post }: { post: FeedPost } = $props();
+	let {
+		post,
+		pending,
+		onToggleLike,
+		onToggleSave,
+		onCommentsChanged,
+		errorMessage
+	}: {
+		post: FeedPost;
+		pending: boolean;
+		onToggleLike: () => void;
+		onToggleSave: () => void;
+		onCommentsChanged: (delta: number) => void;
+		errorMessage: string;
+	} = $props();
+
+	let commentsOpen = $state(false);
+	let commentsMounted = $state(false);
+
+	function toggleComments() {
+		commentsOpen = !commentsOpen;
+		if (commentsOpen) commentsMounted = true;
+	}
 
 	const authorName = $derived(post.author.nome.trim() || post.author.email || 'Alguém');
 	const createdLabel = $derived(formatPostDate(post.created_at));
@@ -28,12 +51,50 @@
 	{/if}
 
 	<footer class="engagement">
-		<span title="Curtidas" aria-label={`${post.likes_count} curtidas`}>♥ {post.likes_count}</span>
-		<span title="Comentários" aria-label={`${post.comments_count} comentários`}
-			>💬 {post.comments_count}</span
+		<button
+			type="button"
+			class="action like"
+			class:active={post.liked}
+			disabled={pending}
+			aria-pressed={post.liked}
+			aria-label={post.liked ? `Descurtir (${post.likes_count} curtidas)` : `Curtir (${post.likes_count} curtidas)`}
+			onclick={onToggleLike}
 		>
+			♥ {post.likes_count}
+		</button>
+		<button
+			type="button"
+			class="action save"
+			class:active={post.saved}
+			disabled={pending}
+			aria-pressed={post.saved}
+			aria-label={post.saved ? 'Remover dos salvos' : 'Salvar publicação'}
+			onclick={onToggleSave}
+		>
+			🔖 {post.saved ? 'Salvo' : 'Salvar'}
+		</button>
+		<button
+			type="button"
+			class="action comments"
+			class:active={commentsOpen}
+			aria-expanded={commentsOpen}
+			aria-controls={`comments-${post.id}`}
+			onclick={toggleComments}
+		>
+			💬 {post.comments_count}
+		</button>
 		{#if post.is_edited}<span class="edited">editado</span>{/if}
 	</footer>
+
+	{#if errorMessage}
+		<p class="action-error" role="alert">{errorMessage}</p>
+	{/if}
+
+	{#if commentsMounted}
+		<div id={`comments-${post.id}`} hidden={!commentsOpen}>
+			<CommentThread postId={post.id} {onCommentsChanged} />
+		</div>
+	{/if}
 </article>
 
 <style>
@@ -143,10 +204,49 @@
 		font-size: 0.76rem;
 	}
 
+	.action {
+		display: inline-flex;
+		align-items: center;
+		border: 0;
+		border-radius: 0.55rem;
+		padding: 0.2rem 0.45rem;
+		background: transparent;
+		color: inherit;
+		cursor: pointer;
+		font: inherit;
+		transition:
+			background 0.15s,
+			color 0.15s;
+	}
+
+	.action:hover:not(:disabled) {
+		background: #1b2140;
+		color: #d9d2ff;
+	}
+
+	.action.active {
+		color: #b9a6ff;
+	}
+
+	.action.like.active {
+		color: #ff7b8a;
+	}
+
+	.action:disabled {
+		cursor: wait;
+		opacity: 0.6;
+	}
+
 	.edited {
 		margin-left: auto;
 		color: #66718c;
 		font-size: 0.68rem;
+	}
+
+	.action-error {
+		margin: 0;
+		color: #ff9cae;
+		font-size: 0.76rem;
 	}
 
 	@media (max-width: 480px) {

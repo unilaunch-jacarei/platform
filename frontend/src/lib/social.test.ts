@@ -1,13 +1,23 @@
 import { describe, expect, test } from 'bun:test';
 import {
 	authorInitial,
+	commentContentError,
 	formatPostDate,
+	MAX_COMMENT_CONTENT,
 	MAX_POST_CONTENT,
+	mergeEngagement,
+	parseComment,
+	parseCommentPage,
 	parseFeedPage,
 	parsePost,
 	parsePostType,
 	postContentError,
-	postTypeLabel
+	postTypeLabel,
+	revertLikeState,
+	revertSaveState,
+	toggleLikeState,
+	toggleSaveState,
+	type FeedPost
 } from './social';
 
 const now = new Date('2026-12-06T12:00:00Z');
@@ -187,5 +197,205 @@ describe('postContentError', () => {
 		expect(postContentError('a'.repeat(MAX_POST_CONTENT + 1))).toBe(
 			`O texto pode ter no máximo ${MAX_POST_CONTENT} caracteres.`
 		);
+	});
+});
+
+function commentPayload(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+	return {
+		id: 'comment-1',
+		post_id: 'post-1',
+		parent_id: null,
+		content: 'Comentário',
+		author: { id: 'user-1', nome: 'Ana', email: 'ana@example.com' },
+		likes_count: 2,
+		liked: true,
+		replies: [],
+		created_at: '2026-12-06T11:00:00Z',
+		updated_at: '2026-12-06T11:00:00Z',
+		...overrides
+	};
+}
+
+describe('parseComment', () => {
+	test('mapeia comentário e respostas', () => {
+		const comment = parseComment(
+			commentPayload({
+				replies: [
+					commentPayload({ id: 'reply-1', parent_id: 'comment-1', content: 'Resposta' })
+				]
+			})
+		);
+
+		expect(comment).not.toBeNull();
+		expect(comment?.post_id).toBe('post-1');
+		expect(comment?.likes_count).toBe(2);
+		expect(comment?.liked).toBe(true);
+		expect(comment?.replies).toHaveLength(1);
+		expect(comment?.replies[0]).toMatchObject({
+			id: 'reply-1',
+			parent_id: 'comment-1',
+			content: 'Resposta'
+		});
+	});
+
+	test('descarta respostas malformadas', () => {
+		const comment = parseComment(
+			commentPayload({ replies: [commentPayload(), { id: 'quebrado' }] })
+		);
+
+		expect(comment?.replies).toHaveLength(1);
+	});
+
+	test('normaliza campos ausentes', () => {
+		const comment = parseComment(
+			commentPayload({ likes_count: null, replies: null, liked: 'sim' })
+		);
+
+		expect(comment?.likes_count).toBe(0);
+		expect(comment?.liked).toBe(false);
+		expect(comment?.replies).toEqual([]);
+	});
+
+	test('rejeita payload inválido', () => {
+		expect(parseComment(null)).toBeNull();
+		expect(parseComment({ ...commentPayload(), id: 1 })).toBeNull();
+		expect(parseComment({ ...commentPayload(), content: null })).toBeNull();
+		expect(parseComment({ ...commentPayload(), created_at: undefined })).toBeNull();
+		expect(parseComment({ ...commentPayload(), author: null })).toBeNull();
+	});
+});
+
+describe('parseCommentPage', () => {
+	test('mapeia itens, cursor e flag', () => {
+		const page = parseCommentPage({
+			items: [commentPayload()],
+			next_cursor: 'abc',
+			has_more: true
+		});
+
+		expect(page?.items).toHaveLength(1);
+		expect(page?.next_cursor).toBe('abc');
+		expect(page?.has_more).toBe(true);
+	});
+
+	test('descarta itens inválidos e normaliza ausentes', () => {
+		const page = parseCommentPage({ items: [commentPayload(), { id: 'x' }] });
+
+		expect(page?.items.map((item) => item.id)).toEqual(['comment-1']);
+		expect(page?.next_cursor).toBeNull();
+		expect(page?.has_more).toBe(false);
+	});
+
+	test('rejeita payload inválido', () => {
+		expect(parseCommentPage(null)).toBeNull();
+		expect(parseCommentPage({})).toBeNull();
+		expect(parseCommentPage({ items: 'nada' })).toBeNull();
+	});
+});
+
+describe('commentContentError', () => {
+	test('exige texto não vazio', () => {
+		expect(commentContentError('')).toBe('Escreva um comentário.');
+		expect(commentContentError('   ')).toBe('Escreva um comentário.');
+	});
+
+	test('aceita texto normal e no limite', () => {
+		expect(commentContentError('Boa!')).toBeNull();
+		expect(commentContentError('a'.repeat(MAX_COMMENT_CONTENT))).toBeNull();
+	});
+
+	test('rejeita acima do limite', () => {
+		expect(commentContentError('a'.repeat(MAX_COMMENT_CONTENT + 1))).toBe(
+			`O comentário pode ter no máximo ${MAX_COMMENT_CONTENT} caracteres.`
+		);
+	});
+});
+
+function feedPost(overrides: Record<string, unknown> = {}): FeedPost {
+	const parsed = parsePost(postPayload(overrides));
+	if (!parsed) throw new Error('payload inválido para FeedPost');
+	return parsed;
+}
+
+describe('estado de engajamento do post', () => {
+	test('toggleLikeState alterna sem ficar negativo', () => {
+		const liked = feedPost({ liked: true, likes_count: 1 });
+		const unliked = toggleLikeState(liked);
+		expect(unliked.liked).toBe(false);
+		expect(unliked.likes_count).toBe(0);
+
+		const zero = feedPost({ liked: true, likes_count: 0 });
+		expect(toggleLikeState(zero).likes_count).toBe(0);
+
+		const notLiked = feedPost({ liked: false, likes_count: 2 });
+		const next = toggleLikeState(notLiked);
+		expect(next.liked).toBe(true);
+		expect(next.likes_count).toBe(3);
+	});
+
+	test('toggleSaveState alterna o salvamento', () => {
+		expect(toggleSaveState(feedPost({ saved: false })).saved).toBe(true);
+		expect(toggleSaveState(feedPost({ saved: true })).saved).toBe(false);
+	});
+
+	test('mergeEngagement preserva comentários locais', () => {
+		const current = feedPost({ comments_count: 5, liked: true, likes_count: 1, saved: false });
+		const updated = feedPost({
+			comments_count: 0,
+			liked: false,
+			likes_count: 0,
+			saved: true
+		});
+
+		const merged = mergeEngagement(current, updated);
+
+		expect(merged.comments_count).toBe(5);
+		expect(merged.liked).toBe(false);
+		expect(merged.likes_count).toBe(0);
+		expect(merged.saved).toBe(true);
+	});
+
+	test('revertLikeState mantém comentários e salvamento atuais', () => {
+		const previous = feedPost({
+			liked: false,
+			likes_count: 1,
+			saved: false,
+			comments_count: 0
+		});
+		const current = feedPost({
+			liked: true,
+			likes_count: 2,
+			saved: true,
+			comments_count: 3
+		});
+
+		const reverted = revertLikeState(current, previous);
+
+		expect(reverted.liked).toBe(false);
+		expect(reverted.likes_count).toBe(1);
+		expect(reverted.saved).toBe(true);
+		expect(reverted.comments_count).toBe(3);
+	});
+
+	test('revertSaveState mantém curtida e comentários atuais', () => {
+		const previous = feedPost({
+			saved: false,
+			liked: false,
+			likes_count: 0,
+			comments_count: 0
+		});
+		const current = feedPost({
+			saved: true,
+			liked: true,
+			likes_count: 2,
+			comments_count: 3
+		});
+
+		const reverted = revertSaveState(current, previous);
+
+		expect(reverted.saved).toBe(false);
+		expect(reverted.liked).toBe(true);
+		expect(reverted.likes_count).toBe(2);
+		expect(reverted.comments_count).toBe(3);
 	});
 });

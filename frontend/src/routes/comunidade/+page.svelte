@@ -4,7 +4,16 @@
 	import { navigating } from '$app/state';
 	import PostCard from '#lib/components/organisms/PostCard/PostCard.svelte';
 	import PostComposer from '#lib/components/organisms/PostComposer/PostComposer.svelte';
-	import { POST_TYPE_FILTERS, type FeedPost } from '#lib/social.ts';
+	import { setPostLiked, setPostSaved } from '#lib/social-api.ts';
+	import {
+		mergeEngagement,
+		POST_TYPE_FILTERS,
+		revertLikeState,
+		revertSaveState,
+		toggleLikeState,
+		toggleSaveState,
+		type FeedPost
+	} from '#lib/social.ts';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
@@ -15,6 +24,9 @@
 	let loadedMore = $state(false);
 	let loadingMore = $state(false);
 	let loadMoreError = $state('');
+	let postOverrides = $state<Record<string, FeedPost>>({});
+	let pendingPosts = $state<Record<string, boolean>>({});
+	let postErrors = $state<Record<string, string>>({});
 
 	afterNavigate(() => {
 		appended = [];
@@ -23,6 +35,8 @@
 		loadedMore = false;
 		loadingMore = false;
 		loadMoreError = '';
+		postOverrides = {};
+		postErrors = {};
 	});
 
 	function resetPagination() {
@@ -31,12 +45,80 @@
 		appendedHasMore = false;
 		loadedMore = false;
 		loadMoreError = '';
+		postOverrides = {};
+		postErrors = {};
 	}
 
-	const posts = $derived([...(data.page?.items ?? []), ...appended]);
+	const basePosts = $derived([...(data.page?.items ?? []), ...appended]);
+	const posts = $derived(basePosts.map((post) => postOverrides[post.id] ?? post));
 	const cursor = $derived(appendedCursor ?? data.page?.next_cursor ?? null);
 	const hasMore = $derived(loadedMore ? appendedHasMore : (data.page?.has_more ?? false));
 	const isBusy = $derived(navigating.to !== null || loadingMore);
+
+	function overridePost(post: FeedPost) {
+		postOverrides = { ...postOverrides, [post.id]: post };
+	}
+
+	function currentPost(post: FeedPost): FeedPost {
+		return postOverrides[post.id] ?? post;
+	}
+
+	function setPending(postId: string, value: boolean) {
+		pendingPosts = { ...pendingPosts, [postId]: value };
+	}
+
+	async function runToggle(
+		post: FeedPost,
+		optimistic: FeedPost,
+		revert: (current: FeedPost) => FeedPost,
+		request: () => Promise<FeedPost | null>,
+		failureMessage: string
+	) {
+		if (pendingPosts[post.id]) return;
+
+		setPending(post.id, true);
+		postErrors = { ...postErrors, [post.id]: '' };
+		overridePost(optimistic);
+
+		const updated = await request();
+		if (updated) {
+			overridePost(mergeEngagement(currentPost(post), updated));
+		} else {
+			overridePost(revert(currentPost(post)));
+			postErrors = { ...postErrors, [post.id]: failureMessage };
+		}
+		setPending(post.id, false);
+	}
+
+	async function toggleLike(post: FeedPost) {
+		await runToggle(
+			post,
+			toggleLikeState(post),
+			(current) => revertLikeState(current, post),
+			() => setPostLiked(post.id, post.liked),
+			'Não foi possível curtir. Tente novamente.'
+		);
+	}
+
+	async function toggleSave(post: FeedPost) {
+		await runToggle(
+			post,
+			toggleSaveState(post),
+			(current) => revertSaveState(current, post),
+			() => setPostSaved(post.id, post.saved),
+			'Não foi possível salvar. Tente novamente.'
+		);
+	}
+
+	function bumpComments(postId: string, delta: number) {
+		const current = postOverrides[postId] ?? basePosts.find((post) => post.id === postId);
+		if (!current) return;
+
+		overridePost({
+			...current,
+			comments_count: Math.max(0, current.comments_count + delta)
+		});
+	}
 
 	const activeFilter = $derived(
 		POST_TYPE_FILTERS.find((filter) => filter.value === data.activePostType) ?? null
@@ -130,7 +212,14 @@
 			{:else}
 				<div class="feed">
 					{#each posts as post (post.id)}
-						<PostCard {post} />
+						<PostCard
+							{post}
+							pending={pendingPosts[post.id] === true}
+							onToggleLike={() => toggleLike(post)}
+							onToggleSave={() => toggleSave(post)}
+							onCommentsChanged={(delta) => bumpComments(post.id, delta)}
+							errorMessage={postErrors[post.id] ?? ''}
+						/>
 					{/each}
 				</div>
 			{/if}
