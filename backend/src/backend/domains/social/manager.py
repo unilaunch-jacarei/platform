@@ -5,11 +5,11 @@ import json
 import uuid
 from datetime import datetime
 
-from sqlalchemy import Select, func, select, tuple_
+from sqlalchemy import Select, func, or_, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from backend.domains.boards.models import Board
+from backend.domains.boards.models import Board, BoardMember
 from backend.domains.social.models import (
     Comment,
     CommentLike,
@@ -88,6 +88,15 @@ class SocialManager:
             statement = statement.where(Post.post_type == post_type)
         if project_id is not None:
             statement = statement.where(Post.project_id == project_id)
+        if not user.is_superuser:
+            accessible_boards = (
+                select(BoardMember.board_id)
+                .where(BoardMember.user_id == user.id)
+                .union(select(Board.id).where(Board.owner_id == user.id))
+            )
+            statement = statement.where(
+                or_(Post.project_id.is_(None), Post.project_id.in_(accessible_boards))
+            )
         if cursor is not None:
             cursor_created_at, cursor_id = _decode_cursor(cursor)
             statement = statement.where(

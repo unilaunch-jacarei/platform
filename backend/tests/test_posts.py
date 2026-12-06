@@ -674,3 +674,50 @@ class TestSavedList:
         response = await post_client.get("/api/v1/posts/saved")
 
         assert response.status_code == 401
+
+
+class TestVisibility:
+    async def test_publicacao_de_projeto_visivel_apenas_para_membros(self, post_client):
+        owner = await register(post_client, "owner@example.com")
+        member = await register(post_client, "member@example.com")
+        stranger = await register(post_client, "stranger@example.com")
+        member_id = await user_id_for(post_client, "member@example.com")
+        board = await create_board(post_client, owner, "Projeto restrito")
+
+        added = await post_client.post(
+            f"/api/v1/boards/{board['id']}/members",
+            headers=auth(owner),
+            json={"user_id": member_id, "role": "member"},
+        )
+        assert added.status_code == 201, added.text
+
+        project_post = (
+            await create_post(post_client, owner, "Só para o projeto", board["id"])
+        ).json()
+        global_post = (await create_post(post_client, owner, "Publicação global")).json()
+
+        owner_items = (await post_client.get("/api/v1/posts", headers=auth(owner))).json()
+        member_items = (await post_client.get("/api/v1/posts", headers=auth(member))).json()
+        stranger_items = (await post_client.get("/api/v1/posts", headers=auth(stranger))).json()
+
+        expected = {project_post["id"], global_post["id"]}
+        assert {item["id"] for item in owner_items["items"]} == expected
+        assert {item["id"] for item in member_items["items"]} == expected
+        assert {item["id"] for item in stranger_items["items"]} == {global_post["id"]}
+
+    async def test_superusuario_ve_publicacoes_de_projetos_restritos(self, post_client):
+        owner = await register(post_client, "owner@example.com")
+        stranger = await register(post_client, "stranger@example.com")
+        board = await create_board(post_client, owner, "Projeto restrito")
+        project_post = (
+            await create_post(post_client, owner, "Conteúdo restrito", board["id"])
+        ).json()
+
+        async with post_client.session_factory() as session:
+            user = await session.scalar(select(User).where(User.email == "stranger@example.com"))
+            assert user is not None
+            user.is_superuser = True
+            await session.commit()
+
+        items = (await post_client.get("/api/v1/posts", headers=auth(stranger))).json()
+        assert {item["id"] for item in items["items"]} == {project_post["id"]}
