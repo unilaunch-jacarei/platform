@@ -19,6 +19,7 @@ from backend.domains.usuarios.auth import current_active_user
 from backend.domains.usuarios.models import User
 
 posts_router = APIRouter(prefix="/posts", tags=["posts"])
+comments_router = APIRouter(prefix="/comments", tags=["comments"])
 
 CurrentUser = Annotated[User, Depends(current_active_user)]
 DatabaseSession = Annotated[AsyncSession, Depends(get_db)]
@@ -159,3 +160,23 @@ async def reply_comment(
 ) -> CommentRead:
     """Responde um comentário de topo da mesma publicação."""
     return await social_manager.create_reply(session, current_user, post_id, comment_id, data)
+
+
+@comments_router.post("/{comment_id}/like", response_model=CommentRead)
+async def like_comment(
+    comment_id: uuid.UUID,
+    current_user: CurrentUser,
+    session: DatabaseSession,
+) -> CommentRead:
+    """Curte um comentário; repetir a ação não cria registros duplicados."""
+    return await social_manager.like_comment(session, current_user, comment_id)
+
+
+@comments_router.delete("/{comment_id}/like", response_model=CommentRead)
+async def unlike_comment(
+    comment_id: uuid.UUID,
+    current_user: CurrentUser,
+    session: DatabaseSession,
+) -> CommentRead:
+    """Desfaz a curtida do comentário."""
+    return await social_manager.unlike_comment(session, current_user, comment_id)

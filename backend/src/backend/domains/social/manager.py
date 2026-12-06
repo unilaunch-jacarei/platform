@@ -12,6 +12,7 @@ from sqlalchemy.orm import selectinload
 from backend.domains.boards.models import Board
 from backend.domains.social.models import (
     Comment,
+    CommentLike,
     Post,
     PostAuthorType,
     PostBookmark,
@@ -275,6 +276,40 @@ class SocialManager:
 
         return CommentPage(items=items, next_cursor=next_cursor, has_more=has_more)
 
+    async def like_comment(
+        self, session: AsyncSession, user: User, comment_id: uuid.UUID
+    ) -> CommentRead:
+        """Curte um comentário, sem duplicar quando repetido."""
+        comment = await self._get_comment(session, comment_id)
+        existing = await session.scalar(
+            select(CommentLike).where(
+                CommentLike.comment_id == comment_id,
+                CommentLike.user_id == user.id,
+            )
+        )
+        if existing is None:
+            session.add(CommentLike(comment_id=comment_id, user_id=user.id))
+            await session.commit()
+
+        return await self._read_comment(session, user, comment)
+
+    async def unlike_comment(
+        self, session: AsyncSession, user: User, comment_id: uuid.UUID
+    ) -> CommentRead:
+        """Desfaz a curtida do comentário, sem erro quando ela não existe."""
+        comment = await self._get_comment(session, comment_id)
+        like = await session.scalar(
+            select(CommentLike).where(
+                CommentLike.comment_id == comment_id,
+                CommentLike.user_id == user.id,
+            )
+        )
+        if like is not None:
+            await session.delete(like)
+            await session.commit()
+
+        return await self._read_comment(session, user, comment)
+
     async def _get_post(self, session: AsyncSession, post_id: uuid.UUID) -> Post:
         """Carrega a publicação com as relações necessárias para montar o card."""
         post = await session.get(
@@ -286,9 +321,49 @@ class SocialManager:
             raise NotFoundError("Publicação não encontrada")
         return post
 
+    async def _get_comment(self, session: AsyncSession, comment_id: uuid.UUID) -> Comment:
+        """Carrega o comentário com o autor para montar o card."""
+        comment = await session.get(
+            Comment,
+            comment_id,
+            options=[selectinload(Comment.author)],
+        )
+        if comment is None:
+            raise NotFoundError("Comentário não encontrado")
+        return comment
+
     async def _read_one(self, session: AsyncSession, user: User, post: Post) -> PostRead:
         """Monta o card atualizado de uma única publicação."""
         return (await self._reads(session, user, [post]))[0]
+
+    async def _read_comment(
+        self,
+        session: AsyncSession,
+        user: User,
+        comment: Comment,
+    ) -> CommentRead:
+        """Monta o card de um único comentário com a curtida do usuário."""
+        likes_count = await session.scalar(
+            select(func.count())
+            .select_from(CommentLike)
+            .where(CommentLike.comment_id == comment.id)
+        )
+        liked = (
+            await session.scalar(
+                select(CommentLike.id).where(
+                    CommentLike.comment_id == comment.id,
+                    CommentLike.user_id == user.id,
+                )
+            )
+            is not None
+        )
+
+        return self._comment_to_read(
+            comment,
+            comment.author,
+            likes_count=likes_count or 0,
+            liked=liked,
+        )
 
     async def _page(
         self,
@@ -436,18 +511,42 @@ class SocialManager:
                 .order_by(Comment.created_at.asc(), Comment.id.asc())
             )
         )
+        comment_ids = [comment.id for comment in comments] + [reply.id for reply in replies]
+        likes = dict(
+            (
+                await session.execute(
+                    select(CommentLike.comment_id, func.count())
+                    .where(CommentLike.comment_id.in_(comment_ids))
+                    .group_by(CommentLike.comment_id)
+                )
+            ).all()
+        )
+        liked_ids = set(
+            await session.scalars(
+                select(CommentLike.comment_id).where(
+                    CommentLike.comment_id.in_(comment_ids),
+                    CommentLike.user_id == user.id,
+                )
+            )
+        )
+
         replies_by_parent: dict[uuid.UUID, list[CommentRead]] = {}
         for reply in replies:
             replies_by_parent.setdefault(reply.parent_id, []).append(
-                self._comment_to_read(reply, reply.author, likes_count=0, liked=False)
+                self._comment_to_read(
+                    reply,
+                    reply.author,
+                    likes_count=likes.get(reply.id, 0),
+                    liked=reply.id in liked_ids,
+                )
             )
 
         return [
             self._comment_to_read(
                 comment,
                 comment.author,
-                likes_count=0,
-                liked=False,
+                likes_count=likes.get(comment.id, 0),
+                liked=comment.id in liked_ids,
                 replies=replies_by_parent.get(comment.id, []),
             )
             for comment in comments

@@ -198,6 +198,9 @@ class Comment(Base):
     replies: Mapped[list["Comment"]] = relationship(
         back_populates="parent", cascade="all, delete-orphan", lazy="raise"
     )
+    likes: Mapped[list["CommentLike"]] = relationship(
+        back_populates="comment", cascade="all, delete-orphan", lazy="raise"
+    )
 
 
 class PostLike(Base):
@@ -257,4 +260,36 @@ class PostBookmark(Base):
     )
 
     post: Mapped["Post"] = relationship(back_populates="bookmarks", lazy="raise")
+    user: Mapped["User"] = relationship(lazy="raise")
+
+
+class CommentLike(Base):
+    """Curtida de um usuário em um comentário (uma por usuário e comentário)."""
+
+    __tablename__ = "comment_likes"
+    __table_args__ = (
+        UniqueConstraint("comment_id", "user_id", name="uq_comment_likes_comment_user"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(GUID(), primary_key=True, default=uuid.uuid4)
+    comment_id: Mapped[uuid.UUID] = mapped_column(
+        GUID(),
+        ForeignKey("comments.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        GUID(),
+        ForeignKey("usuarios.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=utcnow,
+        server_default=func.now(),
+        nullable=False,
+    )
+
+    comment: Mapped["Comment"] = relationship(back_populates="likes", lazy="raise")
     user: Mapped["User"] = relationship(lazy="raise")

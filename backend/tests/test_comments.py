@@ -2,11 +2,12 @@ import uuid
 
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from backend.config import Settings, get_settings
 from backend.database import Base, get_db
+from backend.domains.social.models import CommentLike
 from backend.domains.usuarios.models import User
 from backend.infra.limiter import limiter
 from backend.main import create_app
@@ -382,5 +383,123 @@ class TestListComments:
 
     async def test_listar_exige_autenticacao(self, comment_client):
         response = await comment_client.get(f"/api/v1/posts/{uuid.uuid4()}/comments")
+
+        assert response.status_code == 401
+
+
+class TestCommentLike:
+    async def test_curtir_comentario_persiste_e_retorna_estado(self, comment_client):
+        token = await register(comment_client, "autor@example.com")
+        post = await create_post(comment_client, token)
+        comment = (await create_comment(comment_client, token, post["id"])).json()
+
+        response = await comment_client.post(
+            f"/api/v1/comments/{comment['id']}/like", headers=auth(token)
+        )
+
+        assert response.status_code == 200, response.text
+        body = response.json()
+        assert body["likes_count"] == 1
+        assert body["liked"] is True
+        assert body["replies"] == []
+
+    async def test_curtir_repetido_nao_duplica(self, comment_client):
+        token = await register(comment_client, "autor@example.com")
+        post = await create_post(comment_client, token)
+        comment = (await create_comment(comment_client, token, post["id"])).json()
+
+        first = await comment_client.post(
+            f"/api/v1/comments/{comment['id']}/like", headers=auth(token)
+        )
+        second = await comment_client.post(
+            f"/api/v1/comments/{comment['id']}/like", headers=auth(token)
+        )
+
+        assert first.status_code == 200, first.text
+        assert second.status_code == 200, second.text
+        assert second.json()["likes_count"] == 1
+        async with comment_client.session_factory() as session:
+            total = await session.scalar(
+                select(func.count())
+                .select_from(CommentLike)
+                .where(CommentLike.comment_id == uuid.UUID(comment["id"]))
+            )
+        assert total == 1
+
+    async def test_descurtir_remove(self, comment_client):
+        token = await register(comment_client, "autor@example.com")
+        post = await create_post(comment_client, token)
+        comment = (await create_comment(comment_client, token, post["id"])).json()
+        await comment_client.post(f"/api/v1/comments/{comment['id']}/like", headers=auth(token))
+
+        response = await comment_client.delete(
+            f"/api/v1/comments/{comment['id']}/like", headers=auth(token)
+        )
+
+        assert response.status_code == 200, response.text
+        body = response.json()
+        assert body["likes_count"] == 0
+        assert body["liked"] is False
+
+    async def test_descurtir_sem_curtida_e_idempotente(self, comment_client):
+        token = await register(comment_client, "autor@example.com")
+        post = await create_post(comment_client, token)
+        comment = (await create_comment(comment_client, token, post["id"])).json()
+
+        response = await comment_client.delete(
+            f"/api/v1/comments/{comment['id']}/like", headers=auth(token)
+        )
+
+        assert response.status_code == 200, response.text
+        assert response.json()["liked"] is False
+
+    async def test_curtida_de_outro_usuario_conta_sem_marcar_atual(self, comment_client):
+        owner = await register(comment_client, "owner@example.com")
+        other = await register(comment_client, "other@example.com")
+        post = await create_post(comment_client, owner)
+        comment = (await create_comment(comment_client, owner, post["id"])).json()
+        await comment_client.post(f"/api/v1/comments/{comment['id']}/like", headers=auth(other))
+
+        listing = (
+            await comment_client.get(f"/api/v1/posts/{post['id']}/comments", headers=auth(owner))
+        ).json()
+
+        assert listing["items"][0]["likes_count"] == 1
+        assert listing["items"][0]["liked"] is False
+
+    async def test_likes_refletidos_em_list_comments(self, comment_client):
+        token = await register(comment_client, "autor@example.com")
+        post = await create_post(comment_client, token)
+        comment = (await create_comment(comment_client, token, post["id"])).json()
+        reply = (await reply_to_comment(comment_client, token, post["id"], comment["id"])).json()
+        await comment_client.post(f"/api/v1/comments/{comment['id']}/like", headers=auth(token))
+        await comment_client.post(f"/api/v1/comments/{reply['id']}/like", headers=auth(token))
+
+        listing = (
+            await comment_client.get(f"/api/v1/posts/{post['id']}/comments", headers=auth(token))
+        ).json()
+
+        assert listing["items"][0]["likes_count"] == 1
+        assert listing["items"][0]["liked"] is True
+        assert listing["items"][0]["replies"][0]["likes_count"] == 1
+        assert listing["items"][0]["replies"][0]["liked"] is True
+
+    async def test_curtir_comentario_inexistente_retorna_404(self, comment_client):
+        token = await register(comment_client, "autor@example.com")
+
+        response = await comment_client.post(
+            f"/api/v1/comments/{uuid.uuid4()}/like", headers=auth(token)
+        )
+
+        assert response.status_code == 404
+        assert response.json()["code"] == "not_found"
+
+    async def test_curtir_exige_autenticacao(self, comment_client):
+        response = await comment_client.post(f"/api/v1/comments/{uuid.uuid4()}/like")
+
+        assert response.status_code == 401
+
+    async def test_descurtir_exige_autenticacao(self, comment_client):
+        response = await comment_client.delete(f"/api/v1/comments/{uuid.uuid4()}/like")
 
         assert response.status_code == 401
