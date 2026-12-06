@@ -90,6 +90,16 @@
 		setPending(post.id, false);
 	}
 
+	function bumpComments(postId: string, delta: number) {
+		const current = postOverrides[postId] ?? basePosts.find((post) => post.id === postId);
+		if (!current) return;
+
+		overridePost({
+			...current,
+			comments_count: Math.max(0, current.comments_count + delta)
+		});
+	}
+
 	const activeFilter = $derived(
 		POST_TYPE_FILTERS.find((filter) => filter.value === data.activePostType) ?? null
 	);
@@ -187,6 +197,7 @@
 							pending={pendingPosts[post.id] === true}
 							onToggleLike={() => toggleLike(post)}
 							onToggleSave={() => toggleSave(post)}
+							onCommentsChanged={(delta) => bumpComments(post.id, delta)}
 						/>
 					{/each}
 				</div>

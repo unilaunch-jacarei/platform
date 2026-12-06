@@ -1,17 +1,22 @@
 <script lang="ts">
 	import { authorInitial, formatPostDate, postTypeLabel, type FeedPost } from '#lib/social.ts';
+	import CommentThread from '#lib/components/organisms/CommentThread/CommentThread.svelte';
 
 	let {
 		post,
 		pending,
 		onToggleLike,
-		onToggleSave
+		onToggleSave,
+		onCommentsChanged
 	}: {
 		post: FeedPost;
 		pending: boolean;
 		onToggleLike: () => void;
 		onToggleSave: () => void;
+		onCommentsChanged: (delta: number) => void;
 	} = $props();
+
+	let open = $state(false);
 
 	const authorName = $derived(post.author.nome.trim() || post.author.email || 'Alguém');
 	const createdLabel = $derived(formatPostDate(post.created_at));
@@ -60,11 +65,24 @@
 		>
 			🔖 {post.saved ? 'Salvo' : 'Salvar'}
 		</button>
-		<span title="Comentários" aria-label={`${post.comments_count} comentários`}
-			>💬 {post.comments_count}</span
+		<button
+			type="button"
+			class="action comments"
+			class:active={open}
+			aria-expanded={open}
+			aria-controls={`comments-${post.id}`}
+			onclick={() => (open = !open)}
 		>
+			💬 {post.comments_count}
+		</button>
 		{#if post.is_edited}<span class="edited">editado</span>{/if}
 	</footer>
+
+	{#if open}
+		<div id={`comments-${post.id}`}>
+			<CommentThread postId={post.id} {onCommentsChanged} />
+		</div>
+	{/if}
 </article>
 
 <style>
