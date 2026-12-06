@@ -2,9 +2,11 @@ import { describe, expect, test } from 'bun:test';
 import {
 	authorInitial,
 	formatPostDate,
+	MAX_POST_CONTENT,
 	parseFeedPage,
 	parsePost,
 	parsePostType,
+	postContentError,
 	postTypeLabel
 } from './social';
 
@@ -167,5 +169,23 @@ describe('formatPostDate', () => {
 
 	test('trata data futura como agora', () => {
 		expect(formatPostDate(new Date(now.getTime() + 60_000).toISOString(), now)).toBe('agora');
+	});
+});
+
+describe('postContentError', () => {
+	test('exige texto não vazio', () => {
+		expect(postContentError('')).toBe('Escreva algo para publicar.');
+		expect(postContentError('   \n\t ')).toBe('Escreva algo para publicar.');
+	});
+
+	test('aceita texto normal e no limite', () => {
+		expect(postContentError('Olá, comunidade!')).toBeNull();
+		expect(postContentError('a'.repeat(MAX_POST_CONTENT))).toBeNull();
+	});
+
+	test('rejeita texto acima do limite', () => {
+		expect(postContentError('a'.repeat(MAX_POST_CONTENT + 1))).toBe(
+			`O texto pode ter no máximo ${MAX_POST_CONTENT} caracteres.`
+		);
 	});
 });

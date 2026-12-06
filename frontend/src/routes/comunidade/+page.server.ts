@@ -1,20 +1,36 @@
 import { fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
-import { fetchFeed } from '#lib/server/feed.ts';
-import { parsePostType } from '#lib/social.ts';
+import { backendFetch } from '#lib/server/backend.ts';
+import { fetchFeed, fetchProjects } from '#lib/server/feed.ts';
+import { parsePostType, postContentError } from '#lib/social.ts';
 
 function requireToken(value: string | undefined): string {
 	if (!value) redirect(303, '/login');
 	return value;
 }
 
+async function message(response: Response, fallback: string): Promise<string> {
+	try {
+		const body = (await response.json()) as { detail?: unknown; error?: unknown };
+		if (typeof body.error === 'string') return body.error;
+		if (typeof body.detail === 'string') return body.detail;
+	} catch {
+		/* A resposta pode não conter JSON. */
+	}
+	return fallback;
+}
+
 export const load: PageServerLoad = async ({ url, locals }) => {
 	const auth = requireToken(locals.token);
 	const activePostType = parsePostType(url.searchParams.get('post_type'));
-	const page = await fetchFeed(auth, { postType: activePostType });
+	const [page, projects] = await Promise.all([
+		fetchFeed(auth, { postType: activePostType }),
+		fetchProjects(auth)
+	]);
 
 	return {
 		page,
+		projects,
 		activePostType,
 		unavailable: page === null
 	};
@@ -41,5 +57,47 @@ export const actions: Actions = {
 			nextCursor: page.next_cursor,
 			hasMore: page.has_more
 		};
+	},
+
+	create: async ({ request, locals }) => {
+		const auth = requireToken(locals.token);
+		const form = await request.formData();
+		const content = String(form.get('content') ?? '');
+		const projectId = String(form.get('project_id') ?? '').trim();
+		const values = { content, project_id: projectId };
+
+		const contentError = postContentError(content);
+		if (contentError) {
+			return fail(400, { error: contentError, values });
+		}
+
+		let project_id: string | null = null;
+		if (projectId) {
+			const projects = await fetchProjects(auth);
+			if (!projects.some((project) => project.id === projectId)) {
+				return fail(400, { error: 'Selecione um projeto ao qual você tem acesso.', values });
+			}
+			project_id = projectId;
+		}
+
+		try {
+			const response = await backendFetch('/api/v1/posts', auth, {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({ content: content.trim(), project_id })
+			});
+			if (!response.ok) {
+				return fail(response.status, {
+					error: await message(response, 'Não foi possível publicar agora. Tente novamente.'),
+					values
+				});
+			}
+			return { success: true };
+		} catch {
+			return fail(503, {
+				error: 'Não foi possível publicar agora. Tente novamente.',
+				values
+			});
+		}
 	}
 };
