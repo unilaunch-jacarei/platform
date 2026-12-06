@@ -76,6 +76,10 @@
 		hasMore = page.has_more;
 	}
 
+	function isPending(comment: CommentItem): boolean {
+		return comment.id.startsWith('pending-');
+	}
+
 	function applyComment(id: string, update: (comment: CommentItem) => CommentItem) {
 		comments = comments.map((comment) => {
 			if (comment.id === id) return update(comment);
@@ -177,7 +181,7 @@
 	}
 
 	async function toggleCommentLike(comment: CommentItem) {
-		if (pendingLikes[comment.id]) return;
+		if (isPending(comment) || pendingLikes[comment.id]) return;
 
 		const wasLiked = comment.liked;
 		pendingLikes = { ...pendingLikes, [comment.id]: true };
@@ -238,13 +242,18 @@
 										type="button"
 										class="like"
 										class:active={comment.liked}
-										disabled={pendingLikes[comment.id] === true}
+										disabled={pendingLikes[comment.id] === true || isPending(comment)}
 										aria-pressed={comment.liked}
 										onclick={() => toggleCommentLike(comment)}
 									>
 										♥ {comment.likes_count}
 									</button>
-									<button type="button" class="reply" onclick={() => toggleReply(comment.id)}>
+									<button
+										type="button"
+										class="reply"
+										disabled={isPending(comment)}
+										onclick={() => toggleReply(comment.id)}
+									>
 										Responder
 									</button>
 								</div>
@@ -266,7 +275,7 @@
 																type="button"
 																class="like"
 																class:active={reply.liked}
-																disabled={pendingLikes[reply.id] === true}
+																disabled={pendingLikes[reply.id] === true || isPending(reply)}
 																aria-pressed={reply.liked}
 																onclick={() => toggleCommentLike(reply)}
 															>
