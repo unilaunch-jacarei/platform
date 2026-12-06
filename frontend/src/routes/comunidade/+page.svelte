@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import { afterNavigate } from '$app/navigation';
+	import { navigating } from '$app/state';
 	import PostCard from '#lib/components/organisms/PostCard/PostCard.svelte';
 	import { POST_TYPE_FILTERS, type FeedPost } from '#lib/social.ts';
 	import type { PageData } from './$types';
@@ -26,6 +27,7 @@
 	const posts = $derived([...(data.page?.items ?? []), ...appended]);
 	const cursor = $derived(appendedCursor ?? data.page?.next_cursor ?? null);
 	const hasMore = $derived(loadedMore ? appendedHasMore : (data.page?.has_more ?? false));
+	const isBusy = $derived(navigating.to !== null || loadingMore);
 
 	const activeFilter = $derived(
 		POST_TYPE_FILTERS.find((filter) => filter.value === data.activePostType) ?? null
@@ -91,6 +93,10 @@
 		{/each}
 	</nav>
 
+	<p class="sr-only" role="status">
+		{loadingMore ? 'Carregando mais publicações…' : ''}
+	</p>
+
 	{#if data.unavailable}
 		<section class="state" role="alert">
 			<h2>Não foi possível carregar a Comunidade</h2>
@@ -98,7 +104,7 @@
 			<a class="retry" href={retryHref}>Tentar novamente</a>
 		</section>
 	{:else}
-		<div class="results" aria-live="polite">
+		<div id="feed-results" class="results" class:busy={isBusy} aria-live="polite" aria-busy={isBusy}>
 			{#if posts.length === 0}
 				<section class="state">
 					<h2>Nada por aqui ainda</h2>
@@ -125,7 +131,12 @@
 			<form method="POST" action="?/more" use:enhance={loadMore} class="more-form">
 				<input type="hidden" name="cursor" value={cursor} />
 				<input type="hidden" name="post_type" value={data.activePostType ?? ''} />
-				<button type="submit" disabled={loadingMore}>
+				<button
+					type="submit"
+					disabled={loadingMore}
+					aria-controls="feed-results"
+					aria-busy={loadingMore}
+				>
 					{loadingMore ? 'Carregando…' : 'Carregar mais'}
 				</button>
 			</form>
@@ -214,6 +225,23 @@
 		margin-inline: auto;
 	}
 
+	.results {
+		transition: opacity 0.15s;
+	}
+
+	.results.busy {
+		opacity: 0.55;
+	}
+
+	.sr-only {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip: rect(0 0 0 0);
+		white-space: nowrap;
+	}
+
 	.feed {
 		display: grid;
 		gap: 0.9rem;
@@ -288,6 +316,11 @@
 
 	@media (max-width: 640px) {
 		.community-page {
+			padding-inline: 1rem;
+		}
+
+		.filters {
+			margin-inline: -1rem;
 			padding-inline: 1rem;
 		}
 

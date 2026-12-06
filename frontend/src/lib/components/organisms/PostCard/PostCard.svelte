@@ -5,9 +5,10 @@
 
 	const authorName = $derived(post.author.nome.trim() || post.author.email || 'Alguém');
 	const createdLabel = $derived(formatPostDate(post.created_at));
+	const cardLabel = $derived(`${authorName}: ${postTypeLabel(post.post_type)}`);
 </script>
 
-<article class="post-card">
+<article class="post-card" aria-label={cardLabel}>
 	<header class="post-head">
 		<span class="avatar" aria-hidden="true">{authorInitial(post.author)}</span>
 		<div class="author">
@@ -50,6 +51,7 @@
 	.post-head {
 		display: flex;
 		align-items: center;
+		flex-wrap: wrap;
 		gap: 0.75rem;
 	}
 
@@ -145,5 +147,15 @@
 		margin-left: auto;
 		color: #66718c;
 		font-size: 0.68rem;
+	}
+
+	@media (max-width: 480px) {
+		.post-card {
+			padding: 1rem;
+		}
+
+		.type {
+			margin-left: 0;
+		}
 	}
 </style>
