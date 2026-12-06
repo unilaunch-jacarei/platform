@@ -109,6 +109,16 @@ class TestSchema:
             "uq_post_bookmarks_post_user": {"post_id", "user_id"}
         }
 
+    def test_evento_de_atividade_unico(self) -> None:
+        posts = Base.metadata.tables["posts"]
+        index = next(
+            (item for item in posts.indexes if item.name == "uq_posts_event_type_event_id"),
+            None,
+        )
+        assert index is not None
+        assert index.unique is True
+        assert {column.name for column in index.columns} == {"event_type", "event_id"}
+
     def test_curtida_de_comentario_unica_por_usuario(self) -> None:
         assert _unique_by_name("comment_likes") == {
             "uq_comment_likes_comment_user": {"comment_id", "user_id"}

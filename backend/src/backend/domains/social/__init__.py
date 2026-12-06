@@ -20,6 +20,7 @@ from backend.domains.social.schemas import (
     PostProjectRead,
     PostRead,
 )
+from backend.domains.social.service import create_activity_post
 
 __all__ = [
     "Comment",
@@ -40,6 +41,7 @@ __all__ = [
     "PostType",
     "SocialManager",
     "comments_router",
+    "create_activity_post",
     "posts_router",
     "social_manager",
 ]

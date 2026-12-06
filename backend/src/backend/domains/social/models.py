@@ -14,6 +14,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -86,6 +87,14 @@ class Post(Base):
         ),
         Index("ix_posts_post_type_created_at", "post_type", "created_at"),
         Index("ix_posts_project_id_created_at", "project_id", "created_at"),
+        Index(
+            "uq_posts_event_type_event_id",
+            "event_type",
+            "event_id",
+            unique=True,
+            postgresql_where=text("event_id IS NOT NULL"),
+            sqlite_where=text("event_id IS NOT NULL"),
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(GUID(), primary_key=True, default=uuid.uuid4)

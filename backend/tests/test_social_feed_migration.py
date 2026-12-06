@@ -137,6 +137,7 @@ def test_feed_migration_sobre_base_das_sprints_anteriores(tmp_path: Path) -> Non
             "ix_posts_created_at",
             "ix_posts_post_type_created_at",
             "ix_posts_project_id_created_at",
+            "uq_posts_event_type_event_id",
         } <= _indexes(connection, "posts")
 
         # Uma curtida e um salvamento por usuário/publicação.
@@ -153,10 +154,12 @@ def test_feed_migration_sobre_base_das_sprints_anteriores(tmp_path: Path) -> Non
     with sqlite3.connect(database) as connection:
         tables = _tables(connection)
         assert not ({"posts", "comments", "post_likes", "post_bookmarks", "comment_likes"} & tables)
-        assert "ix_posts_post_type_created_at" not in {
+        remaining_indexes = {
             row[0]
             for row in connection.execute("SELECT name FROM sqlite_master WHERE type = 'index'")
         }
+        assert "ix_posts_post_type_created_at" not in remaining_indexes
+        assert "uq_posts_event_type_event_id" not in remaining_indexes
         assert _count(connection, "usuarios") == 1
         assert _count(connection, "tasks") == 1
         assert _count(connection, "user_badges") == 1
