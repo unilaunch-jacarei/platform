@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+import base64
+import json
 import uuid
+from datetime import datetime
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -18,11 +21,27 @@ from backend.domains.social.models import (
 from backend.domains.social.schemas import (
     PostAuthorRead,
     PostCreate,
+    PostPage,
     PostProjectRead,
     PostRead,
 )
 from backend.domains.usuarios.models import User
-from backend.error import ForbiddenError, NotFoundError
+from backend.error import ForbiddenError, NotFoundError, UnprocessableEntityError
+
+
+def _encode_cursor(created_at: datetime, post_id: uuid.UUID) -> str:
+    """Serializa a posição (created_at, id) da última publicação da página."""
+    payload = json.dumps({"c": created_at.isoformat(), "i": str(post_id)}, separators=(",", ":"))
+    return base64.urlsafe_b64encode(payload.encode()).decode()
+
+
+def _decode_cursor(cursor: str) -> tuple[datetime, uuid.UUID]:
+    """Recupera a posição da página anterior a partir do cursor opaco."""
+    try:
+        payload = json.loads(base64.b64decode(cursor.encode(), altchars=b"-_", validate=True))
+        return datetime.fromisoformat(payload["c"]), uuid.UUID(payload["i"])
+    except (ValueError, KeyError, TypeError):
+        raise UnprocessableEntityError("Cursor de paginação inválido") from None
 
 
 class SocialManager:
@@ -55,21 +74,34 @@ class SocialManager:
         user: User,
         *,
         limit: int,
-        offset: int,
+        cursor: str | None = None,
         post_type: PostType | None = None,
         project_id: uuid.UUID | None = None,
-    ) -> list[PostRead]:
-        """Lista as publicações do feed, da mais recente para a mais antiga."""
+    ) -> PostPage:
+        """Lista a timeline por cursor, da mais recente para a mais antiga."""
         statement = select(Post).options(selectinload(Post.user), selectinload(Post.project))
         if post_type is not None:
             statement = statement.where(Post.post_type == post_type)
         if project_id is not None:
             statement = statement.where(Post.project_id == project_id)
-        statement = (
-            statement.order_by(Post.created_at.desc(), Post.id.desc()).offset(offset).limit(limit)
-        )
+        if cursor is not None:
+            cursor_created_at, cursor_id = _decode_cursor(cursor)
+            statement = statement.where(
+                tuple_(Post.created_at, Post.id) < (cursor_created_at, cursor_id)
+            )
+        statement = statement.order_by(Post.created_at.desc(), Post.id.desc()).limit(limit + 1)
+
         posts = list(await session.scalars(statement))
-        return await self._reads(session, user, posts)
+        has_more = len(posts) > limit
+        page_posts = posts[:limit]
+
+        items = await self._reads(session, user, page_posts)
+        next_cursor = None
+        if has_more and page_posts:
+            last = page_posts[-1]
+            next_cursor = _encode_cursor(last.created_at, last.id)
+
+        return PostPage(items=items, next_cursor=next_cursor, has_more=has_more)
 
     async def delete(self, session: AsyncSession, user: User, post_id: uuid.UUID) -> None:
         """Remove uma publicação manual do próprio autor."""

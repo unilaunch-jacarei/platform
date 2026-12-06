@@ -12,6 +12,7 @@ from backend.domains.social.routes import posts_router
 from backend.domains.social.schemas import (
     PostAuthorRead,
     PostCreate,
+    PostPage,
     PostProjectRead,
     PostRead,
 )
@@ -25,6 +26,7 @@ __all__ = [
     "PostCreate",
     "PostEventType",
     "PostLike",
+    "PostPage",
     "PostProjectRead",
     "PostRead",
     "PostType",
