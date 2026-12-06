@@ -1,4 +1,5 @@
 import type { RequestHandler } from './$types';
+import { backendFetch } from '#lib/server/backend.ts';
 import { forwardJson, isUuid } from '#lib/server/social-proxy.ts';
 
 const handler: RequestHandler = async ({ params, locals, request, url }) => {
@@ -8,7 +9,8 @@ const handler: RequestHandler = async ({ params, locals, request, url }) => {
 	return forwardJson(
 		locals.token,
 		`/api/v1/posts/${params.id}/comments${url.search}`,
-		request
+		request,
+		backendFetch
 	);
 };
 

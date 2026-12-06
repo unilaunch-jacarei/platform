@@ -7,101 +7,73 @@ import {
 	type FeedPost
 } from '#lib/social.ts';
 
+type Parser<T> = (value: unknown) => T | null;
+
 async function requestJson(path: string, init: RequestInit = {}): Promise<Response> {
 	const headers = new Headers(init.headers);
 	if (!headers.has('accept')) headers.set('accept', 'application/json');
 	return fetch(path, { ...init, headers });
 }
 
-async function parseResponse<T>(
-	response: Response,
-	parse: (value: unknown) => T | null
-): Promise<T | null> {
-	if (!response.ok) return null;
+async function call<T>(path: string, init: RequestInit, parse: Parser<T>): Promise<T | null> {
 	try {
+		const response = await requestJson(path, init);
+		if (!response.ok) return null;
 		return parse(await response.json());
 	} catch {
 		return null;
 	}
 }
 
-export async function setPostLiked(postId: string, liked: boolean): Promise<FeedPost | null> {
-	try {
-		const response = await requestJson(`/api/posts/${postId}/like`, {
-			method: liked ? 'DELETE' : 'POST'
-		});
-		return parseResponse(response, parsePost);
-	} catch {
-		return null;
-	}
+export function setPostLiked(postId: string, liked: boolean): Promise<FeedPost | null> {
+	return call(`/api/posts/${postId}/like`, { method: liked ? 'DELETE' : 'POST' }, parsePost);
 }
 
-export async function setPostSaved(postId: string, saved: boolean): Promise<FeedPost | null> {
-	try {
-		const response = await requestJson(`/api/posts/${postId}/bookmark`, {
-			method: saved ? 'DELETE' : 'POST'
-		});
-		return parseResponse(response, parsePost);
-	} catch {
-		return null;
-	}
+export function setPostSaved(postId: string, saved: boolean): Promise<FeedPost | null> {
+	return call(`/api/posts/${postId}/bookmark`, { method: saved ? 'DELETE' : 'POST' }, parsePost);
 }
 
-export async function fetchComments(postId: string, cursor?: string): Promise<CommentPage | null> {
+export function fetchComments(postId: string, cursor?: string): Promise<CommentPage | null> {
 	const params = new URLSearchParams({ limit: '20' });
 	if (cursor) params.set('cursor', cursor);
 
-	try {
-		const response = await requestJson(`/api/posts/${postId}/comments?${params.toString()}`);
-		return parseResponse(response, parseCommentPage);
-	} catch {
-		return null;
-	}
+	return call(`/api/posts/${postId}/comments?${params.toString()}`, {}, parseCommentPage);
 }
 
-export async function createComment(
+export function createComment(
 	postId: string,
 	content: string
 ): Promise<CommentItem | null> {
-	try {
-		const response = await requestJson(`/api/posts/${postId}/comments`, {
+	return call(
+		`/api/posts/${postId}/comments`,
+		{
 			method: 'POST',
 			headers: { 'content-type': 'application/json' },
 			body: JSON.stringify({ content })
-		});
-		return parseResponse(response, parseComment);
-	} catch {
-		return null;
-	}
+		},
+		parseComment
+	);
 }
 
-export async function createReply(
+export function createReply(
 	postId: string,
 	commentId: string,
 	content: string
 ): Promise<CommentItem | null> {
-	try {
-		const response = await requestJson(`/api/posts/${postId}/comments/${commentId}/reply`, {
+	return call(
+		`/api/posts/${postId}/comments/${commentId}/reply`,
+		{
 			method: 'POST',
 			headers: { 'content-type': 'application/json' },
 			body: JSON.stringify({ content })
-		});
-		return parseResponse(response, parseComment);
-	} catch {
-		return null;
-	}
+		},
+		parseComment
+	);
 }
 
-export async function setCommentLiked(
+export function setCommentLiked(
 	commentId: string,
 	liked: boolean
 ): Promise<CommentItem | null> {
-	try {
-		const response = await requestJson(`/api/comments/${commentId}/like`, {
-			method: liked ? 'DELETE' : 'POST'
-		});
-		return parseResponse(response, parseComment);
-	} catch {
-		return null;
-	}
+	return call(`/api/comments/${commentId}/like`, { method: liked ? 'DELETE' : 'POST' }, parseComment);
 }

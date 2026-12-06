@@ -1,6 +1,10 @@
-import { backendFetch } from '#lib/server/backend.ts';
+import { UUID_PATTERN } from '#lib/server/companion-proxy.ts';
 
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export type BackendForwarder = (
+	path: string,
+	token: string,
+	init?: RequestInit
+) => Promise<Response>;
 
 export function isUuid(value: string | undefined): boolean {
 	return typeof value === 'string' && UUID_PATTERN.test(value);
@@ -10,7 +14,8 @@ export function isUuid(value: string | undefined): boolean {
 export async function forwardJson(
 	token: string | undefined,
 	backendPath: string,
-	request: Request
+	request: Request,
+	forwarder: BackendForwarder
 ): Promise<Response> {
 	if (!token) {
 		return Response.json({ error: 'não autenticado' }, { status: 401 });
@@ -23,7 +28,7 @@ export async function forwardJson(
 			init.body = await request.text();
 		}
 
-		const response = await backendFetch(backendPath, token, init);
+		const response = await forwarder(backendPath, token, init);
 		const body = await response.json().catch(() => ({ error: 'resposta inválida do backend' }));
 
 		return Response.json(body, {
