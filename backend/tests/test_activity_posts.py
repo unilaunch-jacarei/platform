@@ -8,6 +8,9 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 
 import backend.domains.boards.models  # noqa: F401 — registra Board nas FKs
 from backend.database import Base
+from backend.domains.boards.manager import board_manager
+from backend.domains.boards.models import BoardColumnStatus, Task
+from backend.domains.boards.schemas import BoardCreate, TaskUpdate
 from backend.domains.social.models import Post, PostEventType, PostType
 from backend.domains.social.service import create_activity_post
 from backend.domains.usuarios.models import User
@@ -130,3 +133,69 @@ class TestCreateActivityPost:
 
         total = await activity_session.scalar(select(func.count()).select_from(Post))
         assert total == 2
+
+
+async def _board_with_task(session: AsyncSession, user: User, title: str = "Configurar deploy"):
+    board = await board_manager.create(session, BoardCreate(title="Projeto"), owner_id=user.id)
+    backlog = next(column for column in board.columns if column.status == BoardColumnStatus.BACKLOG)
+    in_progress = next(
+        column for column in board.columns if column.status == BoardColumnStatus.IN_PROGRESS
+    )
+    done = next(column for column in board.columns if column.status == BoardColumnStatus.DONE)
+    task = Task(column_id=backlog.id, title=title, description=None, position=0)
+    session.add(task)
+    await session.commit()
+    await session.refresh(task)
+    return board, backlog, in_progress, done, task
+
+
+class TestTaskCompletion:
+    async def test_concluir_tarefa_gera_publicacao(self, activity_session) -> None:
+        user = await _user(activity_session)
+        board, _, _, done, task = await _board_with_task(activity_session, user)
+
+        await board_manager.update_task(
+            activity_session, task.id, TaskUpdate(column_id=done.id), user_id=user.id
+        )
+
+        post = await activity_session.scalar(
+            select(Post).where(Post.event_type == "task", Post.event_id == task.id)
+        )
+        assert post is not None
+        assert post.author_type == "system"
+        assert post.post_type == "task"
+        assert post.project_id == board.id
+        assert post.user_id == user.id
+        assert "Configurar deploy" in post.content
+
+    async def test_mover_para_coluna_intermediaria_nao_gera(self, activity_session) -> None:
+        user = await _user(activity_session)
+        _, _, in_progress, _, task = await _board_with_task(activity_session, user)
+
+        await board_manager.update_task(
+            activity_session, task.id, TaskUpdate(column_id=in_progress.id), user_id=user.id
+        )
+
+        total = await activity_session.scalar(
+            select(func.count()).select_from(Post).where(Post.event_type == "task")
+        )
+        assert total == 0
+
+    async def test_reconcluir_nao_duplica(self, activity_session) -> None:
+        user = await _user(activity_session)
+        _, backlog, _, done, task = await _board_with_task(activity_session, user)
+
+        await board_manager.update_task(
+            activity_session, task.id, TaskUpdate(column_id=done.id), user_id=user.id
+        )
+        await board_manager.update_task(
+            activity_session, task.id, TaskUpdate(column_id=backlog.id), user_id=user.id
+        )
+        await board_manager.update_task(
+            activity_session, task.id, TaskUpdate(column_id=done.id), user_id=user.id
+        )
+
+        total = await activity_session.scalar(
+            select(func.count()).select_from(Post).where(Post.event_type == "task")
+        )
+        assert total == 1
