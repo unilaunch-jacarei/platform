@@ -38,11 +38,16 @@
       <a href="/conquistas" class:active={page.url.pathname.startsWith("/conquistas")}>
         Conquistas
       </a>
+      <a href="/comunidade" class:active={page.url.pathname.startsWith("/comunidade")}>
+        Comunidade
+      </a>
     </nav>
     <strong class="topbar-title">
       {page.url.pathname.startsWith("/acompanhamento")
         ? "Acompanhamento"
-        : page.url.pathname.startsWith("/conquistas") ? "Conquistas" : "Kanban"}
+        : page.url.pathname.startsWith("/conquistas")
+          ? "Conquistas"
+          : page.url.pathname.startsWith("/comunidade") ? "Comunidade" : "Kanban"}
     </strong>
     <div class="profile-area">
       <form method="POST" action="/logout">
