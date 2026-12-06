@@ -5,6 +5,7 @@ from __future__ import annotations
 import uuid
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.domains.social.models import (
@@ -12,13 +13,13 @@ from backend.domains.social.models import (
     PostAuthorType,
     PostEventType,
     PostType,
+    PostVisibility,
 )
 
 
 async def create_activity_post(
     session: AsyncSession,
     *,
-    post_type: PostType,
     event_type: PostEventType,
     event_id: uuid.UUID,
     user_id: uuid.UUID,
@@ -39,11 +40,17 @@ async def create_activity_post(
     post = Post(
         user_id=user_id,
         author_type=PostAuthorType.SYSTEM,
-        post_type=post_type,
+        post_type=PostType(event_type.value),
         content=content,
         project_id=project_id,
+        visibility=PostVisibility.PROJECT if project_id is not None else PostVisibility.PUBLIC,
         event_type=event_type,
         event_id=event_id,
     )
-    session.add(post)
+    try:
+        async with session.begin_nested():
+            session.add(post)
+            await session.flush()
+    except IntegrityError:
+        return None
     return post

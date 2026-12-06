@@ -2,10 +2,11 @@ from __future__ import annotations
 
 import uuid
 
-from sqlalchemy import or_, select, update
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from backend.domains.boards.dependencies import accessible_board_ids
 from backend.domains.boards.models import (
     Board,
     BoardColumn,
@@ -25,7 +26,7 @@ from backend.domains.boards.schemas import (
     TaskCreate,
     TaskUpdate,
 )
-from backend.domains.social.models import PostEventType, PostType
+from backend.domains.social.models import PostEventType
 from backend.domains.social.service import create_activity_post
 from backend.domains.usuarios.models import User
 from backend.error import ConflictError, NotFoundError
@@ -51,11 +52,7 @@ class BoardManager:
         """
         query = self._board_query()
         if user is not None and not user.is_superuser:
-            query = (
-                query.outerjoin(BoardMember)
-                .where(or_(Board.owner_id == user.id, BoardMember.user_id == user.id))
-                .distinct()
-            )
+            query = query.where(Board.id.in_(accessible_board_ids(user)))
         result = await session.scalars(query.order_by(Board.created_at.desc()))
         return list(result)
 
@@ -212,18 +209,17 @@ class BoardManager:
             )
             if target_column is None:
                 raise NotFoundError("Coluna de destino não encontrada")
-            source_board_id = await session.scalar(
-                select(BoardColumn.board_id)
+            source_column = await session.scalar(
+                select(BoardColumn)
                 .join(Task, Task.column_id == BoardColumn.id)
                 .where(Task.id == task_id)
             )
-            if source_board_id != target_column.board_id:
+            if source_column is None:
+                raise NotFoundError("Tarefa não encontrada")
+            if source_column.board_id != target_column.board_id:
                 raise ConflictError("Não é permitido mover uma tarefa entre quadros diferentes")
-            source_status = await session.scalar(
-                select(BoardColumn.status).where(BoardColumn.id == task.column_id)
-            )
             if (
-                source_status != BoardColumnStatus.DONE
+                source_column.status != BoardColumnStatus.DONE
                 and target_column.status == BoardColumnStatus.DONE
             ):
                 completed_board_id = target_column.board_id
@@ -247,7 +243,6 @@ class BoardManager:
         if completed_board_id is not None:
             await create_activity_post(
                 session,
-                post_type=PostType.TASK,
                 event_type=PostEventType.TASK,
                 event_id=task.id,
                 user_id=user_id,

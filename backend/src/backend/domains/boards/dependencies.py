@@ -2,7 +2,7 @@ import uuid
 from typing import Annotated, Callable, Coroutine, Sequence
 
 from fastapi import Depends, HTTPException, Path, status
-from sqlalchemy import select
+from sqlalchemy import Select, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.database import get_db
@@ -21,6 +21,15 @@ ROLE_HIERARCHY: dict[BoardRole, int] = {
 
 def has_board_role(user_role: BoardRole | None, minimum_role: BoardRole) -> bool:
     return user_role is not None and ROLE_HIERARCHY[user_role] >= ROLE_HIERARCHY[minimum_role]
+
+
+def accessible_board_ids(user: User) -> Select:
+    """Subquery dos quadros em que o usuário é dono ou membro."""
+    return (
+        select(BoardMember.board_id)
+        .where(BoardMember.user_id == user.id)
+        .union(select(Board.id).where(Board.owner_id == user.id))
+    )
 
 
 async def get_user_board_role(

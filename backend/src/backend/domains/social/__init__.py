@@ -8,6 +8,7 @@ from backend.domains.social.models import (
     PostEventType,
     PostLike,
     PostType,
+    PostVisibility,
 )
 from backend.domains.social.routes import comments_router, posts_router
 from backend.domains.social.schemas import (
@@ -39,6 +40,7 @@ __all__ = [
     "PostProjectRead",
     "PostRead",
     "PostType",
+    "PostVisibility",
     "SocialManager",
     "comments_router",
     "create_activity_post",

@@ -36,6 +36,17 @@ def _indexes(connection: sqlite3.Connection, table: str) -> set[str]:
     return {row[1] for row in connection.execute(f"PRAGMA index_list('{table}')")}
 
 
+def _columns(connection: sqlite3.Connection, table: str) -> set[str]:
+    return {row[1] for row in connection.execute(f"PRAGMA table_info('{table}')")}
+
+
+def _index_sql(connection: sqlite3.Connection, name: str) -> str:
+    row = connection.execute(
+        "SELECT sql FROM sqlite_master WHERE type = 'index' AND name = ?", (name,)
+    ).fetchone()
+    return row[0] if row and row[0] else ""
+
+
 def _unique_index_columns(connection: sqlite3.Connection, table: str) -> set[frozenset[str]]:
     indexes: set[frozenset[str]] = set()
     for _seq, name, unique, _origin, _partial in connection.execute(
@@ -140,6 +151,13 @@ def test_feed_migration_sobre_base_das_sprints_anteriores(tmp_path: Path) -> Non
             "uq_posts_event_type_event_id",
         } <= _indexes(connection, "posts")
 
+        # O evento automático é único e a visibilidade acompanha o quadro.
+        assert frozenset({"event_type", "event_id"}) in _unique_index_columns(connection, "posts")
+        assert "WHERE event_id IS NOT NULL" in _index_sql(
+            connection, "uq_posts_event_type_event_id"
+        )
+        assert "visibility" in _columns(connection, "posts")
+
         # Uma curtida e um salvamento por usuário/publicação.
         assert frozenset({"post_id", "user_id"}) in _unique_index_columns(connection, "post_likes")
         assert frozenset({"post_id", "user_id"}) in _unique_index_columns(
@@ -160,8 +178,62 @@ def test_feed_migration_sobre_base_das_sprints_anteriores(tmp_path: Path) -> Non
         }
         assert "ix_posts_post_type_created_at" not in remaining_indexes
         assert "uq_posts_event_type_event_id" not in remaining_indexes
+        assert "visibility" not in _columns(connection, "posts")
         assert _count(connection, "usuarios") == 1
         assert _count(connection, "tasks") == 1
         assert _count(connection, "user_badges") == 1
 
     run_alembic(database, "upgrade", "head")
+
+
+def test_visibilidade_e_backfill_das_publicacoes_existentes(tmp_path: Path) -> None:
+    database = tmp_path / "visibility.db"
+    run_alembic(database, "upgrade", "0020_activity_event_unique")
+
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            """
+            INSERT INTO usuarios (
+                id, email, hashed_password, is_active, is_superuser, is_verified, nome
+            ) VALUES ('11111111-1111-1111-1111-111111111111', 'autor@example.com', 'hash',
+                      1, 0, 1, 'Autor')
+            """
+        )
+        connection.execute(
+            """
+            INSERT INTO boards (id, title, description, owner_id, created_at, updated_at)
+            VALUES ('22222222-2222-2222-2222-222222222222', 'Projeto',
+                    'Projeto de teste', '11111111-1111-1111-1111-111111111111',
+                    CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+            """
+        )
+        connection.executemany(
+            """
+            INSERT INTO posts (
+                id, user_id, author_type, post_type, content, project_id, is_edited,
+                created_at, updated_at
+            ) VALUES (?, '11111111-1111-1111-1111-111111111111', 'system', 'task', ?,
+                      ?, 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+            """,
+            [
+                (
+                    "33333333-3333-3333-3333-333333333333",
+                    "do projeto",
+                    "22222222-2222-2222-2222-222222222222",
+                ),
+                ("44444444-4444-4444-4444-444444444444", "global", None),
+            ],
+        )
+
+    run_alembic(database, "upgrade", "head")
+
+    with sqlite3.connect(database) as connection:
+        rows = dict(connection.execute("SELECT id, visibility FROM posts ORDER BY id").fetchall())
+        assert rows == {
+            "33333333-3333-3333-3333-333333333333": "project",
+            "44444444-4444-4444-4444-444444444444": "public",
+        }
+
+    run_alembic(database, "downgrade", "0020_activity_event_unique")
+    with sqlite3.connect(database) as connection:
+        assert "visibility" not in _columns(connection, "posts")

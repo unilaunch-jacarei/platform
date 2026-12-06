@@ -55,6 +55,13 @@ class PostEventType(StrEnum):
     VALIDATION = "validation"
 
 
+class PostVisibility(StrEnum):
+    """Público da publicação: global ou restrito ao projeto de origem."""
+
+    PUBLIC = "public"
+    PROJECT = "project"
+
+
 class Post(Base):
     """Publicação do feed social.
 
@@ -115,6 +122,12 @@ class Post(Base):
         nullable=False,
         default=PostType.STATUS,
         server_default=PostType.STATUS,
+    )
+    visibility: Mapped[str] = mapped_column(
+        String(10),
+        nullable=False,
+        default=PostVisibility.PUBLIC,
+        server_default=PostVisibility.PUBLIC,
     )
     content: Mapped[str] = mapped_column(Text, nullable=False)
     project_id: Mapped[uuid.UUID | None] = mapped_column(

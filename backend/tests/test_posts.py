@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 
 from backend.config import Settings, get_settings
 from backend.database import Base, get_db
+from backend.domains.boards.models import BoardMember
 from backend.domains.social.models import Comment, Post, PostBookmark, PostLike
 from backend.domains.usuarios.models import User
 from backend.infra.limiter import limiter
@@ -721,3 +722,154 @@ class TestVisibility:
 
         items = (await post_client.get("/api/v1/posts", headers=auth(stranger))).json()
         assert {item["id"] for item in items["items"]} == {project_post["id"]}
+
+    async def test_nao_membro_recebe_404_nas_acoes_da_publicacao(self, post_client):
+        owner = await register(post_client, "owner@example.com")
+        stranger = await register(post_client, "stranger@example.com")
+        board = await create_board(post_client, owner, "Projeto restrito")
+        post = (await create_post(post_client, owner, "Segredo", board["id"])).json()
+
+        like = await post_client.post(f"/api/v1/posts/{post['id']}/like", headers=auth(stranger))
+        bookmark = await post_client.post(
+            f"/api/v1/posts/{post['id']}/bookmark", headers=auth(stranger)
+        )
+        comments = await post_client.get(
+            f"/api/v1/posts/{post['id']}/comments", headers=auth(stranger)
+        )
+        comment = await post_client.post(
+            f"/api/v1/posts/{post['id']}/comments",
+            headers=auth(stranger),
+            json={"content": "intruso"},
+        )
+        assert like.status_code == 404
+        assert bookmark.status_code == 404
+        assert comments.status_code == 404
+        assert comment.status_code == 404
+
+        owner_comment = await post_client.post(
+            f"/api/v1/posts/{post['id']}/comments",
+            headers=auth(owner),
+            json={"content": "comentário do dono"},
+        )
+        assert owner_comment.status_code == 201, owner_comment.text
+        comment_id = owner_comment.json()["id"]
+        reply = await post_client.post(
+            f"/api/v1/posts/{post['id']}/comments/{comment_id}/reply",
+            headers=auth(stranger),
+            json={"content": "resposta intrusa"},
+        )
+        comment_like = await post_client.post(
+            f"/api/v1/comments/{comment_id}/like", headers=auth(stranger)
+        )
+        assert reply.status_code == 404
+        assert comment_like.status_code == 404
+
+    async def test_membro_removido_perde_salvo_e_comentarios(self, post_client):
+        owner = await register(post_client, "owner@example.com")
+        member = await register(post_client, "member@example.com")
+        member_id = await user_id_for(post_client, "member@example.com")
+        board = await create_board(post_client, owner, "Projeto restrito")
+        added = await post_client.post(
+            f"/api/v1/boards/{board['id']}/members",
+            headers=auth(owner),
+            json={"user_id": member_id, "role": "member"},
+        )
+        assert added.status_code == 201, added.text
+        post = (await create_post(post_client, owner, "Conteúdo restrito", board["id"])).json()
+
+        saved = await post_client.post(f"/api/v1/posts/{post['id']}/bookmark", headers=auth(member))
+        commented = await post_client.post(
+            f"/api/v1/posts/{post['id']}/comments",
+            headers=auth(member),
+            json={"content": "comentário do membro"},
+        )
+        assert saved.status_code == 200, saved.text
+        assert commented.status_code == 201, commented.text
+
+        removed = await post_client.delete(
+            f"/api/v1/boards/{board['id']}/members/{member_id}", headers=auth(owner)
+        )
+        assert removed.status_code == 204, removed.text
+
+        saved_items = (await post_client.get("/api/v1/posts/saved", headers=auth(member))).json()
+        comments = await post_client.get(
+            f"/api/v1/posts/{post['id']}/comments", headers=auth(member)
+        )
+        like = await post_client.post(f"/api/v1/posts/{post['id']}/like", headers=auth(member))
+        assert {item["id"] for item in saved_items["items"]} == set()
+        assert comments.status_code == 404
+        assert like.status_code == 404
+
+    async def test_projeto_deletado_oculta_atividade_para_todos(self, post_client):
+        owner = await register(post_client, "owner@example.com")
+        stranger = await register(post_client, "stranger@example.com")
+        board = await create_board(post_client, owner, "Projeto restrito")
+        post = (await create_post(post_client, owner, "Segredo do projeto", board["id"])).json()
+        liked = await post_client.post(f"/api/v1/posts/{post['id']}/like", headers=auth(owner))
+        saved = await post_client.post(f"/api/v1/posts/{post['id']}/bookmark", headers=auth(owner))
+        assert liked.status_code == 200
+        assert saved.status_code == 200
+
+        deleted = await post_client.delete(f"/api/v1/boards/{board['id']}", headers=auth(owner))
+        assert deleted.status_code == 204, deleted.text
+
+        owner_items = (await post_client.get("/api/v1/posts", headers=auth(owner))).json()
+        stranger_items = (await post_client.get("/api/v1/posts", headers=auth(stranger))).json()
+        owner_saved = (await post_client.get("/api/v1/posts/saved", headers=auth(owner))).json()
+        owner_comments = await post_client.get(
+            f"/api/v1/posts/{post['id']}/comments", headers=auth(owner)
+        )
+        stranger_like = await post_client.post(
+            f"/api/v1/posts/{post['id']}/like", headers=auth(stranger)
+        )
+        assert {item["id"] for item in owner_items["items"]} == set()
+        assert {item["id"] for item in stranger_items["items"]} == set()
+        assert {item["id"] for item in owner_saved["items"]} == set()
+        assert owner_comments.status_code == 404
+        assert stranger_like.status_code == 404
+
+    async def test_membro_ainda_interage_com_publicacao_do_projeto(self, post_client):
+        owner = await register(post_client, "owner@example.com")
+        member = await register(post_client, "member@example.com")
+        member_id = await user_id_for(post_client, "member@example.com")
+        board = await create_board(post_client, owner, "Projeto restrito")
+        added = await post_client.post(
+            f"/api/v1/boards/{board['id']}/members",
+            headers=auth(owner),
+            json={"user_id": member_id, "role": "member"},
+        )
+        assert added.status_code == 201, added.text
+        post = (await create_post(post_client, owner, "Conteúdo do projeto", board["id"])).json()
+
+        like = await post_client.post(f"/api/v1/posts/{post['id']}/like", headers=auth(member))
+        comment = await post_client.post(
+            f"/api/v1/posts/{post['id']}/comments",
+            headers=auth(member),
+            json={"content": "comentário do membro"},
+        )
+        comments = await post_client.get(
+            f"/api/v1/posts/{post['id']}/comments", headers=auth(member)
+        )
+        assert like.status_code == 200, like.text
+        assert comment.status_code == 201, comment.text
+        assert comments.status_code == 200, comments.text
+
+    async def test_dono_sem_vinculo_ainda_ve_atividade_do_projeto(self, post_client):
+        owner = await register(post_client, "owner@example.com")
+        owner_id = await user_id_for(post_client, "owner@example.com")
+        board = await create_board(post_client, owner, "Projeto restrito")
+        post = (await create_post(post_client, owner, "Conteúdo do dono", board["id"])).json()
+
+        async with post_client.session_factory() as session:
+            member = await session.scalar(
+                select(BoardMember).where(
+                    BoardMember.board_id == uuid.UUID(board["id"]),
+                    BoardMember.user_id == uuid.UUID(owner_id),
+                )
+            )
+            assert member is not None
+            await session.delete(member)
+            await session.commit()
+
+        items = (await post_client.get("/api/v1/posts", headers=auth(owner))).json()
+        assert {item["id"] for item in items["items"]} == {post["id"]}

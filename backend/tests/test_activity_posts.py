@@ -1,5 +1,6 @@
 import base64
 import uuid
+from types import SimpleNamespace
 
 import pytest
 import pytest_asyncio
@@ -7,7 +8,6 @@ from sqlalchemy import event, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
-import backend.domains.boards.models  # noqa: F401 — registra Board nas FKs
 from backend.database import Base
 from backend.domains.badges.manager import badge_manager
 from backend.domains.badges.models import Badge, BadgeGrantType
@@ -16,7 +16,8 @@ from backend.domains.badges.signing import BadgeSigner
 from backend.domains.boards.manager import board_manager
 from backend.domains.boards.models import BoardColumnStatus, Task
 from backend.domains.boards.schemas import BoardCreate, TaskUpdate
-from backend.domains.social.models import Post, PostEventType, PostType
+from backend.domains.companion.manager import companion_manager
+from backend.domains.social.models import Post, PostEventType
 from backend.domains.social.service import create_activity_post
 from backend.domains.usuarios.models import User
 from backend.error import ConflictError
@@ -55,7 +56,6 @@ class TestCreateActivityPost:
 
         post = await create_activity_post(
             activity_session,
-            post_type=PostType.TASK,
             event_type=PostEventType.TASK,
             event_id=event_id,
             user_id=user.id,
@@ -76,7 +76,6 @@ class TestCreateActivityPost:
 
         first = await create_activity_post(
             activity_session,
-            post_type=PostType.TASK,
             event_type=PostEventType.TASK,
             event_id=event_id,
             user_id=user.id,
@@ -84,7 +83,6 @@ class TestCreateActivityPost:
         )
         second = await create_activity_post(
             activity_session,
-            post_type=PostType.TASK,
             event_type=PostEventType.TASK,
             event_id=event_id,
             user_id=user.id,
@@ -292,4 +290,156 @@ class TestBadgeAward:
         total = await activity_session.scalar(
             select(func.count()).select_from(Post).where(Post.event_type == "badge")
         )
+        assert total == 1
+
+
+def _auto_badge(board_id: uuid.UUID | None = None) -> Badge:
+    return Badge(
+        name="Primeira Hora",
+        grant_type=BadgeGrantType.AUTOMATIC,
+        criteria_type="hours_worked",
+        criteria_value=1,
+        board_id=board_id,
+    )
+
+
+class TestAutomaticBadgePost:
+    async def test_overview_publica_badge_automatica_global(self, activity_session, monkeypatch):
+        user = await _user(activity_session)
+        badge = _auto_badge()
+        activity_session.add(badge)
+        await activity_session.commit()
+
+        async def user_hours(_session, _user):
+            return [SimpleNamespace(board_id=uuid.uuid4(), total_duration_seconds=3600)]
+
+        monkeypatch.setattr(companion_manager, "user_hours", user_hours)
+
+        overview = await badge_manager.overview(activity_session, user, _signer())
+
+        assert len(overview.newly_earned) == 1
+        award_id = overview.newly_earned[0].award_id
+        post = await activity_session.scalar(
+            select(Post).where(Post.event_type == "badge", Post.event_id == award_id)
+        )
+        assert post is not None
+        assert post.author_type == "system"
+        assert post.user_id == user.id
+        assert post.project_id is None
+        assert "Primeira Hora" in post.content
+
+        again = await badge_manager.overview(activity_session, user, _signer())
+        assert again.newly_earned == []
+        total = await activity_session.scalar(
+            select(func.count()).select_from(Post).where(Post.event_type == "badge")
+        )
+        assert total == 1
+
+    async def test_overview_publica_badge_automatica_de_projeto(
+        self, activity_session, monkeypatch
+    ):
+        user = await _user(activity_session)
+        board = await board_manager.create(
+            activity_session, BoardCreate(title="Projeto"), owner_id=user.id
+        )
+        badge = _auto_badge(board.id)
+        activity_session.add(badge)
+        await activity_session.commit()
+
+        async def user_hours(_session, _user):
+            return [SimpleNamespace(board_id=board.id, total_duration_seconds=3600)]
+
+        monkeypatch.setattr(companion_manager, "user_hours", user_hours)
+
+        overview = await badge_manager.overview(activity_session, user, _signer())
+
+        assert len(overview.newly_earned) == 1
+        award_id = overview.newly_earned[0].award_id
+        post = await activity_session.scalar(
+            select(Post).where(Post.event_type == "badge", Post.event_id == award_id)
+        )
+        assert post is not None
+        assert post.project_id == board.id
+
+
+class TestTaskPersistence:
+    async def test_publicacao_persistida_em_outra_sessao(self, activity_session):
+        user = await _user(activity_session)
+        _, _, _, done, task = await _board_with_task(activity_session, user)
+
+        await board_manager.update_task(
+            activity_session, task.id, TaskUpdate(column_id=done.id), user_id=user.id
+        )
+
+        factory = async_sessionmaker(
+            activity_session.bind, class_=AsyncSession, expire_on_commit=False
+        )
+        async with factory() as other:
+            post = await other.scalar(
+                select(Post).where(Post.event_type == "task", Post.event_id == task.id)
+            )
+            assert post is not None
+
+    async def test_conclusao_com_evento_existente_nao_falha(self, activity_session):
+        user = await _user(activity_session)
+        _, _, _, done, task = await _board_with_task(activity_session, user)
+        activity_session.add(
+            Post(
+                user_id=user.id,
+                author_type="system",
+                post_type="task",
+                content="já publicado",
+                event_type=PostEventType.TASK,
+                event_id=task.id,
+            )
+        )
+        await activity_session.commit()
+
+        await board_manager.update_task(
+            activity_session, task.id, TaskUpdate(column_id=done.id), user_id=user.id
+        )
+
+        assert task.column_id == done.id
+        total = await activity_session.scalar(
+            select(func.count()).select_from(Post).where(Post.event_id == task.id)
+        )
+        assert total == 1
+
+    async def test_evento_duplicado_nao_derruba_a_transacao(self, activity_session, monkeypatch):
+        user = await _user(activity_session)
+        event_id = uuid.uuid4()
+        activity_session.add(
+            Post(
+                user_id=user.id,
+                author_type="system",
+                post_type="task",
+                content="original",
+                event_type=PostEventType.TASK,
+                event_id=event_id,
+            )
+        )
+        await activity_session.commit()
+
+        original_scalar = activity_session.scalar
+        calls = 0
+
+        async def fake_scalar(*args, **kwargs):
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                return None
+            return await original_scalar(*args, **kwargs)
+
+        monkeypatch.setattr(activity_session, "scalar", fake_scalar)
+
+        result = await create_activity_post(
+            activity_session,
+            event_type=PostEventType.TASK,
+            event_id=event_id,
+            user_id=user.id,
+            content="rival",
+        )
+
+        assert result is None
+        total = await activity_session.scalar(select(func.count()).select_from(Post))
         assert total == 1
