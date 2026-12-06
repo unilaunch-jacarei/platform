@@ -2,7 +2,7 @@ import uuid
 
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from backend.config import Settings, get_settings
@@ -406,5 +406,271 @@ class TestDelete:
 
     async def test_excluir_exige_autenticacao(self, post_client):
         response = await post_client.delete(f"/api/v1/posts/{uuid.uuid4()}")
+
+        assert response.status_code == 401
+
+
+class TestLike:
+    async def test_curtir_persiste_e_retorna_estado(self, post_client):
+        token = await register(post_client, "autor@example.com")
+        post = (await create_post(post_client, token, "curtível")).json()
+
+        response = await post_client.post(f"/api/v1/posts/{post['id']}/like", headers=auth(token))
+
+        assert response.status_code == 200, response.text
+        body = response.json()
+        assert body["likes_count"] == 1
+        assert body["liked"] is True
+        assert body["saved"] is False
+
+    async def test_curtir_repetido_nao_duplica(self, post_client):
+        token = await register(post_client, "autor@example.com")
+        post = (await create_post(post_client, token, "curtível")).json()
+
+        first = await post_client.post(f"/api/v1/posts/{post['id']}/like", headers=auth(token))
+        second = await post_client.post(f"/api/v1/posts/{post['id']}/like", headers=auth(token))
+
+        assert first.status_code == 200, first.text
+        assert second.status_code == 200, second.text
+        assert second.json()["likes_count"] == 1
+        async with post_client.session_factory() as session:
+            total = await session.scalar(
+                select(func.count())
+                .select_from(PostLike)
+                .where(PostLike.post_id == uuid.UUID(post["id"]))
+            )
+        assert total == 1
+
+    async def test_descurtir_remove(self, post_client):
+        token = await register(post_client, "autor@example.com")
+        post = (await create_post(post_client, token, "curtível")).json()
+        await post_client.post(f"/api/v1/posts/{post['id']}/like", headers=auth(token))
+
+        response = await post_client.delete(f"/api/v1/posts/{post['id']}/like", headers=auth(token))
+
+        assert response.status_code == 200, response.text
+        body = response.json()
+        assert body["likes_count"] == 0
+        assert body["liked"] is False
+
+    async def test_descurtir_sem_curtida_e_idempotente(self, post_client):
+        token = await register(post_client, "autor@example.com")
+        post = (await create_post(post_client, token, "curtível")).json()
+
+        response = await post_client.delete(f"/api/v1/posts/{post['id']}/like", headers=auth(token))
+
+        assert response.status_code == 200, response.text
+        assert response.json()["liked"] is False
+
+    async def test_curtida_de_outro_usuario_conta_sem_marcar_atual(self, post_client):
+        owner = await register(post_client, "owner@example.com")
+        other = await register(post_client, "other@example.com")
+        post = (await create_post(post_client, owner, "curtível")).json()
+        await post_client.post(f"/api/v1/posts/{post['id']}/like", headers=auth(other))
+
+        listing = (await post_client.get("/api/v1/posts", headers=auth(owner))).json()
+
+        assert listing["items"][0]["likes_count"] == 1
+        assert listing["items"][0]["liked"] is False
+
+    async def test_curtir_publicacao_inexistente_retorna_404(self, post_client):
+        token = await register(post_client, "autor@example.com")
+
+        response = await post_client.post(f"/api/v1/posts/{uuid.uuid4()}/like", headers=auth(token))
+
+        assert response.status_code == 404
+        assert response.json()["code"] == "not_found"
+
+    async def test_curtir_id_invalido_retorna_422(self, post_client):
+        token = await register(post_client, "autor@example.com")
+
+        response = await post_client.post("/api/v1/posts/nao-e-uuid/like", headers=auth(token))
+
+        assert response.status_code == 422
+
+    async def test_curtir_exige_autenticacao(self, post_client):
+        response = await post_client.post(f"/api/v1/posts/{uuid.uuid4()}/like")
+
+        assert response.status_code == 401
+
+    async def test_descurtir_exige_autenticacao(self, post_client):
+        response = await post_client.delete(f"/api/v1/posts/{uuid.uuid4()}/like")
+
+        assert response.status_code == 401
+
+
+class TestSave:
+    async def test_salvar_persiste_e_retorna_estado(self, post_client):
+        token = await register(post_client, "autor@example.com")
+        post = (await create_post(post_client, token, "salvável")).json()
+
+        response = await post_client.post(
+            f"/api/v1/posts/{post['id']}/bookmark", headers=auth(token)
+        )
+
+        assert response.status_code == 200, response.text
+        body = response.json()
+        assert body["saved"] is True
+        assert body["liked"] is False
+        assert body["likes_count"] == 0
+
+    async def test_salvar_repetido_nao_duplica(self, post_client):
+        token = await register(post_client, "autor@example.com")
+        post = (await create_post(post_client, token, "salvável")).json()
+
+        first = await post_client.post(f"/api/v1/posts/{post['id']}/bookmark", headers=auth(token))
+        second = await post_client.post(f"/api/v1/posts/{post['id']}/bookmark", headers=auth(token))
+
+        assert first.status_code == 200, first.text
+        assert second.status_code == 200, second.text
+        assert second.json()["saved"] is True
+        async with post_client.session_factory() as session:
+            total = await session.scalar(
+                select(func.count())
+                .select_from(PostBookmark)
+                .where(PostBookmark.post_id == uuid.UUID(post["id"]))
+            )
+        assert total == 1
+
+    async def test_desfazer_salvamento_remove(self, post_client):
+        token = await register(post_client, "autor@example.com")
+        post = (await create_post(post_client, token, "salvável")).json()
+        await post_client.post(f"/api/v1/posts/{post['id']}/bookmark", headers=auth(token))
+
+        response = await post_client.delete(
+            f"/api/v1/posts/{post['id']}/bookmark", headers=auth(token)
+        )
+
+        assert response.status_code == 200, response.text
+        assert response.json()["saved"] is False
+
+    async def test_desfazer_salvamento_sem_salvar_e_idempotente(self, post_client):
+        token = await register(post_client, "autor@example.com")
+        post = (await create_post(post_client, token, "salvável")).json()
+
+        response = await post_client.delete(
+            f"/api/v1/posts/{post['id']}/bookmark", headers=auth(token)
+        )
+
+        assert response.status_code == 200, response.text
+        assert response.json()["saved"] is False
+
+    async def test_salvamento_de_outro_usuario_nao_marca_atual(self, post_client):
+        owner = await register(post_client, "owner@example.com")
+        other = await register(post_client, "other@example.com")
+        post = (await create_post(post_client, owner, "salvável")).json()
+        await post_client.post(f"/api/v1/posts/{post['id']}/bookmark", headers=auth(other))
+
+        listing = (await post_client.get("/api/v1/posts", headers=auth(owner))).json()
+
+        assert listing["items"][0]["saved"] is False
+
+    async def test_salvar_publicacao_inexistente_retorna_404(self, post_client):
+        token = await register(post_client, "autor@example.com")
+
+        response = await post_client.post(
+            f"/api/v1/posts/{uuid.uuid4()}/bookmark", headers=auth(token)
+        )
+
+        assert response.status_code == 404
+        assert response.json()["code"] == "not_found"
+
+    async def test_salvar_id_invalido_retorna_422(self, post_client):
+        token = await register(post_client, "autor@example.com")
+
+        response = await post_client.post("/api/v1/posts/nao-e-uuid/bookmark", headers=auth(token))
+
+        assert response.status_code == 422
+
+    async def test_salvar_exige_autenticacao(self, post_client):
+        response = await post_client.post(f"/api/v1/posts/{uuid.uuid4()}/bookmark")
+
+        assert response.status_code == 401
+
+    async def test_desfazer_salvamento_exige_autenticacao(self, post_client):
+        response = await post_client.delete(f"/api/v1/posts/{uuid.uuid4()}/bookmark")
+
+        assert response.status_code == 401
+
+
+class TestSavedList:
+    async def test_lista_salvamentos_vazia(self, post_client):
+        token = await register(post_client, "autor@example.com")
+        await create_post(post_client, token, "não salvo")
+
+        response = await post_client.get("/api/v1/posts/saved", headers=auth(token))
+
+        assert response.status_code == 200
+        body = response.json()
+        assert body["items"] == []
+        assert body["has_more"] is False
+        assert body["next_cursor"] is None
+
+    async def test_lista_apenas_salvamentos_do_usuario(self, post_client):
+        owner = await register(post_client, "owner@example.com")
+        other = await register(post_client, "other@example.com")
+        owner_post = (await create_post(post_client, owner, "post do owner")).json()
+        other_post = (await create_post(post_client, other, "post do other")).json()
+        await post_client.post(f"/api/v1/posts/{owner_post['id']}/bookmark", headers=auth(owner))
+        await post_client.post(f"/api/v1/posts/{other_post['id']}/bookmark", headers=auth(other))
+
+        response = await post_client.get("/api/v1/posts/saved", headers=auth(owner))
+
+        assert response.status_code == 200
+        items = response.json()["items"]
+        assert [item["id"] for item in items] == [owner_post["id"]]
+        assert items[0]["saved"] is True
+
+        other_items = (await post_client.get("/api/v1/posts/saved", headers=auth(other))).json()[
+            "items"
+        ]
+        assert [item["id"] for item in other_items] == [other_post["id"]]
+
+    async def test_curtir_nao_aparece_como_salvamento(self, post_client):
+        token = await register(post_client, "autor@example.com")
+        post = (await create_post(post_client, token, "curtido")).json()
+        await post_client.post(f"/api/v1/posts/{post['id']}/like", headers=auth(token))
+
+        response = await post_client.get("/api/v1/posts/saved", headers=auth(token))
+
+        assert response.json()["items"] == []
+
+    async def test_lista_salvamentos_pagina_por_cursor(self, post_client):
+        token = await register(post_client, "autor@example.com")
+        created = []
+        for index in range(3):
+            post = (await create_post(post_client, token, f"post {index}")).json()
+            created.append(post)
+            await post_client.post(f"/api/v1/posts/{post['id']}/bookmark", headers=auth(token))
+
+        first = (await post_client.get("/api/v1/posts/saved?limit=2", headers=auth(token))).json()
+        assert len(first["items"]) == 2
+        assert first["has_more"] is True
+        assert first["next_cursor"] is not None
+        assert all(item["saved"] is True for item in first["items"])
+
+        second = (
+            await post_client.get(
+                f"/api/v1/posts/saved?limit=2&cursor={first['next_cursor']}",
+                headers=auth(token),
+            )
+        ).json()
+        assert len(second["items"]) == 1
+        assert second["has_more"] is False
+        assert second["next_cursor"] is None
+
+        seen = [item["id"] for item in first["items"] + second["items"]]
+        assert len(seen) == len(set(seen))
+        assert set(seen) == {post["id"] for post in created}
+
+    async def test_cursor_invalido_retorna_422(self, post_client):
+        token = await register(post_client, "autor@example.com")
+
+        response = await post_client.get("/api/v1/posts/saved?cursor=invalido", headers=auth(token))
+
+        assert response.status_code == 422
+
+    async def test_listar_salvamentos_exige_autenticacao(self, post_client):
+        response = await post_client.get("/api/v1/posts/saved")
 
         assert response.status_code == 401

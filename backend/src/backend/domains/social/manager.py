@@ -5,7 +5,7 @@ import json
 import uuid
 from datetime import datetime
 
-from sqlalchemy import func, select, tuple_
+from sqlalchemy import Select, func, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -89,19 +89,33 @@ class SocialManager:
             statement = statement.where(
                 tuple_(Post.created_at, Post.id) < (cursor_created_at, cursor_id)
             )
-        statement = statement.order_by(Post.created_at.desc(), Post.id.desc()).limit(limit + 1)
+        statement = statement.order_by(Post.created_at.desc(), Post.id.desc())
 
-        posts = list(await session.scalars(statement))
-        has_more = len(posts) > limit
-        page_posts = posts[:limit]
+        return await self._page(session, user, statement, limit)
 
-        items = await self._reads(session, user, page_posts)
-        next_cursor = None
-        if has_more and page_posts:
-            last = page_posts[-1]
-            next_cursor = _encode_cursor(last.created_at, last.id)
+    async def list_saved(
+        self,
+        session: AsyncSession,
+        user: User,
+        *,
+        limit: int,
+        cursor: str | None = None,
+    ) -> PostPage:
+        """Lista as publicações salvas pelo usuário, sem expor as de terceiros."""
+        statement = (
+            select(Post)
+            .join(PostBookmark, PostBookmark.post_id == Post.id)
+            .where(PostBookmark.user_id == user.id)
+            .options(selectinload(Post.user), selectinload(Post.project))
+        )
+        if cursor is not None:
+            cursor_created_at, cursor_id = _decode_cursor(cursor)
+            statement = statement.where(
+                tuple_(Post.created_at, Post.id) < (cursor_created_at, cursor_id)
+            )
+        statement = statement.order_by(Post.created_at.desc(), Post.id.desc())
 
-        return PostPage(items=items, next_cursor=next_cursor, has_more=has_more)
+        return await self._page(session, user, statement, limit)
 
     async def delete(self, session: AsyncSession, user: User, post_id: uuid.UUID) -> None:
         """Remove uma publicação manual do próprio autor."""
@@ -115,6 +129,95 @@ class SocialManager:
 
         await session.delete(post)
         await session.commit()
+
+    async def like(self, session: AsyncSession, user: User, post_id: uuid.UUID) -> PostRead:
+        """Registra a curtida do usuário, sem duplicar quando repetida."""
+        post = await self._get_post(session, post_id)
+        existing = await session.scalar(
+            select(PostLike).where(PostLike.post_id == post_id, PostLike.user_id == user.id)
+        )
+        if existing is None:
+            session.add(PostLike(post_id=post_id, user_id=user.id))
+            await session.commit()
+
+        return await self._read_one(session, user, post)
+
+    async def unlike(self, session: AsyncSession, user: User, post_id: uuid.UUID) -> PostRead:
+        """Desfaz a curtida do usuário, sem erro quando ela não existe."""
+        post = await self._get_post(session, post_id)
+        like = await session.scalar(
+            select(PostLike).where(PostLike.post_id == post_id, PostLike.user_id == user.id)
+        )
+        if like is not None:
+            await session.delete(like)
+            await session.commit()
+
+        return await self._read_one(session, user, post)
+
+    async def save(self, session: AsyncSession, user: User, post_id: uuid.UUID) -> PostRead:
+        """Salva uma publicação para o usuário, sem duplicar quando repetido."""
+        post = await self._get_post(session, post_id)
+        existing = await session.scalar(
+            select(PostBookmark).where(
+                PostBookmark.post_id == post_id,
+                PostBookmark.user_id == user.id,
+            )
+        )
+        if existing is None:
+            session.add(PostBookmark(post_id=post_id, user_id=user.id))
+            await session.commit()
+
+        return await self._read_one(session, user, post)
+
+    async def unsave(self, session: AsyncSession, user: User, post_id: uuid.UUID) -> PostRead:
+        """Desfaz o salvamento do usuário, sem erro quando ele não existe."""
+        post = await self._get_post(session, post_id)
+        bookmark = await session.scalar(
+            select(PostBookmark).where(
+                PostBookmark.post_id == post_id,
+                PostBookmark.user_id == user.id,
+            )
+        )
+        if bookmark is not None:
+            await session.delete(bookmark)
+            await session.commit()
+
+        return await self._read_one(session, user, post)
+
+    async def _get_post(self, session: AsyncSession, post_id: uuid.UUID) -> Post:
+        """Carrega a publicação com as relações necessárias para montar o card."""
+        post = await session.get(
+            Post,
+            post_id,
+            options=[selectinload(Post.user), selectinload(Post.project)],
+        )
+        if post is None:
+            raise NotFoundError("Publicação não encontrada")
+        return post
+
+    async def _read_one(self, session: AsyncSession, user: User, post: Post) -> PostRead:
+        """Monta o card atualizado de uma única publicação."""
+        return (await self._reads(session, user, [post]))[0]
+
+    async def _page(
+        self,
+        session: AsyncSession,
+        user: User,
+        statement: Select,
+        limit: int,
+    ) -> PostPage:
+        """Executa a consulta paginada por cursor e monta a página de cards."""
+        posts = list(await session.scalars(statement.limit(limit + 1)))
+        has_more = len(posts) > limit
+        page_posts = posts[:limit]
+
+        items = await self._reads(session, user, page_posts)
+        next_cursor = None
+        if has_more and page_posts:
+            last = page_posts[-1]
+            next_cursor = _encode_cursor(last.created_at, last.id)
+
+        return PostPage(items=items, next_cursor=next_cursor, has_more=has_more)
 
     async def _reads(self, session: AsyncSession, user: User, posts: list[Post]) -> list[PostRead]:
         """Monta os cards calculando contagens e flags em poucas consultas."""

@@ -37,6 +37,17 @@ async def list_posts(
     )
 
 
+@posts_router.get("/saved", response_model=PostPage)
+async def list_saved_posts(
+    current_user: CurrentUser,
+    session: DatabaseSession,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    cursor: str | None = None,
+) -> PostPage:
+    """Lista as publicações salvas apenas pelo usuário autenticado."""
+    return await social_manager.list_saved(session, current_user, limit=limit, cursor=cursor)
+
+
 @posts_router.post("", response_model=PostRead, status_code=status.HTTP_201_CREATED)
 async def create_post(
     data: PostCreate,
@@ -56,3 +67,43 @@ async def delete_post(
     """Exclui uma publicação manual do próprio usuário autenticado."""
     await social_manager.delete(session, current_user, post_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@posts_router.post("/{post_id}/like", response_model=PostRead)
+async def like_post(
+    post_id: uuid.UUID,
+    current_user: CurrentUser,
+    session: DatabaseSession,
+) -> PostRead:
+    """Curte uma publicação; repetir a ação não cria registros duplicados."""
+    return await social_manager.like(session, current_user, post_id)
+
+
+@posts_router.delete("/{post_id}/like", response_model=PostRead)
+async def unlike_post(
+    post_id: uuid.UUID,
+    current_user: CurrentUser,
+    session: DatabaseSession,
+) -> PostRead:
+    """Desfaz a curtida do usuário autenticado."""
+    return await social_manager.unlike(session, current_user, post_id)
+
+
+@posts_router.post("/{post_id}/bookmark", response_model=PostRead)
+async def save_post(
+    post_id: uuid.UUID,
+    current_user: CurrentUser,
+    session: DatabaseSession,
+) -> PostRead:
+    """Salva uma publicação; repetir a ação não cria registros duplicados."""
+    return await social_manager.save(session, current_user, post_id)
+
+
+@posts_router.delete("/{post_id}/bookmark", response_model=PostRead)
+async def unsave_post(
+    post_id: uuid.UUID,
+    current_user: CurrentUser,
+    session: DatabaseSession,
+) -> PostRead:
+    """Desfaz o salvamento do usuário autenticado."""
+    return await social_manager.unsave(session, current_user, post_id)
