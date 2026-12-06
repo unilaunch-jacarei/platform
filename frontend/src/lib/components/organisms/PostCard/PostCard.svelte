@@ -1,7 +1,17 @@
 <script lang="ts">
 	import { authorInitial, formatPostDate, postTypeLabel, type FeedPost } from '#lib/social.ts';
 
-	let { post }: { post: FeedPost } = $props();
+	let {
+		post,
+		pending,
+		onToggleLike,
+		onToggleSave
+	}: {
+		post: FeedPost;
+		pending: boolean;
+		onToggleLike: () => void;
+		onToggleSave: () => void;
+	} = $props();
 
 	const authorName = $derived(post.author.nome.trim() || post.author.email || 'Alguém');
 	const createdLabel = $derived(formatPostDate(post.created_at));
@@ -28,7 +38,28 @@
 	{/if}
 
 	<footer class="engagement">
-		<span title="Curtidas" aria-label={`${post.likes_count} curtidas`}>♥ {post.likes_count}</span>
+		<button
+			type="button"
+			class="action like"
+			class:active={post.liked}
+			disabled={pending}
+			aria-pressed={post.liked}
+			aria-label={post.liked ? `Descurtir (${post.likes_count} curtidas)` : `Curtir (${post.likes_count} curtidas)`}
+			onclick={onToggleLike}
+		>
+			♥ {post.likes_count}
+		</button>
+		<button
+			type="button"
+			class="action save"
+			class:active={post.saved}
+			disabled={pending}
+			aria-pressed={post.saved}
+			aria-label={post.saved ? 'Remover dos salvos' : 'Salvar publicação'}
+			onclick={onToggleSave}
+		>
+			🔖 {post.saved ? 'Salvo' : 'Salvar'}
+		</button>
 		<span title="Comentários" aria-label={`${post.comments_count} comentários`}
 			>💬 {post.comments_count}</span
 		>
@@ -141,6 +172,39 @@
 		padding-top: 0.7rem;
 		color: #8490ad;
 		font-size: 0.76rem;
+	}
+
+	.action {
+		display: inline-flex;
+		align-items: center;
+		border: 0;
+		border-radius: 0.55rem;
+		padding: 0.2rem 0.45rem;
+		background: transparent;
+		color: inherit;
+		cursor: pointer;
+		font: inherit;
+		transition:
+			background 0.15s,
+			color 0.15s;
+	}
+
+	.action:hover:not(:disabled) {
+		background: #1b2140;
+		color: #d9d2ff;
+	}
+
+	.action.active {
+		color: #b9a6ff;
+	}
+
+	.action.like.active {
+		color: #ff7b8a;
+	}
+
+	.action:disabled {
+		cursor: wait;
+		opacity: 0.6;
 	}
 
 	.edited {

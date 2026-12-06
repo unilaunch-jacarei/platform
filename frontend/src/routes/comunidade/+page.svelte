@@ -4,6 +4,7 @@
 	import { navigating } from '$app/state';
 	import PostCard from '#lib/components/organisms/PostCard/PostCard.svelte';
 	import PostComposer from '#lib/components/organisms/PostComposer/PostComposer.svelte';
+	import { setPostLiked, setPostSaved } from '#lib/social-api.ts';
 	import { POST_TYPE_FILTERS, type FeedPost } from '#lib/social.ts';
 	import type { PageData } from './$types';
 
@@ -15,6 +16,8 @@
 	let loadedMore = $state(false);
 	let loadingMore = $state(false);
 	let loadMoreError = $state('');
+	let postOverrides = $state<Record<string, FeedPost>>({});
+	let pendingPosts = $state<Record<string, boolean>>({});
 
 	afterNavigate(() => {
 		appended = [];
@@ -23,6 +26,8 @@
 		loadedMore = false;
 		loadingMore = false;
 		loadMoreError = '';
+		postOverrides = {};
+		pendingPosts = {};
 	});
 
 	function resetPagination() {
@@ -31,12 +36,59 @@
 		appendedHasMore = false;
 		loadedMore = false;
 		loadMoreError = '';
+		postOverrides = {};
+		pendingPosts = {};
 	}
 
-	const posts = $derived([...(data.page?.items ?? []), ...appended]);
+	const basePosts = $derived([...(data.page?.items ?? []), ...appended]);
+	const posts = $derived(basePosts.map((post) => postOverrides[post.id] ?? post));
 	const cursor = $derived(appendedCursor ?? data.page?.next_cursor ?? null);
 	const hasMore = $derived(loadedMore ? appendedHasMore : (data.page?.has_more ?? false));
 	const isBusy = $derived(navigating.to !== null || loadingMore);
+
+	function overridePost(post: FeedPost) {
+		postOverrides = { ...postOverrides, [post.id]: post };
+	}
+
+	function restorePost(postId: string) {
+		const next = { ...postOverrides };
+		delete next[postId];
+		postOverrides = next;
+	}
+
+	function setPending(postId: string, value: boolean) {
+		pendingPosts = { ...pendingPosts, [postId]: value };
+	}
+
+	async function toggleLike(post: FeedPost) {
+		if (pendingPosts[post.id]) return;
+
+		const wasLiked = post.liked;
+		setPending(post.id, true);
+		overridePost({
+			...post,
+			liked: !wasLiked,
+			likes_count: Math.max(0, post.likes_count + (wasLiked ? -1 : 1))
+		});
+
+		const updated = await setPostLiked(post.id, wasLiked);
+		if (updated) overridePost(updated);
+		else restorePost(post.id);
+		setPending(post.id, false);
+	}
+
+	async function toggleSave(post: FeedPost) {
+		if (pendingPosts[post.id]) return;
+
+		const wasSaved = post.saved;
+		setPending(post.id, true);
+		overridePost({ ...post, saved: !wasSaved });
+
+		const updated = await setPostSaved(post.id, wasSaved);
+		if (updated) overridePost(updated);
+		else restorePost(post.id);
+		setPending(post.id, false);
+	}
 
 	const activeFilter = $derived(
 		POST_TYPE_FILTERS.find((filter) => filter.value === data.activePostType) ?? null
@@ -130,7 +182,12 @@
 			{:else}
 				<div class="feed">
 					{#each posts as post (post.id)}
-						<PostCard {post} />
+						<PostCard
+							{post}
+							pending={pendingPosts[post.id] === true}
+							onToggleLike={() => toggleLike(post)}
+							onToggleSave={() => toggleSave(post)}
+						/>
 					{/each}
 				</div>
 			{/if}
