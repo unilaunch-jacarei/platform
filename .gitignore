@@ -110,3 +110,6 @@ companion/src-tauri/gen/
 
 # Referência local de design (protótipo), não versionada
 /base_estilo/
+
+# Worktrees de agentes
+.worktrees/
