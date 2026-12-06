@@ -11,6 +11,7 @@ from backend.domains.social.models import (
 from backend.domains.social.routes import posts_router
 from backend.domains.social.schemas import (
     CommentCreate,
+    CommentPage,
     CommentRead,
     PostAuthorRead,
     PostCreate,
@@ -22,6 +23,7 @@ from backend.domains.social.schemas import (
 __all__ = [
     "Comment",
     "CommentCreate",
+    "CommentPage",
     "CommentRead",
     "Post",
     "PostAuthorRead",

@@ -9,6 +9,7 @@ from backend.domains.social.manager import social_manager
 from backend.domains.social.models import PostType
 from backend.domains.social.schemas import (
     CommentCreate,
+    CommentPage,
     CommentRead,
     PostCreate,
     PostPage,
@@ -113,6 +114,20 @@ async def unsave_post(
 ) -> PostRead:
     """Desfaz o salvamento do usuário autenticado."""
     return await social_manager.unsave(session, current_user, post_id)
+
+
+@posts_router.get("/{post_id}/comments", response_model=CommentPage)
+async def list_comments(
+    post_id: uuid.UUID,
+    current_user: CurrentUser,
+    session: DatabaseSession,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    cursor: str | None = None,
+) -> CommentPage:
+    """Lista comentários de topo da publicação, com as respostas aninhadas."""
+    return await social_manager.list_comments(
+        session, current_user, post_id, limit=limit, cursor=cursor
+    )
 
 
 @posts_router.post(

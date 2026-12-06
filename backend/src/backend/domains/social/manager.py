@@ -20,6 +20,7 @@ from backend.domains.social.models import (
 )
 from backend.domains.social.schemas import (
     CommentCreate,
+    CommentPage,
     CommentRead,
     PostAuthorRead,
     PostCreate,
@@ -237,6 +238,43 @@ class SocialManager:
 
         return self._comment_to_read(reply, user, likes_count=0, liked=False)
 
+    async def list_comments(
+        self,
+        session: AsyncSession,
+        user: User,
+        post_id: uuid.UUID,
+        *,
+        limit: int,
+        cursor: str | None = None,
+    ) -> CommentPage:
+        """Lista comentários de topo por cursor, com as respostas aninhadas."""
+        await self._get_post(session, post_id)
+
+        statement = (
+            select(Comment)
+            .where(Comment.post_id == post_id, Comment.parent_id.is_(None))
+            .options(selectinload(Comment.author))
+        )
+        if cursor is not None:
+            cursor_created_at, cursor_id = _decode_cursor(cursor)
+            statement = statement.where(
+                tuple_(Comment.created_at, Comment.id) < (cursor_created_at, cursor_id)
+            )
+        statement = statement.order_by(Comment.created_at.desc(), Comment.id.desc())
+        statement = statement.limit(limit + 1)
+
+        comments = list(await session.scalars(statement))
+        has_more = len(comments) > limit
+        page_comments = comments[:limit]
+
+        items = await self._comment_reads(session, user, page_comments)
+        next_cursor = None
+        if has_more and page_comments:
+            last = page_comments[-1]
+            next_cursor = _encode_cursor(last.created_at, last.id)
+
+        return CommentPage(items=items, next_cursor=next_cursor, has_more=has_more)
+
     async def _get_post(self, session: AsyncSession, post_id: uuid.UUID) -> Post:
         """Carrega a publicação com as relações necessárias para montar o card."""
         post = await session.get(
@@ -378,6 +416,42 @@ class SocialManager:
             created_at=comment.created_at,
             updated_at=comment.updated_at,
         )
+
+    async def _comment_reads(
+        self,
+        session: AsyncSession,
+        user: User,
+        comments: list[Comment],
+    ) -> list[CommentRead]:
+        """Monta os comentários de topo com as respostas de primeiro nível."""
+        if not comments:
+            return []
+
+        top_ids = [comment.id for comment in comments]
+        replies = list(
+            await session.scalars(
+                select(Comment)
+                .where(Comment.parent_id.in_(top_ids))
+                .options(selectinload(Comment.author))
+                .order_by(Comment.created_at.asc(), Comment.id.asc())
+            )
+        )
+        replies_by_parent: dict[uuid.UUID, list[CommentRead]] = {}
+        for reply in replies:
+            replies_by_parent.setdefault(reply.parent_id, []).append(
+                self._comment_to_read(reply, reply.author, likes_count=0, liked=False)
+            )
+
+        return [
+            self._comment_to_read(
+                comment,
+                comment.author,
+                likes_count=0,
+                liked=False,
+                replies=replies_by_parent.get(comment.id, []),
+            )
+            for comment in comments
+        ]
 
 
 social_manager = SocialManager()

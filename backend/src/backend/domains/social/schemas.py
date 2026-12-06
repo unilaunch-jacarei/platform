@@ -109,3 +109,11 @@ class CommentRead(BaseModel):
         if value.tzinfo is None:
             return value.replace(tzinfo=UTC)
         return value.astimezone(UTC)
+
+
+class CommentPage(BaseModel):
+    """Página de comentários com cursor para continuar a navegação."""
+
+    items: list[CommentRead]
+    next_cursor: str | None = None
+    has_more: bool = False

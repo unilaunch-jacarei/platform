@@ -266,3 +266,121 @@ class TestCreateReply:
         )
 
         assert response.status_code == 401
+
+
+class TestListComments:
+    async def test_lista_vazia(self, comment_client):
+        token = await register(comment_client, "autor@example.com")
+        post = await create_post(comment_client, token)
+
+        response = await comment_client.get(
+            f"/api/v1/posts/{post['id']}/comments", headers=auth(token)
+        )
+
+        assert response.status_code == 200
+        body = response.json()
+        assert body["items"] == []
+        assert body["has_more"] is False
+        assert body["next_cursor"] is None
+
+    async def test_lista_mais_recente_primeiro(self, comment_client):
+        token = await register(comment_client, "autor@example.com")
+        post = await create_post(comment_client, token)
+        first = (await create_comment(comment_client, token, post["id"], "primeiro")).json()
+        second = (await create_comment(comment_client, token, post["id"], "segundo")).json()
+
+        response = await comment_client.get(
+            f"/api/v1/posts/{post['id']}/comments", headers=auth(token)
+        )
+
+        assert response.status_code == 200
+        ids = [item["id"] for item in response.json()["items"]]
+        assert ids == [second["id"], first["id"]]
+
+    async def test_respostas_aninhadas_em_ordem_cronologica(self, comment_client):
+        token = await register(comment_client, "autor@example.com")
+        post = await create_post(comment_client, token)
+        comment = (await create_comment(comment_client, token, post["id"], "topo")).json()
+        first_reply = (
+            await reply_to_comment(comment_client, token, post["id"], comment["id"], "primeira")
+        ).json()
+        second_reply = (
+            await reply_to_comment(comment_client, token, post["id"], comment["id"], "segunda")
+        ).json()
+
+        response = await comment_client.get(
+            f"/api/v1/posts/{post['id']}/comments", headers=auth(token)
+        )
+
+        items = response.json()["items"]
+        assert [item["id"] for item in items] == [comment["id"]]
+        replies = items[0]["replies"]
+        assert [reply["id"] for reply in replies] == [first_reply["id"], second_reply["id"]]
+        assert all(reply["parent_id"] == comment["id"] for reply in replies)
+        assert all(reply["replies"] == [] for reply in replies)
+
+    async def test_pagina_por_cursor_cobre_todos_sem_duplicados(self, comment_client):
+        token = await register(comment_client, "autor@example.com")
+        post = await create_post(comment_client, token)
+        created = [
+            (await create_comment(comment_client, token, post["id"], f"comentário {index}")).json()
+            for index in range(3)
+        ]
+
+        first = (
+            await comment_client.get(
+                f"/api/v1/posts/{post['id']}/comments?limit=2", headers=auth(token)
+            )
+        ).json()
+        assert len(first["items"]) == 2
+        assert first["has_more"] is True
+        assert first["next_cursor"] is not None
+
+        second = (
+            await comment_client.get(
+                f"/api/v1/posts/{post['id']}/comments?limit=2&cursor={first['next_cursor']}",
+                headers=auth(token),
+            )
+        ).json()
+        assert len(second["items"]) == 1
+        assert second["has_more"] is False
+        assert second["next_cursor"] is None
+
+        seen = [item["id"] for item in first["items"] + second["items"]]
+        assert len(seen) == len(set(seen))
+        assert set(seen) == {comment["id"] for comment in created}
+
+    async def test_cursor_invalido_retorna_422(self, comment_client):
+        token = await register(comment_client, "autor@example.com")
+        post = await create_post(comment_client, token)
+
+        response = await comment_client.get(
+            f"/api/v1/posts/{post['id']}/comments?cursor=invalido", headers=auth(token)
+        )
+
+        assert response.status_code == 422
+
+    async def test_limit_invalido_retorna_422(self, comment_client):
+        token = await register(comment_client, "autor@example.com")
+        post = await create_post(comment_client, token)
+
+        response = await comment_client.get(
+            f"/api/v1/posts/{post['id']}/comments?limit=0", headers=auth(token)
+        )
+
+        assert response.status_code == 422
+
+    async def test_post_inexistente_retorna_404(self, comment_client):
+        token = await register(comment_client, "autor@example.com")
+
+        response = await comment_client.get(
+            f"/api/v1/posts/{uuid.uuid4()}/comments", headers=auth(token)
+        )
+
+        assert response.status_code == 404
+        assert response.json()["code"] == "not_found"
+
+    async def test_listar_exige_autenticacao(self, comment_client):
+        response = await comment_client.get(f"/api/v1/posts/{uuid.uuid4()}/comments")
+
+        assert response.status_code == 401
