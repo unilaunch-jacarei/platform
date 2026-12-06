@@ -72,3 +72,40 @@ class PostPage(BaseModel):
     items: list[PostRead]
     next_cursor: str | None = None
     has_more: bool = False
+
+
+class CommentCreate(BaseModel):
+    """Entrada para um comentário de topo ou uma resposta."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    content: str = Field(min_length=1, max_length=2000)
+
+    @field_validator("content", mode="before")
+    @classmethod
+    def normalize_content(cls, value: object) -> object:
+        if not isinstance(value, str):
+            return value
+        return " ".join(value.split())
+
+
+class CommentRead(BaseModel):
+    """Comentário com autor, engajamento e respostas de primeiro nível."""
+
+    id: uuid.UUID
+    post_id: uuid.UUID
+    parent_id: uuid.UUID | None
+    content: str
+    author: PostAuthorRead
+    likes_count: int
+    liked: bool
+    replies: list["CommentRead"] = Field(default_factory=list)
+    created_at: datetime
+    updated_at: datetime
+
+    @field_validator("created_at", "updated_at")
+    @classmethod
+    def normalize_datetime(cls, value: datetime) -> datetime:
+        if value.tzinfo is None:
+            return value.replace(tzinfo=UTC)
+        return value.astimezone(UTC)

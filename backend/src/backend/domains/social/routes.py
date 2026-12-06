@@ -7,7 +7,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from backend.database import get_db
 from backend.domains.social.manager import social_manager
 from backend.domains.social.models import PostType
-from backend.domains.social.schemas import PostCreate, PostPage, PostRead
+from backend.domains.social.schemas import (
+    CommentCreate,
+    CommentRead,
+    PostCreate,
+    PostPage,
+    PostRead,
+)
 from backend.domains.usuarios.auth import current_active_user
 from backend.domains.usuarios.models import User
 
@@ -107,3 +113,34 @@ async def unsave_post(
 ) -> PostRead:
     """Desfaz o salvamento do usuário autenticado."""
     return await social_manager.unsave(session, current_user, post_id)
+
+
+@posts_router.post(
+    "/{post_id}/comments",
+    response_model=CommentRead,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_comment(
+    post_id: uuid.UUID,
+    data: CommentCreate,
+    current_user: CurrentUser,
+    session: DatabaseSession,
+) -> CommentRead:
+    """Comenta em uma publicação existente."""
+    return await social_manager.create_comment(session, current_user, post_id, data)
+
+
+@posts_router.post(
+    "/{post_id}/comments/{comment_id}/reply",
+    response_model=CommentRead,
+    status_code=status.HTTP_201_CREATED,
+)
+async def reply_comment(
+    post_id: uuid.UUID,
+    comment_id: uuid.UUID,
+    data: CommentCreate,
+    current_user: CurrentUser,
+    session: DatabaseSession,
+) -> CommentRead:
+    """Responde um comentário de topo da mesma publicação."""
+    return await social_manager.create_reply(session, current_user, post_id, comment_id, data)

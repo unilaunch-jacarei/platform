@@ -19,6 +19,8 @@ from backend.domains.social.models import (
     PostType,
 )
 from backend.domains.social.schemas import (
+    CommentCreate,
+    CommentRead,
     PostAuthorRead,
     PostCreate,
     PostPage,
@@ -184,6 +186,57 @@ class SocialManager:
 
         return await self._read_one(session, user, post)
 
+    async def create_comment(
+        self,
+        session: AsyncSession,
+        user: User,
+        post_id: uuid.UUID,
+        data: CommentCreate,
+    ) -> CommentRead:
+        """Cria um comentário de topo em uma publicação existente."""
+        post = await self._get_post(session, post_id)
+        comment = Comment(
+            post_id=post.id,
+            author_id=user.id,
+            parent_id=None,
+            content=data.content,
+        )
+        session.add(comment)
+        await session.commit()
+        await session.refresh(comment)
+
+        return self._comment_to_read(comment, user, likes_count=0, liked=False)
+
+    async def create_reply(
+        self,
+        session: AsyncSession,
+        user: User,
+        post_id: uuid.UUID,
+        comment_id: uuid.UUID,
+        data: CommentCreate,
+    ) -> CommentRead:
+        """Responde um comentário de topo da mesma publicação."""
+        await self._get_post(session, post_id)
+        parent = await session.get(Comment, comment_id)
+        if parent is None:
+            raise NotFoundError("Comentário não encontrado")
+        if parent.post_id != post_id:
+            raise UnprocessableEntityError("Comentário respondido pertence a outra publicação")
+        if parent.parent_id is not None:
+            raise UnprocessableEntityError("Não é possível responder a uma resposta")
+
+        reply = Comment(
+            post_id=parent.post_id,
+            author_id=user.id,
+            parent_id=parent.id,
+            content=data.content,
+        )
+        session.add(reply)
+        await session.commit()
+        await session.refresh(reply)
+
+        return self._comment_to_read(reply, user, likes_count=0, liked=False)
+
     async def _get_post(self, session: AsyncSession, post_id: uuid.UUID) -> Post:
         """Carrega a publicação com as relações necessárias para montar o card."""
         post = await session.get(
@@ -302,6 +355,28 @@ class SocialManager:
             saved=saved,
             created_at=post.created_at,
             updated_at=post.updated_at,
+        )
+
+    @staticmethod
+    def _comment_to_read(
+        comment: Comment,
+        author: User,
+        *,
+        likes_count: int,
+        liked: bool,
+        replies: list[CommentRead] | None = None,
+    ) -> CommentRead:
+        return CommentRead(
+            id=comment.id,
+            post_id=comment.post_id,
+            parent_id=comment.parent_id,
+            content=comment.content,
+            author=PostAuthorRead.model_validate(author),
+            likes_count=likes_count,
+            liked=liked,
+            replies=replies or [],
+            created_at=comment.created_at,
+            updated_at=comment.updated_at,
         )
 
 
