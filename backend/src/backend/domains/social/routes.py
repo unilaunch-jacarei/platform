@@ -7,11 +7,19 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from backend.database import get_db
 from backend.domains.social.manager import social_manager
 from backend.domains.social.models import PostType
-from backend.domains.social.schemas import PostCreate, PostPage, PostRead
+from backend.domains.social.schemas import (
+    CommentCreate,
+    CommentPage,
+    CommentRead,
+    PostCreate,
+    PostPage,
+    PostRead,
+)
 from backend.domains.usuarios.auth import current_active_user
 from backend.domains.usuarios.models import User
 
 posts_router = APIRouter(prefix="/posts", tags=["posts"])
+comments_router = APIRouter(prefix="/comments", tags=["comments"])
 
 CurrentUser = Annotated[User, Depends(current_active_user)]
 DatabaseSession = Annotated[AsyncSession, Depends(get_db)]
@@ -107,3 +115,68 @@ async def unsave_post(
 ) -> PostRead:
     """Desfaz o salvamento do usuário autenticado."""
     return await social_manager.unsave(session, current_user, post_id)
+
+
+@posts_router.get("/{post_id}/comments", response_model=CommentPage)
+async def list_comments(
+    post_id: uuid.UUID,
+    current_user: CurrentUser,
+    session: DatabaseSession,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    cursor: str | None = None,
+) -> CommentPage:
+    """Lista comentários de topo da publicação, com as respostas aninhadas."""
+    return await social_manager.list_comments(
+        session, current_user, post_id, limit=limit, cursor=cursor
+    )
+
+
+@posts_router.post(
+    "/{post_id}/comments",
+    response_model=CommentRead,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_comment(
+    post_id: uuid.UUID,
+    data: CommentCreate,
+    current_user: CurrentUser,
+    session: DatabaseSession,
+) -> CommentRead:
+    """Comenta em uma publicação existente."""
+    return await social_manager.create_comment(session, current_user, post_id, data)
+
+
+@posts_router.post(
+    "/{post_id}/comments/{comment_id}/reply",
+    response_model=CommentRead,
+    status_code=status.HTTP_201_CREATED,
+)
+async def reply_comment(
+    post_id: uuid.UUID,
+    comment_id: uuid.UUID,
+    data: CommentCreate,
+    current_user: CurrentUser,
+    session: DatabaseSession,
+) -> CommentRead:
+    """Responde um comentário de topo da mesma publicação."""
+    return await social_manager.create_reply(session, current_user, post_id, comment_id, data)
+
+
+@comments_router.post("/{comment_id}/like", response_model=CommentRead)
+async def like_comment(
+    comment_id: uuid.UUID,
+    current_user: CurrentUser,
+    session: DatabaseSession,
+) -> CommentRead:
+    """Curte um comentário; repetir a ação não cria registros duplicados."""
+    return await social_manager.like_comment(session, current_user, comment_id)
+
+
+@comments_router.delete("/{comment_id}/like", response_model=CommentRead)
+async def unlike_comment(
+    comment_id: uuid.UUID,
+    current_user: CurrentUser,
+    session: DatabaseSession,
+) -> CommentRead:
+    """Desfaz a curtida do comentário."""
+    return await social_manager.unlike_comment(session, current_user, comment_id)

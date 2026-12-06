@@ -1,6 +1,7 @@
 from backend.domains.social.manager import SocialManager, social_manager
 from backend.domains.social.models import (
     Comment,
+    CommentLike,
     Post,
     PostAuthorType,
     PostBookmark,
@@ -8,8 +9,11 @@ from backend.domains.social.models import (
     PostLike,
     PostType,
 )
-from backend.domains.social.routes import posts_router
+from backend.domains.social.routes import comments_router, posts_router
 from backend.domains.social.schemas import (
+    CommentCreate,
+    CommentPage,
+    CommentRead,
     PostAuthorRead,
     PostCreate,
     PostPage,
@@ -19,6 +23,10 @@ from backend.domains.social.schemas import (
 
 __all__ = [
     "Comment",
+    "CommentCreate",
+    "CommentLike",
+    "CommentPage",
+    "CommentRead",
     "Post",
     "PostAuthorRead",
     "PostAuthorType",
@@ -31,6 +39,7 @@ __all__ = [
     "PostRead",
     "PostType",
     "SocialManager",
+    "comments_router",
     "posts_router",
     "social_manager",
 ]

@@ -115,7 +115,13 @@ def test_feed_migration_sobre_base_das_sprints_anteriores(tmp_path: Path) -> Non
 
     with sqlite3.connect(database) as connection:
         tables = _tables(connection)
-        assert {"posts", "comments", "post_likes", "post_bookmarks"} <= tables
+        assert {
+            "posts",
+            "comments",
+            "post_likes",
+            "post_bookmarks",
+            "comment_likes",
+        } <= tables
 
         # Dados das sprints anteriores preservados pela migração.
         assert _count(connection, "usuarios") == 1
@@ -138,12 +144,15 @@ def test_feed_migration_sobre_base_das_sprints_anteriores(tmp_path: Path) -> Non
         assert frozenset({"post_id", "user_id"}) in _unique_index_columns(
             connection, "post_bookmarks"
         )
+        assert frozenset({"comment_id", "user_id"}) in _unique_index_columns(
+            connection, "comment_likes"
+        )
 
     # O downgrade remove as tabelas/índices do feed e mantém os dados anteriores.
     run_alembic(database, "downgrade", "0015_badge_appearance")
     with sqlite3.connect(database) as connection:
         tables = _tables(connection)
-        assert not ({"posts", "comments", "post_likes", "post_bookmarks"} & tables)
+        assert not ({"posts", "comments", "post_likes", "post_bookmarks", "comment_likes"} & tables)
         assert "ix_posts_post_type_created_at" not in {
             row[0]
             for row in connection.execute("SELECT name FROM sqlite_master WHERE type = 'index'")

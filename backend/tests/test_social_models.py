@@ -11,6 +11,7 @@ import backend.domains.boards.models  # noqa: F401 — registra Board nas FKs
 from backend.database import Base
 from backend.domains.social.models import (
     Comment,
+    CommentLike,
     Post,
     PostAuthorType,
     PostBookmark,
@@ -20,7 +21,7 @@ from backend.domains.social.models import (
 )
 from backend.domains.usuarios.models import User
 
-SOCIAL_TABLES = {"posts", "comments", "post_likes", "post_bookmarks"}
+SOCIAL_TABLES = {"posts", "comments", "post_likes", "post_bookmarks", "comment_likes"}
 
 
 def _check_names(table_name: str) -> set[str]:
@@ -108,6 +109,11 @@ class TestSchema:
             "uq_post_bookmarks_post_user": {"post_id", "user_id"}
         }
 
+    def test_curtida_de_comentario_unica_por_usuario(self) -> None:
+        assert _unique_by_name("comment_likes") == {
+            "uq_comment_likes_comment_user": {"comment_id", "user_id"}
+        }
+
     def test_foreign_keys_e_cascatas(self) -> None:
         expected = {
             ("posts", "user_id"): ("usuarios.id", "CASCADE"),
@@ -119,6 +125,8 @@ class TestSchema:
             ("post_likes", "user_id"): ("usuarios.id", "CASCADE"),
             ("post_bookmarks", "post_id"): ("posts.id", "CASCADE"),
             ("post_bookmarks", "user_id"): ("usuarios.id", "CASCADE"),
+            ("comment_likes", "comment_id"): ("comments.id", "CASCADE"),
+            ("comment_likes", "user_id"): ("usuarios.id", "CASCADE"),
         }
         for (table, column), (target, ondelete) in expected.items():
             foreign_key = _foreign_key(table, column)
@@ -186,6 +194,21 @@ class TestConstraints:
             await social_session.commit()
         await social_session.rollback()
 
+    async def test_curtida_de_comentario_duplicada_e_rejeitada(self, social_session) -> None:
+        user = await _user(social_session)
+        post = await _post(social_session, user)
+        comment = Comment(post_id=post.id, author_id=user.id, content="c")
+        social_session.add(comment)
+        await social_session.commit()
+        await social_session.refresh(comment)
+        social_session.add(CommentLike(comment_id=comment.id, user_id=user.id))
+        await social_session.commit()
+
+        social_session.add(CommentLike(comment_id=comment.id, user_id=user.id))
+        with pytest.raises(IntegrityError):
+            await social_session.commit()
+        await social_session.rollback()
+
     async def test_autoria_invalida_e_rejeitada(self, social_session) -> None:
         user = await _user(social_session)
         social_session.add(Post(user_id=user.id, content="x", author_type="bot"))
@@ -245,21 +268,41 @@ class TestConstraints:
     async def test_excluir_post_remove_comentarios_e_interacoes(self, social_session) -> None:
         user = await _user(social_session)
         post = await _post(social_session, user)
+        comment = Comment(post_id=post.id, author_id=user.id, content="c")
         social_session.add_all(
             [
-                Comment(post_id=post.id, author_id=user.id, content="c"),
+                comment,
                 PostLike(post_id=post.id, user_id=user.id),
                 PostBookmark(post_id=post.id, user_id=user.id),
             ]
         )
         await social_session.commit()
+        await social_session.refresh(comment)
+        social_session.add(CommentLike(comment_id=comment.id, user_id=user.id))
+        await social_session.commit()
 
         await social_session.delete(post)
         await social_session.commit()
 
-        for model in (Comment, PostLike, PostBookmark):
+        for model in (Comment, PostLike, PostBookmark, CommentLike):
             total = await social_session.scalar(select(func.count()).select_from(model))
             assert total == 0, model.__name__
+
+    async def test_excluir_comentario_remove_curtidas(self, social_session) -> None:
+        user = await _user(social_session)
+        post = await _post(social_session, user)
+        comment = Comment(post_id=post.id, author_id=user.id, content="c")
+        social_session.add(comment)
+        await social_session.commit()
+        await social_session.refresh(comment)
+        social_session.add(CommentLike(comment_id=comment.id, user_id=user.id))
+        await social_session.commit()
+
+        await social_session.delete(comment)
+        await social_session.commit()
+
+        total = await social_session.scalar(select(func.count()).select_from(CommentLike))
+        assert total == 0
 
     async def test_remover_autor_remove_publicacoes(self, social_session) -> None:
         user = await _user(social_session)
