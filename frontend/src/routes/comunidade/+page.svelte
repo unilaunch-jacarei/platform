@@ -36,7 +36,6 @@
 		loadingMore = false;
 		loadMoreError = '';
 		postOverrides = {};
-		pendingPosts = {};
 		postErrors = {};
 	});
 
@@ -47,7 +46,6 @@
 		loadedMore = false;
 		loadMoreError = '';
 		postOverrides = {};
-		pendingPosts = {};
 		postErrors = {};
 	}
 
