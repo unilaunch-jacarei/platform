@@ -117,6 +117,7 @@ class TestCreate:
         assert body["liked"] is False
         assert body["saved"] is False
         assert body["is_edited"] is False
+        assert body["is_own"] is True
 
     async def test_publica_com_projeto(self, post_client):
         token = await register(post_client, "autor@example.com")
@@ -256,6 +257,27 @@ class TestList:
         body = response.json()["items"]
         assert len(body) == 1
         assert body[0]["post_type"] == "task"
+        assert body[0]["is_own"] is False
+
+    async def test_filtro_por_tipo_preserva_publicacao_propria(self, post_client):
+        token = await register(post_client, "autor@example.com")
+        await create_post(post_client, token, "manual")
+
+        response = await post_client.get("/api/v1/posts?post_type=status", headers=auth(token))
+
+        body = response.json()["items"]
+        assert len(body) == 1
+        assert body[0]["post_type"] == "status"
+        assert body[0]["is_own"] is True
+
+    async def test_publicacao_propria_na_timeline_e_minha(self, post_client):
+        token = await register(post_client, "autor@example.com")
+        await create_post(post_client, token, "minha publicação")
+
+        body = (await post_client.get("/api/v1/posts", headers=auth(token))).json()["items"]
+
+        assert len(body) == 1
+        assert body[0]["is_own"] is True
 
     async def test_lista_filtra_por_projeto(self, post_client):
         token = await register(post_client, "autor@example.com")
@@ -270,6 +292,62 @@ class TestList:
         body = response.json()["items"]
         assert len(body) == 1
         assert body[0]["project_id"] == board["id"]
+
+    async def test_publicacao_de_outro_usuario_nao_e_minha(self, post_client):
+        owner = await register(post_client, "owner@example.com")
+        other = await register(post_client, "other@example.com")
+        await create_post(post_client, owner, "post do owner")
+
+        body = (await post_client.get("/api/v1/posts", headers=auth(other))).json()["items"]
+
+        assert len(body) == 1
+        assert body[0]["is_own"] is False
+
+    async def test_publicacao_automatica_sobre_o_usuario_autenticado_nao_e_minha(self, post_client):
+        token = await register(post_client, "autor@example.com")
+        author_id = await user_id_for(post_client, "autor@example.com")
+
+        async with post_client.session_factory() as session:
+            session.add(
+                Post(
+                    user_id=uuid.UUID(author_id),
+                    author_type="system",
+                    post_type="task",
+                    content="task concluída",
+                    event_type="task",
+                    event_id=uuid.uuid4(),
+                )
+            )
+            await session.commit()
+
+        body = (await post_client.get("/api/v1/posts", headers=auth(token))).json()["items"]
+
+        assert len(body) == 1
+        assert body[0]["author"]["id"] == author_id
+        assert body[0]["is_own"] is False
+
+    async def test_publicacao_automatica_sobre_outra_pessoa_nao_e_minha(self, post_client):
+        token = await register(post_client, "autor@example.com")
+        await register(post_client, "outro@example.com")
+        other_id = await user_id_for(post_client, "outro@example.com")
+
+        async with post_client.session_factory() as session:
+            session.add(
+                Post(
+                    user_id=uuid.UUID(other_id),
+                    author_type="system",
+                    post_type="badge",
+                    content="badge conquistada",
+                    event_type="badge",
+                    event_id=uuid.uuid4(),
+                )
+            )
+            await session.commit()
+
+        body = (await post_client.get("/api/v1/posts", headers=auth(token))).json()["items"]
+
+        assert len(body) == 1
+        assert body[0]["is_own"] is False
 
     async def test_lista_tem_mais_e_cursor(self, post_client):
         token = await register(post_client, "autor@example.com")
@@ -423,6 +501,7 @@ class TestLike:
         assert body["likes_count"] == 1
         assert body["liked"] is True
         assert body["saved"] is False
+        assert body["is_own"] is True
 
     async def test_curtir_repetido_nao_duplica(self, post_client):
         token = await register(post_client, "autor@example.com")
@@ -514,6 +593,7 @@ class TestSave:
         assert body["saved"] is True
         assert body["liked"] is False
         assert body["likes_count"] == 0
+        assert body["is_own"] is True
 
     async def test_salvar_repetido_nao_duplica(self, post_client):
         token = await register(post_client, "autor@example.com")
@@ -621,11 +701,26 @@ class TestSavedList:
         items = response.json()["items"]
         assert [item["id"] for item in items] == [owner_post["id"]]
         assert items[0]["saved"] is True
+        assert items[0]["is_own"] is True
 
         other_items = (await post_client.get("/api/v1/posts/saved", headers=auth(other))).json()[
             "items"
         ]
         assert [item["id"] for item in other_items] == [other_post["id"]]
+
+    async def test_lista_salvos_marca_publicacao_de_outra_pessoa_como_nao_minha(self, post_client):
+        owner = await register(post_client, "owner@example.com")
+        other = await register(post_client, "other@example.com")
+        own_post = (await create_post(post_client, owner, "post do owner")).json()
+        other_post = (await create_post(post_client, other, "post do other")).json()
+        await post_client.post(f"/api/v1/posts/{own_post['id']}/bookmark", headers=auth(owner))
+        await post_client.post(f"/api/v1/posts/{other_post['id']}/bookmark", headers=auth(owner))
+
+        items = (await post_client.get("/api/v1/posts/saved", headers=auth(owner))).json()["items"]
+
+        by_id = {item["id"]: item for item in items}
+        assert by_id[own_post["id"]]["is_own"] is True
+        assert by_id[other_post["id"]]["is_own"] is False
 
     async def test_curtir_nao_aparece_como_salvamento(self, post_client):
         token = await register(post_client, "autor@example.com")

@@ -126,6 +126,7 @@ class TestCreateComment:
         }
         assert body["likes_count"] == 0
         assert body["liked"] is False
+        assert body["is_own"] is True
         assert body["replies"] == []
         assert body["created_at"]
 
@@ -209,6 +210,7 @@ class TestCreateReply:
         assert body["content"] == "Uma resposta"
         assert body["post_id"] == post["id"]
         assert body["parent_id"] == comment["id"]
+        assert body["is_own"] is True
         assert body["replies"] == []
 
     async def test_nao_responde_a_uma_resposta(self, comment_client):
@@ -320,6 +322,49 @@ class TestListComments:
         assert all(reply["parent_id"] == comment["id"] for reply in replies)
         assert all(reply["replies"] == [] for reply in replies)
 
+    async def test_comentarios_proprios_e_de_outros_na_listagem(self, comment_client):
+        owner = await register(comment_client, "owner@example.com")
+        other = await register(comment_client, "other@example.com")
+        post = await create_post(comment_client, owner)
+        own_comment = (await create_comment(comment_client, owner, post["id"], "meu")).json()
+        other_comment = (await create_comment(comment_client, other, post["id"], "de outro")).json()
+
+        response = await comment_client.get(
+            f"/api/v1/posts/{post['id']}/comments", headers=auth(owner)
+        )
+
+        assert response.status_code == 200
+        by_id = {item["id"]: item for item in response.json()["items"]}
+        assert by_id[own_comment["id"]]["is_own"] is True
+        assert by_id[other_comment["id"]]["is_own"] is False
+        assert by_id[other_comment["id"]]["author"] == {
+            "id": await user_id_for(comment_client, "other@example.com"),
+            "nome": "other",
+            "email": "other@example.com",
+        }
+
+    async def test_respostas_proprias_e_de_outros_na_listagem_aninhada(self, comment_client):
+        owner = await register(comment_client, "owner@example.com")
+        other = await register(comment_client, "other@example.com")
+        post = await create_post(comment_client, owner)
+        comment = (await create_comment(comment_client, owner, post["id"], "topo")).json()
+        own_reply = (
+            await reply_to_comment(comment_client, owner, post["id"], comment["id"], "minha")
+        ).json()
+        other_reply = (
+            await reply_to_comment(comment_client, other, post["id"], comment["id"], "de outro")
+        ).json()
+
+        response = await comment_client.get(
+            f"/api/v1/posts/{post['id']}/comments", headers=auth(owner)
+        )
+
+        assert response.status_code == 200
+        replies = response.json()["items"][0]["replies"]
+        by_id = {reply["id"]: reply for reply in replies}
+        assert by_id[own_reply["id"]]["is_own"] is True
+        assert by_id[other_reply["id"]]["is_own"] is False
+
     async def test_pagina_por_cursor_cobre_todos_sem_duplicados(self, comment_client):
         token = await register(comment_client, "autor@example.com")
         post = await create_post(comment_client, token)
@@ -401,6 +446,7 @@ class TestCommentLike:
         body = response.json()
         assert body["likes_count"] == 1
         assert body["liked"] is True
+        assert body["is_own"] is True
         assert body["replies"] == []
 
     async def test_curtir_repetido_nao_duplica(self, comment_client):
@@ -483,6 +529,21 @@ class TestCommentLike:
         assert listing["items"][0]["liked"] is True
         assert listing["items"][0]["replies"][0]["likes_count"] == 1
         assert listing["items"][0]["replies"][0]["liked"] is True
+
+    async def test_curtir_comentario_de_outro_nao_marca_como_proprio(self, comment_client):
+        owner = await register(comment_client, "owner@example.com")
+        other = await register(comment_client, "other@example.com")
+        post = await create_post(comment_client, owner)
+        comment = (await create_comment(comment_client, owner, post["id"])).json()
+
+        response = await comment_client.post(
+            f"/api/v1/comments/{comment['id']}/like", headers=auth(other)
+        )
+
+        assert response.status_code == 200, response.text
+        body = response.json()
+        assert body["liked"] is True
+        assert body["is_own"] is False
 
     async def test_curtir_comentario_inexistente_retorna_404(self, comment_client):
         token = await register(comment_client, "autor@example.com")

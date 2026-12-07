@@ -1,11 +1,14 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import {
+		authorDisplayName,
 		authorInitial,
 		commentContentError,
+		createOptimisticComment,
 		formatPostDate,
 		MAX_COMMENT_CONTENT,
-		type CommentItem
+		type CommentItem,
+		type FeedAuthor
 	} from '#lib/social.ts';
 	import {
 		createComment,
@@ -13,16 +16,17 @@
 		fetchComments,
 		setCommentLiked
 	} from '#lib/social-api.ts';
+	import OwnBadge from '#lib/components/atoms/OwnBadge/OwnBadge.svelte';
 
 	let {
 		postId,
+		authenticatedUser,
 		onCommentsChanged
 	}: {
 		postId: string;
+		authenticatedUser: FeedAuthor;
 		onCommentsChanged: (delta: number) => void;
 	} = $props();
-
-	const SELF_AUTHOR = { id: '', nome: 'Você', email: '' };
 
 	let comments = $state<CommentItem[]>([]);
 	let cursor = $state<string | null>(null);
@@ -94,19 +98,14 @@
 	}
 
 	function optimisticComment(parentId: string | null, content: string): CommentItem {
-		const now = new Date().toISOString();
-		return {
+		return createOptimisticComment({
 			id: `pending-${crypto.randomUUID()}`,
-			post_id: postId,
-			parent_id: parentId,
+			postId,
+			parentId,
 			content,
-			author: SELF_AUTHOR,
-			likes_count: 0,
-			liked: false,
-			replies: [],
-			created_at: now,
-			updated_at: now
-		};
+			author: authenticatedUser,
+			createdAt: new Date().toISOString()
+		});
 	}
 
 	async function submitComment(event: SubmitEvent) {
@@ -233,7 +232,8 @@
 							<span class="avatar" aria-hidden="true">{authorInitial(comment.author)}</span>
 							<div class="comment-main">
 								<header class="comment-head">
-									<strong>{comment.author.nome.trim() || comment.author.email || 'Você'}</strong>
+									<strong>{authorDisplayName(comment.author)}</strong>
+									{#if comment.is_own}<OwnBadge />{/if}
 									<time datetime={comment.created_at}>{formatPostDate(comment.created_at)}</time>
 								</header>
 								<p class="comment-content">{comment.content}</p>
@@ -266,7 +266,8 @@
 													<span class="avatar small" aria-hidden="true">{authorInitial(reply.author)}</span>
 													<div class="comment-main">
 														<header class="comment-head">
-															<strong>{reply.author.nome.trim() || reply.author.email || 'Você'}</strong>
+															<strong>{authorDisplayName(reply.author)}</strong>
+															{#if reply.is_own}<OwnBadge />{/if}
 															<time datetime={reply.created_at}>{formatPostDate(reply.created_at)}</time>
 														</header>
 														<p class="comment-content">{reply.content}</p>

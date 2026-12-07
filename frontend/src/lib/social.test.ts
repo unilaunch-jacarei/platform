@@ -1,7 +1,9 @@
 import { describe, expect, test } from 'bun:test';
 import {
+	authorDisplayName,
 	authorInitial,
 	commentContentError,
+	createOptimisticComment,
 	formatPostDate,
 	MAX_COMMENT_CONTENT,
 	MAX_POST_CONTENT,
@@ -111,6 +113,27 @@ describe('parsePost', () => {
 		expect(parsePost({ ...postPayload(), author: { id: 1 } })).toBeNull();
 		expect(parsePost({ ...postPayload(), post_type: 'memes' })).toBeNull();
 	});
+
+	test('lê is_own verdadeiro', () => {
+		expect(parsePost(postPayload({ is_own: true }))?.is_own).toBe(true);
+	});
+
+	test('lê is_own falso', () => {
+		expect(parsePost(postPayload({ is_own: false }))?.is_own).toBe(false);
+	});
+
+	test('normaliza is_own ausente para falso', () => {
+		const payload = postPayload();
+		delete payload.is_own;
+
+		expect(parsePost(payload)?.is_own).toBe(false);
+	});
+
+	test('normaliza is_own malformado para falso', () => {
+		for (const value of ['sim', 1, null, {}, []]) {
+			expect(parsePost(postPayload({ is_own: value }))?.is_own).toBe(false);
+		}
+	});
 });
 
 describe('parsePostType', () => {
@@ -134,6 +157,24 @@ describe('postTypeLabel', () => {
 		expect(postTypeLabel('badge')).toBe('Badge conquistada');
 		expect(postTypeLabel('project')).toBe('Atualização de projeto');
 		expect(postTypeLabel('validation')).toBe('Validação de horas');
+	});
+});
+
+describe('authorDisplayName', () => {
+	test('usa o nome aparado', () => {
+		expect(authorDisplayName({ id: '1', nome: '  Ana Souza  ', email: 'ana@example.com' })).toBe(
+			'Ana Souza'
+		);
+	});
+
+	test('cai para o e-mail aparado quando não há nome', () => {
+		expect(authorDisplayName({ id: '1', nome: '   ', email: '  bruno@example.com ' })).toBe(
+			'bruno@example.com'
+		);
+	});
+
+	test('usa "Pessoa da comunidade" quando não há nome nem e-mail', () => {
+		expect(authorDisplayName({ id: '1', nome: '  ', email: '' })).toBe('Pessoa da comunidade');
 	});
 });
 
@@ -263,6 +304,61 @@ describe('parseComment', () => {
 		expect(parseComment({ ...commentPayload(), created_at: undefined })).toBeNull();
 		expect(parseComment({ ...commentPayload(), author: null })).toBeNull();
 	});
+
+	test('lê is_own verdadeiro no comentário e nas respostas', () => {
+		const comment = parseComment(
+			commentPayload({
+				is_own: true,
+				replies: [
+					commentPayload({ id: 'reply-1', parent_id: 'comment-1', is_own: true })
+				]
+			})
+		);
+
+		expect(comment?.is_own).toBe(true);
+		expect(comment?.replies[0].is_own).toBe(true);
+	});
+
+	test('lê is_own falso no comentário e nas respostas', () => {
+		const comment = parseComment(
+			commentPayload({
+				is_own: false,
+				replies: [
+					commentPayload({ id: 'reply-1', parent_id: 'comment-1', is_own: false })
+				]
+			})
+		);
+
+		expect(comment?.is_own).toBe(false);
+		expect(comment?.replies[0].is_own).toBe(false);
+	});
+
+	test('normaliza is_own ausente para falso no comentário e nas respostas', () => {
+		const comment = parseComment(
+			commentPayload({
+				replies: [commentPayload({ id: 'reply-1', parent_id: 'comment-1' })]
+			})
+		);
+
+		expect(comment?.is_own).toBe(false);
+		expect(comment?.replies[0].is_own).toBe(false);
+	});
+
+	test('normaliza is_own malformado para falso no comentário e nas respostas', () => {
+		for (const value of ['sim', 1, null, {}, []]) {
+			const comment = parseComment(
+				commentPayload({
+					is_own: value,
+					replies: [
+						commentPayload({ id: 'reply-1', parent_id: 'comment-1', is_own: value })
+					]
+				})
+			);
+
+			expect(comment?.is_own).toBe(false);
+			expect(comment?.replies[0].is_own).toBe(false);
+		}
+	});
 });
 
 describe('parseCommentPage', () => {
@@ -290,6 +386,47 @@ describe('parseCommentPage', () => {
 		expect(parseCommentPage(null)).toBeNull();
 		expect(parseCommentPage({})).toBeNull();
 		expect(parseCommentPage({ items: 'nada' })).toBeNull();
+	});
+});
+
+describe('createOptimisticComment', () => {
+	test('nasce com a identidade do usuário autenticado e is_own', () => {
+		const comment = createOptimisticComment({
+			id: 'pending-1',
+			postId: 'post-1',
+			parentId: null,
+			content: 'Olá',
+			author: { id: 'user-7', nome: 'Ana', email: 'ana@example.com' },
+			createdAt: '2026-12-06T11:00:00Z'
+		});
+
+		expect(comment).toMatchObject({
+			id: 'pending-1',
+			post_id: 'post-1',
+			parent_id: null,
+			content: 'Olá',
+			author: { id: 'user-7', nome: 'Ana', email: 'ana@example.com' },
+			likes_count: 0,
+			liked: false,
+			is_own: true,
+			replies: [],
+			created_at: '2026-12-06T11:00:00Z',
+			updated_at: '2026-12-06T11:00:00Z'
+		});
+	});
+
+	test('usa o comentário pai como parent_id nas respostas', () => {
+		const reply = createOptimisticComment({
+			id: 'pending-2',
+			postId: 'post-1',
+			parentId: 'comment-1',
+			content: 'Resposta',
+			author: { id: 'user-7', nome: 'Ana', email: 'ana@example.com' },
+			createdAt: '2026-12-06T11:00:00Z'
+		});
+
+		expect(reply.parent_id).toBe('comment-1');
+		expect(reply.is_own).toBe(true);
 	});
 });
 

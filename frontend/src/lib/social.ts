@@ -28,6 +28,7 @@ export type FeedPost = {
 	comments_count: number;
 	liked: boolean;
 	saved: boolean;
+	is_own: boolean;
 	created_at: string;
 	updated_at: string;
 };
@@ -122,6 +123,7 @@ export function parsePost(value: unknown): FeedPost | null {
 		comments_count: asCount(post.comments_count),
 		liked: post.liked === true,
 		saved: post.saved === true,
+		is_own: post.is_own === true,
 		created_at: post.created_at,
 		updated_at: typeof post.updated_at === 'string' ? post.updated_at : post.created_at
 	};
@@ -143,6 +145,10 @@ export function parseFeedPage(value: unknown): FeedPage | null {
 
 export function postTypeLabel(type: PostType): string {
 	return POST_TYPE_LABELS[type];
+}
+
+export function authorDisplayName(author: FeedAuthor): string {
+	return author.nome.trim() || author.email.trim() || 'Pessoa da comunidade';
 }
 
 export function authorInitial(author: FeedAuthor): string {
@@ -193,6 +199,7 @@ export type CommentItem = {
 	author: FeedAuthor;
 	likes_count: number;
 	liked: boolean;
+	is_own: boolean;
 	replies: CommentItem[];
 	created_at: string;
 	updated_at: string;
@@ -238,6 +245,7 @@ export function parseComment(value: unknown): CommentItem | null {
 		author,
 		likes_count: asCount(comment.likes_count),
 		liked: comment.liked === true,
+		is_own: comment.is_own === true,
 		replies: Array.isArray(comment.replies)
 			? comment.replies.flatMap((reply) => {
 					const parsed = parseComment(reply);
@@ -260,6 +268,32 @@ export function parseCommentPage(value: unknown): CommentPage | null {
 		}),
 		next_cursor: typeof page.next_cursor === 'string' ? page.next_cursor : null,
 		has_more: page.has_more === true
+	};
+}
+
+export type OptimisticCommentInput = {
+	id: string;
+	postId: string;
+	parentId: string | null;
+	content: string;
+	author: FeedAuthor;
+	createdAt: string;
+};
+
+/** Evita que o item temporário pisque com identidade provisória antes da resposta do servidor. */
+export function createOptimisticComment(input: OptimisticCommentInput): CommentItem {
+	return {
+		id: input.id,
+		post_id: input.postId,
+		parent_id: input.parentId,
+		content: input.content,
+		author: input.author,
+		likes_count: 0,
+		liked: false,
+		is_own: true,
+		replies: [],
+		created_at: input.createdAt,
+		updated_at: input.createdAt
 	};
 }
 
