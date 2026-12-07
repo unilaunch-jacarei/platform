@@ -1028,3 +1028,48 @@ class TestCreatePermission:
         response = await create_post(post_client, admin, "Do superusuário", board["id"])
 
         assert response.status_code == 201, response.text
+
+
+class TestRateLimit:
+    async def test_limite_de_publicacao(self, post_client):
+        token = await register(post_client, "autor@example.com")
+        for _ in range(5):
+            response = await create_post(post_client, token, "Publicação permitida")
+            assert response.status_code == 201, response.text
+
+        response = await create_post(post_client, token, "Publicação excedente")
+
+        assert response.status_code == 429
+        assert response.json()["code"] == "rate_limit_exceeded"
+
+    async def test_limite_de_curtida(self, post_client):
+        token = await register(post_client, "autor@example.com")
+        post = (await create_post(post_client, token, "Publicação")).json()
+        for _ in range(30):
+            response = await post_client.post(
+                f"/api/v1/posts/{post['id']}/like", headers=auth(token)
+            )
+            assert response.status_code == 200, response.text
+
+        response = await post_client.post(f"/api/v1/posts/{post['id']}/like", headers=auth(token))
+
+        assert response.status_code == 429
+
+    async def test_limite_de_comentario(self, post_client):
+        token = await register(post_client, "autor@example.com")
+        post = (await create_post(post_client, token, "Publicação")).json()
+        for _ in range(20):
+            response = await post_client.post(
+                f"/api/v1/posts/{post['id']}/comments",
+                headers=auth(token),
+                json={"content": "Comentário permitido"},
+            )
+            assert response.status_code == 201, response.text
+
+        response = await post_client.post(
+            f"/api/v1/posts/{post['id']}/comments",
+            headers=auth(token),
+            json={"content": "Comentário excedente"},
+        )
+
+        assert response.status_code == 429
