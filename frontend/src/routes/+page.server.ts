@@ -1,69 +1,33 @@
 import { fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { parseBoard, parsePriority } from '#lib/boards.ts';
+import { parseBoardHours, parseHourTotals, type BoardHours, type HourTotal } from '#lib/hours.ts';
 import { backendFetch } from '#lib/server/backend.ts';
 
-type HomeTimeEntry = {
-	id: string;
-	board_id: string;
-	board_title: string | null;
-	started_at: string;
-	ended_at: string | null;
-	duration_seconds: number;
-	status: 'open' | 'closed';
-};
-
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-
-type BackendRecord = Record<string, unknown>;
-
-function asRecord(value: unknown): BackendRecord | null {
-	return value && typeof value === 'object' ? (value as BackendRecord) : null;
-}
 
 function requireToken(token: string | undefined): string {
 	if (!token) redirect(303, '/login');
 	return token;
 }
 
-function parseTimeEntry(payload: unknown): HomeTimeEntry | null {
-	const entry = asRecord(payload);
-	if (
-		!entry ||
-		typeof entry.id !== 'string' ||
-		typeof entry.board_id !== 'string' ||
-		typeof entry.started_at !== 'string' ||
-		typeof entry.duration_seconds !== 'number'
-	) {
-		return null;
-	}
-
-	return {
-		id: entry.id,
-		board_id: entry.board_id,
-		board_title: typeof entry.board_title === 'string' ? entry.board_title : null,
-		started_at: entry.started_at,
-		ended_at: typeof entry.ended_at === 'string' ? entry.ended_at : null,
-		duration_seconds: entry.duration_seconds,
-		status: entry.status === 'closed' ? 'closed' : 'open'
-	};
-}
-
 export const load: PageServerLoad = async ({ locals }) => {
 	const token = requireToken(locals.token);
+	const userId = locals.user?.id ?? null;
 
 	try {
-		const [boardsResponse, activeResponse] = await Promise.all([
+		const [boardsResponse, hoursResponse] = await Promise.all([
 			backendFetch('/api/v1/boards', token),
-			backendFetch('/api/v1/ponto/ativo', token).catch(() => null)
+			backendFetch('/api/v1/companion/hours', token).catch(() => null)
 		]);
 
 		if (!boardsResponse.ok) {
 			return {
 				board: null,
-				activeEntry: null,
+				hourTotals: [] as HourTotal[],
+				boardHours: null as BoardHours | null,
 				unavailable: true,
-				userId: locals.user?.id ?? null
+				userId
 			};
 		}
 
@@ -75,23 +39,38 @@ export const load: PageServerLoad = async ({ locals }) => {
 				})
 			: [];
 
-		let activeEntry: HomeTimeEntry | null = null;
-		if (activeResponse?.ok) {
-			activeEntry = parseTimeEntry(await activeResponse.json().catch(() => null));
+		let hourTotals: HourTotal[] = [];
+		if (hoursResponse?.ok) {
+			hourTotals = parseHourTotals(await hoursResponse.json().catch(() => null));
 		}
 
-		return {
-			board: boards[0] ?? null,
-			activeEntry,
-			unavailable: false,
-			userId: locals.user?.id ?? null
-		};
+		const board = boards[0] ?? null;
+		let boardHours: BoardHours | null = null;
+		if (board && userId) {
+			const isAdmin =
+				board.owner_id === userId ||
+				board.members.some(
+					(member) => member.user_id === userId && (member.role === 'admin' || member.role === 'owner')
+				);
+			if (isAdmin) {
+				const response = await backendFetch(
+					`/api/v1/companion/boards/${board.id}/hours`,
+					token
+				).catch(() => null);
+				if (response?.ok) {
+					boardHours = parseBoardHours(await response.json().catch(() => null));
+				}
+			}
+		}
+
+		return { board, hourTotals, boardHours, unavailable: false, userId };
 	} catch {
 		return {
 			board: null,
-			activeEntry: null,
+			hourTotals: [] as HourTotal[],
+			boardHours: null as BoardHours | null,
 			unavailable: true,
-			userId: locals.user?.id ?? null
+			userId
 		};
 	}
 };
@@ -116,31 +95,6 @@ async function backendError(response: Response): Promise<string> {
 	}
 
 	return 'Não foi possível salvar a tarefa. Confira os dados e tente novamente.';
-}
-
-async function timeEntryError(response: Response): Promise<string> {
-	if (response.status === 401 || response.status === 403) {
-		return 'Sua sessão expirou ou você não tem permissão neste projeto.';
-	}
-	if (response.status === 404) {
-		return 'Não há um registro de ponto em aberto para encerrar.';
-	}
-	if (response.status === 409) {
-		return 'Você já possui um trabalho em andamento em outro projeto.';
-	}
-	if (response.status >= 500) {
-		return 'Não foi possível registrar o ponto agora. Tente novamente em instantes.';
-	}
-
-	try {
-		const body = (await response.json()) as { error?: unknown; detail?: unknown };
-		if (typeof body.error === 'string') return body.error;
-		if (typeof body.detail === 'string') return body.detail;
-	} catch {
-		/* A resposta pode não conter JSON. */
-	}
-
-	return 'Não foi possível registrar o ponto. Tente novamente.';
 }
 
 export const actions: Actions = {
@@ -271,45 +225,5 @@ export const actions: Actions = {
 		return { message: 'Tarefa excluída.' };
 	},
 
-	start_work: async ({ request, locals }) => {
-		const token = requireToken(locals.token);
-		const formData = await request.formData();
-		const boardId = String(formData.get('board_id') ?? '');
 
-		if (!UUID_PATTERN.test(boardId)) {
-			return fail(400, { error: 'Projeto inválido para iniciar o trabalho.' });
-		}
-
-		try {
-			const response = await backendFetch('/api/v1/ponto/iniciar', token, {
-				method: 'POST',
-				headers: { 'content-type': 'application/json' },
-				body: JSON.stringify({ board_id: boardId })
-			});
-			if (!response.ok) {
-				return fail(response.status, { error: await timeEntryError(response) });
-			}
-		} catch {
-			return fail(503, { error: 'Não foi possível iniciar o trabalho. Tente novamente.' });
-		}
-
-		return { message: 'Trabalho iniciado.' };
-	},
-
-	stop_work: async ({ locals }) => {
-		const token = requireToken(locals.token);
-
-		try {
-			const response = await backendFetch('/api/v1/ponto/encerrar', token, {
-				method: 'POST'
-			});
-			if (!response.ok) {
-				return fail(response.status, { error: await timeEntryError(response) });
-			}
-		} catch {
-			return fail(503, { error: 'Não foi possível encerrar o trabalho. Tente novamente.' });
-		}
-
-		return { message: 'Trabalho encerrado.' };
-	}
 };

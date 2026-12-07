@@ -1,7 +1,6 @@
 import { INTERNAL_SECRET } from '$app/env/private';
-import { json } from '@sveltejs/kit';
 import { backendFetch } from '#lib/server/backend.ts';
-import { createClientIpHeaders } from '#lib/server/client-ip.ts';
+import { clientIpHeaders } from '#lib/server/client-ip.ts';
 import {
 	buildCompanionBackendPath,
 	extractBearerToken,
@@ -12,43 +11,35 @@ import {
 } from '#lib/server/companion-proxy.ts';
 import type { RequestHandler } from './$types';
 
-function clientIpHeaders(ip: string): Record<string, string> {
-	try {
-		return INTERNAL_SECRET ? createClientIpHeaders(ip, INTERNAL_SECRET) : {};
-	} catch {
-		return {};
-	}
-}
-
 const handler: RequestHandler = async ({ request, params, url, getClientAddress }) => {
 	const token = extractBearerToken(request.headers.get('authorization'));
 	if (!token) {
-		return json({ error: 'não autenticado' }, { status: 401, headers: { 'cache-control': 'no-store' } });
+		return Response.json({ error: 'não autenticado' }, { status: 401, headers: { 'cache-control': 'no-store' } });
 	}
 
 	const backendPath = buildCompanionBackendPath(params.path);
 	if (!backendPath) {
-		return json({ error: 'rota do companion inválida' }, { status: 404 });
+		return Response.json({ error: 'rota do companion inválida' }, { status: 404 });
 	}
 
 	if (!isCompanionMethodAllowed(request.method)) {
-		return json({ error: 'método não permitido' }, { status: 405 });
+		return Response.json({ error: 'método não permitido' }, { status: 405 });
 	}
 
 	if (!isCompanionBodyWithinLimit(request.headers.get('content-length'))) {
-		return json({ error: 'requisição acima do limite' }, { status: 413 });
+		return Response.json({ error: 'requisição acima do limite' }, { status: 413 });
 	}
 
 	let body: ArrayBuffer | undefined;
 	if (request.method !== 'GET') {
 		body = await request.arrayBuffer();
 		if (!isCompanionBodySizeAllowed(body.byteLength)) {
-			return json({ error: 'requisição acima do limite' }, { status: 413 });
+			return Response.json({ error: 'requisição acima do limite' }, { status: 413 });
 		}
 	}
 
 	const headers = forwardCompanionHeaders(request.headers, token);
-	for (const [name, value] of Object.entries(clientIpHeaders(getClientAddress()))) {
+	for (const [name, value] of Object.entries(clientIpHeaders(getClientAddress(), INTERNAL_SECRET))) {
 		headers.set(name, value);
 	}
 
@@ -69,7 +60,7 @@ const handler: RequestHandler = async ({ request, params, url, getClientAddress 
 			}
 		});
 	} catch {
-		return json(
+		return Response.json(
 			{ error: 'serviço indisponível no momento' },
 			{ status: 502, headers: { 'cache-control': 'no-store' } }
 		);

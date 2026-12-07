@@ -1,12 +1,15 @@
 import uuid
+from types import SimpleNamespace
 
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from backend.config import Settings, get_settings
 from backend.database import Base, get_db
+from backend.domains.badges.models import UserBadge
+from backend.domains.companion.manager import companion_manager
 from backend.domains.usuarios.models import User
 from backend.infra.limiter import limiter
 from backend.main import create_app
@@ -98,7 +101,53 @@ async def create_badge(client: AsyncClient, token: str, payload: dict):
     return await client.post("/api/v1/badges", json=payload, headers=auth(token))
 
 
+async def create_project(client: AsyncClient, token: str, title: str = "Projeto Alfa") -> dict:
+    response = await client.post(
+        "/api/v1/boards",
+        headers=auth(token),
+        json={"title": title, "description": "Projeto de teste"},
+    )
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+async def add_member(
+    client: AsyncClient, owner_token: str, board_id: str, user_id: str, role: str = "member"
+) -> None:
+    response = await client.post(
+        f"/api/v1/boards/{board_id}/members",
+        headers=auth(owner_token),
+        json={"user_id": user_id, "role": role},
+    )
+    assert response.status_code == 201, response.text
+
+
 class TestCatalog:
+    async def test_avaliacao_retorna_apenas_badges_recém_emitidas(self, badge_client, monkeypatch):
+        moderator = await register(badge_client, "mod@example.com", superuser=True)
+        member = await register(badge_client, "member@example.com")
+        created = await create_badge(
+            badge_client, moderator, {**AUTOMATIC_BADGE, "criteria_value": 1}
+        )
+        assert created.status_code == 201
+
+        async def user_hours(_session, _user):
+            return [SimpleNamespace(board_id=uuid.uuid4(), total_duration_seconds=3600)]
+
+        monkeypatch.setattr(companion_manager, "user_hours", user_hours)
+        path = "/api/v1/badges/me/progresso"
+        first = await badge_client.post(path, headers=auth(member))
+        assert first.status_code == 200, first.text
+        assert first.json()["newly_earned"][0]["badge"]["id"] == created.json()["id"]
+
+        second = await badge_client.post(path, headers=auth(member))
+        assert second.status_code == 200, second.text
+        assert second.json()["newly_earned"] == []
+        assert (
+            second.json()["achievements"][0]["award_id"]
+            == first.json()["newly_earned"][0]["award_id"]
+        )
+
     async def test_moderador_cadastra_conquista_automatica(self, badge_client):
         moderator = await register(badge_client, "mod@example.com", superuser=True)
 
@@ -496,3 +545,182 @@ class TestQueries:
 
         assert response.status_code == 200
         assert response.json() == []
+
+
+class TestProjectBadges:
+    async def _scenario(self, client: AsyncClient):
+        owner = await register(client, "owner@example.com")
+        dev = await register(client, "dev@example.com")
+        owner_id = await user_id_for(client, "owner@example.com")
+        dev_id = await user_id_for(client, "dev@example.com")
+        board = await create_project(client, owner)
+        await add_member(client, owner, board["id"], dev_id)
+        return owner, dev, owner_id, dev_id, board
+
+    async def test_owner_cria_concede_e_certificado_e_verificavel(self, badge_client):
+        owner, dev, owner_id, dev_id, board = await self._scenario(badge_client)
+        created = await create_badge(
+            badge_client,
+            owner,
+            {**MERIT_BADGE, "name": "Destaque do Projeto", "board_id": board["id"]},
+        )
+        assert created.status_code == 201, created.text
+        assert created.json()["board_id"] == board["id"]
+        assert created.json()["created_by_id"] == owner_id
+
+        awarded = await badge_client.post(
+            f"/api/v1/badges/{created.json()['id']}/conceder",
+            json={"user_id": dev_id, "justification": "Liderou a entrega"},
+            headers=auth(owner),
+        )
+        assert awarded.status_code == 201, awarded.text
+        award = awarded.json()
+        assert award["awarded_by_id"] == owner_id
+        assert award["justification"] == "Liderou a entrega"
+        assert award["signature"]
+        assert award["signature_algorithm"] == "ed25519"
+        assert award["signature_key_id"]
+
+        certificate = await badge_client.get(
+            f"/api/v1/badges/concessoes/{award['id']}/certificado", headers=auth(dev)
+        )
+        assert certificate.status_code == 200, certificate.text
+        body = certificate.json()
+        assert body["valid"] is True
+        assert body["user_id"] == dev_id
+        assert body["badge_name"] == "Destaque do Projeto"
+        assert body["payload"]["justification"] == "Liderou a entrega"
+        assert body["public_key"]
+
+        public_key = await badge_client.get("/api/v1/badges/public-key", headers=auth(dev))
+        assert public_key.status_code == 200
+        assert public_key.json()["key_id"] == body["signature_key_id"]
+        assert public_key.json()["algorithm"] == "ed25519"
+
+    async def test_membro_nao_cria_nem_concede_nem_remove(self, badge_client):
+        owner, dev, _owner_id, dev_id, board = await self._scenario(badge_client)
+        created = await create_badge(
+            badge_client,
+            owner,
+            {**MERIT_BADGE, "name": "Destaque", "board_id": board["id"]},
+        )
+        assert created.status_code == 201
+
+        forbidden_create = await create_badge(
+            badge_client, dev, {**MERIT_BADGE, "name": "Outra", "board_id": board["id"]}
+        )
+        assert forbidden_create.status_code == 403
+
+        forbidden_award = await badge_client.post(
+            f"/api/v1/badges/{created.json()['id']}/conceder",
+            json={"user_id": dev_id, "justification": "Eu mesmo"},
+            headers=auth(dev),
+        )
+        assert forbidden_award.status_code == 403
+
+        forbidden_delete = await badge_client.delete(
+            f"/api/v1/badges/{created.json()['id']}", headers=auth(dev)
+        )
+        assert forbidden_delete.status_code == 403
+
+    async def test_nao_membro_nao_pode_receber_badge_do_projeto(self, badge_client):
+        owner, _dev, _owner_id, _dev_id, board = await self._scenario(badge_client)
+        await register(badge_client, "outsider@example.com")
+        outsider_id = await user_id_for(badge_client, "outsider@example.com")
+        created = await create_badge(
+            badge_client,
+            owner,
+            {**MERIT_BADGE, "name": "Destaque", "board_id": board["id"]},
+        )
+
+        response = await badge_client.post(
+            f"/api/v1/badges/{created.json()['id']}/conceder",
+            json={"user_id": outsider_id, "justification": "Ajuda externa"},
+            headers=auth(owner),
+        )
+        assert response.status_code == 422
+        assert "membro do projeto" in response.json()["error"]
+
+    async def test_conquista_global_nao_pode_ser_criada_por_owner(self, badge_client):
+        owner, _dev, _owner_id, _dev_id, _board = await self._scenario(badge_client)
+
+        response = await create_badge(badge_client, owner, {**MERIT_BADGE, "name": "Global"})
+        assert response.status_code == 403
+
+    async def test_certificado_fica_invalido_se_a_concessao_for_adulterada(self, badge_client):
+        owner, dev, _owner_id, dev_id, board = await self._scenario(badge_client)
+        created = await create_badge(
+            badge_client,
+            owner,
+            {**MERIT_BADGE, "name": "Destaque", "board_id": board["id"]},
+        )
+        awarded = await badge_client.post(
+            f"/api/v1/badges/{created.json()['id']}/conceder",
+            json={"user_id": dev_id, "justification": "Original"},
+            headers=auth(owner),
+        )
+        award_id = awarded.json()["id"]
+
+        async with badge_client.session_factory() as session:
+            await session.execute(
+                update(UserBadge)
+                .where(UserBadge.id == uuid.UUID(award_id))
+                .values(justification="Texto alterado")
+            )
+            await session.commit()
+
+        certificate = await badge_client.get(
+            f"/api/v1/badges/concessoes/{award_id}/certificado", headers=auth(owner)
+        )
+        assert certificate.status_code == 200
+        assert certificate.json()["valid"] is False
+
+    async def test_certificado_restrito_ao_dono_e_ao_gestor(self, badge_client):
+        owner, dev, _owner_id, dev_id, board = await self._scenario(badge_client)
+        outsider = await register(badge_client, "curioso@example.com")
+        created = await create_badge(
+            badge_client,
+            owner,
+            {**MERIT_BADGE, "name": "Destaque", "board_id": board["id"]},
+        )
+        awarded = await badge_client.post(
+            f"/api/v1/badges/{created.json()['id']}/conceder",
+            json={"user_id": dev_id, "justification": "Motivo"},
+            headers=auth(owner),
+        )
+        award_id = awarded.json()["id"]
+
+        assert (
+            await badge_client.get(
+                f"/api/v1/badges/concessoes/{award_id}/certificado", headers=auth(owner)
+            )
+        ).status_code == 200
+        assert (
+            await badge_client.get(
+                f"/api/v1/badges/concessoes/{award_id}/certificado", headers=auth(dev)
+            )
+        ).status_code == 200
+        assert (
+            await badge_client.get(
+                f"/api/v1/badges/concessoes/{award_id}/certificado", headers=auth(outsider)
+            )
+        ).status_code == 403
+
+    async def test_mesmo_nome_em_projetos_diferentes(self, badge_client):
+        owner, _dev, _owner_id, dev_id, first_board = await self._scenario(badge_client)
+        second_board = await create_project(badge_client, owner, "Projeto Beta")
+        await add_member(badge_client, owner, second_board["id"], dev_id)
+
+        first = await create_badge(
+            badge_client,
+            owner,
+            {**MERIT_BADGE, "name": "MVP", "board_id": first_board["id"]},
+        )
+        second = await create_badge(
+            badge_client,
+            owner,
+            {**MERIT_BADGE, "name": "MVP", "board_id": second_board["id"]},
+        )
+
+        assert first.status_code == 201, first.text
+        assert second.status_code == 201, second.text

@@ -1,5 +1,5 @@
 const UUID_PATTERN =
-	/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+	/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_COMPANION_BODY_BYTES = 12 * 1024 * 1024;
 
 const ALLOWED_PATHS = [
@@ -26,6 +26,7 @@ const FORWARDED_HEADERS = [
  */
 export function buildCompanionBackendPath(path: string | undefined): string | null {
 	if (!path || path.length > 200) return null;
+	if (path === 'badges/progress') return '/api/v1/badges/me/progresso';
 	if (!ALLOWED_PATHS.some((pattern) => pattern.test(path))) return null;
 	return `/api/v1/companion/${path}`;
 }

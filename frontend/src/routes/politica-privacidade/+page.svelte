@@ -1,5 +1,5 @@
 <script lang="ts">
-	import BrandIcon from '#lib/components/atoms/BrandIcon/BrandIcon.svelte';
+	import BrandIcon from '@unilaunch/ui/BrandIcon.svelte';
 	import BackLink from '#lib/components/molecules/BackLink/BackLink.svelte';
 	import PolicySection from '#lib/components/molecules/PolicySection/PolicySection.svelte';
 

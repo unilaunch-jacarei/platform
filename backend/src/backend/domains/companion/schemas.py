@@ -67,6 +67,34 @@ class WorkSessionRead(BaseModel):
         return _ensure_utc(value)
 
 
+class WorkHourTotalRead(BaseModel):
+    """Total de horas encerradas de um usuário em um projeto."""
+
+    board_id: uuid.UUID
+    board_title: str
+    total_duration_seconds: int
+    sessions_count: int
+    last_session_at: datetime | None
+
+    @field_validator("last_session_at")
+    @classmethod
+    def normalize_datetime(cls, value: datetime | None) -> datetime | None:
+        return _ensure_utc(value)
+
+
+class BoardMemberHoursRead(BaseModel):
+    user: CompanionUserRead
+    total_duration_seconds: int
+    sessions_count: int
+
+
+class BoardWorkHoursRead(BaseModel):
+    board_id: uuid.UUID
+    board_title: str
+    total_duration_seconds: int
+    members: list[BoardMemberHoursRead] = Field(default_factory=list)
+
+
 class StartWorkRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

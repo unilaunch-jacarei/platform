@@ -12,6 +12,7 @@ from backend.domains.boards import models as _board_models  # noqa: F401
 from backend.domains.companion import models as _companion_models  # noqa: F401
 from backend.domains.leads import models as _lead_models  # noqa: F401
 from backend.domains.ponto import models as _ponto_models  # noqa: F401
+from backend.domains.social import models as _social_models  # noqa: F401
 from backend.domains.usuarios import models as _usuarios_models  # noqa: F401
 
 config = context.config

@@ -50,6 +50,10 @@ docker-compose.override.yml
 # Tests, coverage, caches and logs
 # -----------------------------------------------------------------------------
 **/coverage/
+**/htmlcov/
+**/.coverage
+**/.pytest_cache/
+**/.ruff_cache/
 **/.nyc_output/
 **/.cache/
 **/.parcel-cache/
@@ -99,9 +103,13 @@ temp/
 .bun-cache/
 .bun-tmp/
 .tauri-cache/
+**/.venv/
 backend/var/
 companion/src-tauri/gen/
 /lazygit
 
 # Referência local de design (protótipo), não versionada
 /base_estilo/
+
+# Worktrees de agentes
+.worktrees/

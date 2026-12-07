@@ -1,0 +1,17 @@
+{
+	"name": "@unilaunch/ui",
+	"version": "0.0.0",
+	"private": true,
+	"type": "module",
+	"exports": {
+		"./BrandIcon.svelte": {
+			"types": "./src/BrandIcon.svelte.d.ts",
+			"svelte": "./src/BrandIcon.svelte",
+			"default": "./src/BrandIcon.svelte"
+		},
+		"./styles/*": "./src/styles/*"
+	},
+	"files": [
+		"src"
+	]
+}
