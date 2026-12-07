@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from backend.config import Settings, get_settings
 from backend.database import Base, get_db
 from backend.domains.boards.models import BoardMember
-from backend.domains.social.models import Comment, Post, PostBookmark, PostLike
+from backend.domains.social.models import Comment, CommentLike, Post, PostBookmark, PostLike
 from backend.domains.usuarios.models import User
 from backend.infra.limiter import limiter
 from backend.main import create_app
@@ -475,6 +475,60 @@ class TestDelete:
         response = await post_client.delete(f"/api/v1/posts/{post_id}", headers=auth(token))
 
         assert response.status_code == 403
+
+    async def test_exclui_publicacao_com_comentarios_e_respostas(self, post_client):
+        token = await register(post_client, "autor@example.com")
+        other = await register(post_client, "outro@example.com")
+        post = (await create_post(post_client, token, "com interações")).json()
+        comment = (
+            await post_client.post(
+                f"/api/v1/posts/{post['id']}/comments",
+                headers=auth(other),
+                json={"content": "comentário"},
+            )
+        ).json()
+        reply = await post_client.post(
+            f"/api/v1/posts/{post['id']}/comments/{comment['id']}/reply",
+            headers=auth(other),
+            json={"content": "resposta"},
+        )
+        await post_client.post(f"/api/v1/posts/{post['id']}/like", headers=auth(other))
+        await post_client.post(f"/api/v1/posts/{post['id']}/bookmark", headers=auth(other))
+        await post_client.post(f"/api/v1/comments/{comment['id']}/like", headers=auth(other))
+        await post_client.post(
+            f"/api/v1/posts/{post['id']}/comments/{comment['id']}/reply",
+            headers=auth(token),
+            json={"content": "resposta do autor"},
+        )
+        assert reply.status_code == 201, reply.text
+
+        response = await post_client.delete(f"/api/v1/posts/{post['id']}", headers=auth(token))
+
+        assert response.status_code == 204, response.text
+        async with post_client.session_factory() as session:
+            for model in (Comment, CommentLike, PostLike, PostBookmark, Post):
+                total = await session.scalar(select(func.count()).select_from(model))
+                assert total == 0
+        assert (await post_client.get("/api/v1/posts", headers=auth(other))).json()["items"] == []
+
+    async def test_nao_membro_nao_ve_publicacao_restrita_ao_excluir(self, post_client):
+        owner = await register(post_client, "owner@example.com")
+        member = await register(post_client, "member@example.com")
+        stranger = await register(post_client, "stranger@example.com")
+        member_id = await user_id_for(post_client, "member@example.com")
+        board = await create_board(post_client, owner, "Projeto restrito")
+        added = await post_client.post(
+            f"/api/v1/boards/{board['id']}/members",
+            headers=auth(owner),
+            json={"user_id": member_id, "role": "member"},
+        )
+        assert added.status_code == 201, added.text
+        post = (await create_post(post_client, owner, "Conteúdo restrito", board["id"])).json()
+
+        outsider = await post_client.delete(f"/api/v1/posts/{post['id']}", headers=auth(stranger))
+        non_author = await post_client.delete(f"/api/v1/posts/{post['id']}", headers=auth(member))
+        assert outsider.status_code == 404
+        assert non_author.status_code == 403
 
     async def test_publicacao_inexistente_retorna_404(self, post_client):
         token = await register(post_client, "autor@example.com")
@@ -1013,6 +1067,7 @@ class TestCreatePermission:
         response = await create_post(post_client, viewer, "Do viewer", board["id"])
 
         assert response.status_code == 403
+        assert response.json()["error"] == "Seu papel no projeto não permite publicar"
 
     async def test_superusuario_publica_em_projeto(self, post_client):
         owner = await register(post_client, "owner@example.com")
@@ -1122,3 +1177,207 @@ class TestContentLimits:
 
         assert response.status_code == 201
         assert response.json()["content"] == content
+
+
+class TestViewerWrite:
+    async def _project_with_viewer(self, client):
+        owner = await register(client, "owner@example.com")
+        viewer = await register(client, "viewer@example.com")
+        viewer_id = await user_id_for(client, "viewer@example.com")
+        board = await create_board(client, owner, "Projeto restrito")
+        added = await client.post(
+            f"/api/v1/boards/{board['id']}/members",
+            headers=auth(owner),
+            json={"user_id": viewer_id, "role": "viewer"},
+        )
+        assert added.status_code == 201, added.text
+        post = (await create_post(client, owner, "Conteúdo do projeto", board["id"])).json()
+        return owner, viewer, board, post
+
+    async def test_viewer_le_mas_nao_curte_nem_comenta_publicacao_de_projeto(self, post_client):
+        owner, viewer, _board, post = await self._project_with_viewer(post_client)
+        comment = (
+            await post_client.post(
+                f"/api/v1/posts/{post['id']}/comments",
+                headers=auth(owner),
+                json={"content": "comentário do dono"},
+            )
+        ).json()
+
+        read = await post_client.get(f"/api/v1/posts/{post['id']}/comments", headers=auth(viewer))
+        like = await post_client.post(f"/api/v1/posts/{post['id']}/like", headers=auth(viewer))
+        comment_response = await post_client.post(
+            f"/api/v1/posts/{post['id']}/comments",
+            headers=auth(viewer),
+            json={"content": "comentário do viewer"},
+        )
+        reply = await post_client.post(
+            f"/api/v1/posts/{post['id']}/comments/{comment['id']}/reply",
+            headers=auth(viewer),
+            json={"content": "resposta do viewer"},
+        )
+        comment_like = await post_client.post(
+            f"/api/v1/comments/{comment['id']}/like", headers=auth(viewer)
+        )
+        save = await post_client.post(f"/api/v1/posts/{post['id']}/bookmark", headers=auth(viewer))
+
+        assert read.status_code == 200
+        assert like.status_code == 403
+        assert comment_response.status_code == 403
+        assert reply.status_code == 403
+        assert comment_like.status_code == 403
+        assert save.status_code == 200
+
+    async def test_viewer_interage_com_publicacao_global(self, post_client):
+        owner = await register(post_client, "owner@example.com")
+        viewer = await register(post_client, "viewer@example.com")
+        post = (await create_post(post_client, owner, "Publicação global")).json()
+
+        like = await post_client.post(f"/api/v1/posts/{post['id']}/like", headers=auth(viewer))
+        comment = await post_client.post(
+            f"/api/v1/posts/{post['id']}/comments",
+            headers=auth(viewer),
+            json={"content": "comentário global"},
+        )
+
+        assert like.status_code == 200
+        assert comment.status_code == 201
+
+
+class TestRateLimitExtras:
+    async def test_limite_por_conta(self, post_client):
+        token_a = await register(post_client, "a@example.com")
+        token_b = await register(post_client, "b@example.com")
+        for _ in range(5):
+            response = await create_post(post_client, token_a, "Publicação de A")
+            assert response.status_code == 201, response.text
+        blocked = await create_post(post_client, token_a, "Excedente de A")
+        assert blocked.status_code == 429
+
+        other = await create_post(post_client, token_b, "Publicação de B")
+
+        assert other.status_code == 201, other.text
+
+    async def test_limite_de_exclusao(self, post_client):
+        token = await register(post_client, "autor@example.com")
+        post = (await create_post(post_client, token, "Publicação")).json()
+        for index in range(20):
+            response = await post_client.delete(f"/api/v1/posts/{post['id']}", headers=auth(token))
+            assert response.status_code == (204 if index == 0 else 404), response.text
+
+        response = await post_client.delete(f"/api/v1/posts/{post['id']}", headers=auth(token))
+
+        assert response.status_code == 429
+
+    async def test_limite_de_remover_curtida(self, post_client):
+        token = await register(post_client, "autor@example.com")
+        post = (await create_post(post_client, token, "Publicação")).json()
+        for _ in range(30):
+            response = await post_client.delete(
+                f"/api/v1/posts/{post['id']}/like", headers=auth(token)
+            )
+            assert response.status_code == 200, response.text
+
+        response = await post_client.delete(f"/api/v1/posts/{post['id']}/like", headers=auth(token))
+
+        assert response.status_code == 429
+
+    async def test_limite_de_salvamento(self, post_client):
+        token = await register(post_client, "autor@example.com")
+        post = (await create_post(post_client, token, "Publicação")).json()
+        for _ in range(30):
+            response = await post_client.post(
+                f"/api/v1/posts/{post['id']}/bookmark", headers=auth(token)
+            )
+            assert response.status_code == 200, response.text
+
+        response = await post_client.post(
+            f"/api/v1/posts/{post['id']}/bookmark", headers=auth(token)
+        )
+
+        assert response.status_code == 429
+
+    async def test_limite_de_remover_salvamento(self, post_client):
+        token = await register(post_client, "autor@example.com")
+        post = (await create_post(post_client, token, "Publicação")).json()
+        for _ in range(30):
+            response = await post_client.delete(
+                f"/api/v1/posts/{post['id']}/bookmark", headers=auth(token)
+            )
+            assert response.status_code == 200, response.text
+
+        response = await post_client.delete(
+            f"/api/v1/posts/{post['id']}/bookmark", headers=auth(token)
+        )
+
+        assert response.status_code == 429
+
+    async def test_limite_de_resposta(self, post_client):
+        token = await register(post_client, "autor@example.com")
+        post = (await create_post(post_client, token, "Publicação")).json()
+        comment = (
+            await post_client.post(
+                f"/api/v1/posts/{post['id']}/comments",
+                headers=auth(token),
+                json={"content": "comentário"},
+            )
+        ).json()
+        for _ in range(20):
+            response = await post_client.post(
+                f"/api/v1/posts/{post['id']}/comments/{comment['id']}/reply",
+                headers=auth(token),
+                json={"content": "resposta permitida"},
+            )
+            assert response.status_code == 201, response.text
+
+        response = await post_client.post(
+            f"/api/v1/posts/{post['id']}/comments/{comment['id']}/reply",
+            headers=auth(token),
+            json={"content": "resposta excedente"},
+        )
+
+        assert response.status_code == 429
+
+    async def test_limite_de_curtida_de_comentario(self, post_client):
+        token = await register(post_client, "autor@example.com")
+        post = (await create_post(post_client, token, "Publicação")).json()
+        comment = (
+            await post_client.post(
+                f"/api/v1/posts/{post['id']}/comments",
+                headers=auth(token),
+                json={"content": "comentário"},
+            )
+        ).json()
+        for _ in range(30):
+            response = await post_client.post(
+                f"/api/v1/comments/{comment['id']}/like", headers=auth(token)
+            )
+            assert response.status_code == 200, response.text
+
+        response = await post_client.post(
+            f"/api/v1/comments/{comment['id']}/like", headers=auth(token)
+        )
+
+        assert response.status_code == 429
+
+    async def test_limite_de_remover_curtida_de_comentario(self, post_client):
+        token = await register(post_client, "autor@example.com")
+        post = (await create_post(post_client, token, "Publicação")).json()
+        comment = (
+            await post_client.post(
+                f"/api/v1/posts/{post['id']}/comments",
+                headers=auth(token),
+                json={"content": "comentário"},
+            )
+        ).json()
+        for _ in range(30):
+            response = await post_client.delete(
+                f"/api/v1/comments/{comment['id']}/like", headers=auth(token)
+            )
+            assert response.status_code == 200, response.text
+
+        response = await post_client.delete(
+            f"/api/v1/comments/{comment['id']}/like", headers=auth(token)
+        )
+
+        assert response.status_code == 429

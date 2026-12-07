@@ -5,13 +5,14 @@ import json
 import uuid
 from datetime import datetime
 
-from sqlalchemy import Select, func, or_, select, tuple_
+from sqlalchemy import Select, delete, func, or_, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from backend.domains.boards.dependencies import (
     accessible_board_ids,
     get_user_board_role,
+    get_user_board_role_for_board,
     has_board_role,
 )
 from backend.domains.boards.models import Board, BoardRole
@@ -64,9 +65,11 @@ class SocialManager:
             project = await session.get(Board, data.project_id)
             if project is None:
                 raise NotFoundError("Projeto não encontrado")
-            role = await get_user_board_role(session, data.project_id, user)
-            if not has_board_role(role, BoardRole.MEMBER):
+            role = await get_user_board_role_for_board(session, project, user)
+            if role is None:
                 raise ForbiddenError("Você não é membro deste projeto")
+            if not has_board_role(role, BoardRole.MEMBER):
+                raise ForbiddenError("Seu papel no projeto não permite publicar")
 
         post = Post(
             user_id=user.id,
@@ -154,17 +157,27 @@ class SocialManager:
         post = await session.get(Post, post_id)
         if post is None:
             raise NotFoundError("Publicação não encontrada")
+        await self._ensure_visible(session, post, user)
         if post.author_type != PostAuthorType.USER:
             raise ForbiddenError("Publicações automáticas não podem ser excluídas")
         if post.user_id != user.id:
             raise ForbiddenError("Você não pode excluir publicações de outro usuário")
 
-        await session.delete(post)
+        # SQLite de teste não aplica todas as FKs: apaga dependências antes do POST.
+        await session.execute(
+            delete(CommentLike).where(
+                CommentLike.comment_id.in_(select(Comment.id).where(Comment.post_id == post.id))
+            )
+        )
+        await session.execute(delete(Comment).where(Comment.post_id == post.id))
+        await session.execute(delete(PostLike).where(PostLike.post_id == post.id))
+        await session.execute(delete(PostBookmark).where(PostBookmark.post_id == post.id))
+        await session.execute(delete(Post).where(Post.id == post.id))
         await session.commit()
 
     async def like(self, session: AsyncSession, user: User, post_id: uuid.UUID) -> PostRead:
         """Registra a curtida do usuário, sem duplicar quando repetida."""
-        post = await self._get_post(session, post_id, user)
+        post = await self._get_post(session, post_id, user, write=True)
         existing = await session.scalar(
             select(PostLike).where(PostLike.post_id == post_id, PostLike.user_id == user.id)
         )
@@ -176,7 +189,7 @@ class SocialManager:
 
     async def unlike(self, session: AsyncSession, user: User, post_id: uuid.UUID) -> PostRead:
         """Desfaz a curtida do usuário, sem erro quando ela não existe."""
-        post = await self._get_post(session, post_id, user)
+        post = await self._get_post(session, post_id, user, write=True)
         like = await session.scalar(
             select(PostLike).where(PostLike.post_id == post_id, PostLike.user_id == user.id)
         )
@@ -224,7 +237,7 @@ class SocialManager:
         data: CommentCreate,
     ) -> CommentRead:
         """Cria um comentário de topo em uma publicação existente."""
-        post = await self._get_post(session, post_id, user)
+        post = await self._get_post(session, post_id, user, write=True)
         comment = Comment(
             post_id=post.id,
             author_id=user.id,
@@ -248,7 +261,7 @@ class SocialManager:
         data: CommentCreate,
     ) -> CommentRead:
         """Responde um comentário de topo da mesma publicação."""
-        await self._get_post(session, post_id, user)
+        await self._get_post(session, post_id, user, write=True)
         parent = await session.get(Comment, comment_id)
         if parent is None:
             raise NotFoundError("Comentário não encontrado")
@@ -312,7 +325,7 @@ class SocialManager:
         self, session: AsyncSession, user: User, comment_id: uuid.UUID
     ) -> CommentRead:
         """Curte um comentário, sem duplicar quando repetido."""
-        comment = await self._get_comment(session, comment_id, user)
+        comment = await self._get_comment(session, comment_id, user, write=True)
         existing = await session.scalar(
             select(CommentLike).where(
                 CommentLike.comment_id == comment_id,
@@ -329,7 +342,7 @@ class SocialManager:
         self, session: AsyncSession, user: User, comment_id: uuid.UUID
     ) -> CommentRead:
         """Desfaz a curtida do comentário, sem erro quando ela não existe."""
-        comment = await self._get_comment(session, comment_id, user)
+        comment = await self._get_comment(session, comment_id, user, write=True)
         like = await session.scalar(
             select(CommentLike).where(
                 CommentLike.comment_id == comment_id,
@@ -342,7 +355,9 @@ class SocialManager:
 
         return await self._read_comment(session, user, comment)
 
-    async def _get_post(self, session: AsyncSession, post_id: uuid.UUID, user: User) -> Post:
+    async def _get_post(
+        self, session: AsyncSession, post_id: uuid.UUID, user: User, *, write: bool = False
+    ) -> Post:
         """Carrega a publicação visível para o usuário."""
         post = await session.get(
             Post,
@@ -351,21 +366,26 @@ class SocialManager:
         )
         if post is None:
             raise NotFoundError("Publicação não encontrada")
-        await self._ensure_visible(session, post, user)
+        await self._ensure_visible(session, post, user, write=write)
         return post
 
     @staticmethod
-    async def _ensure_visible(session: AsyncSession, post: Post, user: User) -> None:
+    async def _ensure_visible(
+        session: AsyncSession, post: Post, user: User, *, write: bool = False
+    ) -> None:
         """Esconde a publicação de quem não participa do projeto de origem."""
         if user.is_superuser or post.visibility != PostVisibility.PROJECT:
             return
         if post.project_id is None:
             raise NotFoundError("Publicação não encontrada")
-        if await get_user_board_role(session, post.project_id, user) is None:
+        role = await get_user_board_role(session, post.project_id, user)
+        if role is None:
             raise NotFoundError("Publicação não encontrada")
+        if write and not has_board_role(role, BoardRole.MEMBER):
+            raise ForbiddenError("Seu papel no projeto não permite interagir com esta publicação")
 
     async def _get_comment(
-        self, session: AsyncSession, comment_id: uuid.UUID, user: User
+        self, session: AsyncSession, comment_id: uuid.UUID, user: User, *, write: bool = False
     ) -> Comment:
         """Carrega o comentário apenas quando a publicação é visível ao usuário."""
         comment = await session.get(
@@ -375,7 +395,7 @@ class SocialManager:
         )
         if comment is None:
             raise NotFoundError("Comentário não encontrado")
-        await self._get_post(session, comment.post_id, user)
+        await self._get_post(session, comment.post_id, user, write=write)
         return comment
 
     async def _read_one(self, session: AsyncSession, user: User, post: Post) -> PostRead:
