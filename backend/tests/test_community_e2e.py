@@ -184,6 +184,20 @@ async def test_exclusao_por_terceiros(community_client):
     token_b = await register(client, "leitor@example.com")
     token_c = await register(client, "estranho@example.com")
     post = await create_post(client, token_a, "Publicação da A")
+    comment = await client.post(
+        f"/api/v1/posts/{post['id']}/comments",
+        headers=auth(token_b),
+        json={"content": "Comentário da B"},
+    )
+    reply = await client.post(
+        f"/api/v1/posts/{post['id']}/comments/{comment.json()['id']}/reply",
+        headers=auth(token_b),
+        json={"content": "Resposta da B"},
+    )
+    await client.post(f"/api/v1/posts/{post['id']}/like", headers=auth(token_b))
+    await client.post(f"/api/v1/posts/{post['id']}/bookmark", headers=auth(token_b))
+    assert comment.status_code == 201, comment.text
+    assert reply.status_code == 201, reply.text
 
     third_party = await client.delete(f"/api/v1/posts/{post['id']}", headers=auth(token_c))
     other_user = await client.delete(f"/api/v1/posts/{post['id']}", headers=auth(token_b))
@@ -193,6 +207,9 @@ async def test_exclusao_por_terceiros(community_client):
     owner = await client.delete(f"/api/v1/posts/{post['id']}", headers=auth(token_a))
     assert owner.status_code == 204
     assert post["id"] not in {item["id"] for item in await feed(client, token_a)}
+    assert (
+        await client.get(f"/api/v1/posts/{post['id']}/comments", headers=auth(token_a))
+    ).status_code == 404
 
 
 async def test_acesso_restrito_a_publicacao_de_projeto(community_client):
@@ -208,6 +225,7 @@ async def test_acesso_restrito_a_publicacao_de_projeto(community_client):
     assert post["id"] not in {item["id"] for item in await feed(client, token_c)}
     assert post["id"] in {item["id"] for item in await feed(client, token_b)}
 
+    outsider_delete = await client.delete(f"/api/v1/posts/{post['id']}", headers=auth(token_c))
     outsider_like = await client.post(f"/api/v1/posts/{post['id']}/like", headers=auth(token_c))
     outsider_comments = await client.get(
         f"/api/v1/posts/{post['id']}/comments", headers=auth(token_c)
@@ -222,6 +240,7 @@ async def test_acesso_restrito_a_publicacao_de_projeto(community_client):
         headers=auth(token_c),
         json={"content": "publicação", "project_id": board["id"]},
     )
+    assert outsider_delete.status_code == 404
     assert outsider_like.status_code == 404
     assert outsider_comments.status_code == 404
     assert outsider_comment.status_code == 404
@@ -293,6 +312,58 @@ async def test_eventos_automaticos_nao_duplicam(community_client):
     ]
     assert len(badges_b) == 1
     assert len(badges_a) == 1
+
+
+async def test_viewer_le_mas_nao_escreve_em_publicacao_de_projeto(community_client):
+    client = community_client
+    token_a = await register(client, "autor@example.com")
+    token_b = await register(client, "viewer@example.com")
+    b_id = await user_id_for(client, "viewer@example.com")
+    board = await create_board(client, token_a)
+    added = await client.post(
+        f"/api/v1/boards/{board['id']}/members",
+        headers=auth(token_a),
+        json={"user_id": b_id, "role": "viewer"},
+    )
+    assert added.status_code == 201, added.text
+    post = await create_post(client, token_a, "Conteúdo do projeto", board["id"])
+
+    read = await client.get(f"/api/v1/posts/{post['id']}/comments", headers=auth(token_b))
+    like = await client.post(f"/api/v1/posts/{post['id']}/like", headers=auth(token_b))
+    comment = await client.post(
+        f"/api/v1/posts/{post['id']}/comments",
+        headers=auth(token_b),
+        json={"content": "comentário do viewer"},
+    )
+    save = await client.post(f"/api/v1/posts/{post['id']}/bookmark", headers=auth(token_b))
+    publish = await client.post(
+        "/api/v1/posts",
+        headers=auth(token_b),
+        json={"content": "publicação", "project_id": board["id"]},
+    )
+    assert read.status_code == 200
+    assert like.status_code == 403
+    assert comment.status_code == 403
+    assert save.status_code == 200
+    assert publish.status_code == 403
+    assert publish.json()["error"] == "Seu papel no projeto não permite publicar"
+
+
+async def test_limite_de_publicacao_por_conta(community_client):
+    client = community_client
+    token_a = await register(client, "autor@example.com")
+    token_b = await register(client, "leitor@example.com")
+    for _ in range(5):
+        await create_post(client, token_a, "Publicação da A")
+
+    blocked = await client.post(
+        "/api/v1/posts", headers=auth(token_a), json={"content": "Excedente da A"}
+    )
+    other = await create_post(client, token_b, "Publicação da B")
+
+    assert blocked.status_code == 429
+    assert blocked.json()["code"] == "rate_limit_exceeded"
+    assert other["content"] == "Publicação da B"
 
 
 async def test_operacoes_exigem_autenticacao(community_client):
