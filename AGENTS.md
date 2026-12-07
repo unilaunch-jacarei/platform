@@ -33,3 +33,11 @@ Cinco labels canônicos: `needs-triage`, `needs-info`, `ready-for-agent`, `ready
 ### Domain docs
 
 Contexto único: `GLOSSARY.md` na raiz + ADRs em `docs/adr/`. Ver `docs/agents/domain.md`.
+
+### Fluxo de refinamento
+
+`grill` → `to-spec` → `to-tickets` → `implement-spec`, nessa ordem. Ver `docs/agents/refinement-flow.md`.
+
+## Ferramentas
+
+Para localizar skills, use `glob **/SKILL.md`. Não faça varredura recursiva em `~/.agents` nem em `node_modules`.
