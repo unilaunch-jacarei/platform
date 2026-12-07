@@ -9,8 +9,12 @@ from sqlalchemy import Select, func, or_, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from backend.domains.boards.dependencies import accessible_board_ids, get_user_board_role
-from backend.domains.boards.models import Board
+from backend.domains.boards.dependencies import (
+    accessible_board_ids,
+    get_user_board_role,
+    has_board_role,
+)
+from backend.domains.boards.models import Board, BoardRole
 from backend.domains.social.models import (
     Comment,
     CommentLike,
@@ -60,6 +64,9 @@ class SocialManager:
             project = await session.get(Board, data.project_id)
             if project is None:
                 raise NotFoundError("Projeto não encontrado")
+            role = await get_user_board_role(session, data.project_id, user)
+            if not has_board_role(role, BoardRole.MEMBER):
+                raise ForbiddenError("Você não é membro deste projeto")
 
         post = Post(
             user_id=user.id,

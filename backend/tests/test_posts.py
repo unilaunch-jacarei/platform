@@ -968,3 +968,63 @@ class TestVisibility:
 
         items = (await post_client.get("/api/v1/posts", headers=auth(owner))).json()
         assert {item["id"] for item in items["items"]} == {post["id"]}
+
+
+class TestCreatePermission:
+    async def test_nao_membro_nao_publica_em_projeto(self, post_client):
+        owner = await register(post_client, "owner@example.com")
+        stranger = await register(post_client, "stranger@example.com")
+        board = await create_board(post_client, owner, "Projeto restrito")
+
+        response = await create_post(post_client, stranger, "Intruso", board["id"])
+
+        assert response.status_code == 403
+        assert response.json()["error"] == "Você não é membro deste projeto"
+
+    async def test_membro_publica_em_projeto(self, post_client):
+        owner = await register(post_client, "owner@example.com")
+        member = await register(post_client, "member@example.com")
+        member_id = await user_id_for(post_client, "member@example.com")
+        board = await create_board(post_client, owner, "Projeto restrito")
+        added = await post_client.post(
+            f"/api/v1/boards/{board['id']}/members",
+            headers=auth(owner),
+            json={"user_id": member_id, "role": "member"},
+        )
+        assert added.status_code == 201, added.text
+
+        response = await create_post(post_client, member, "Do membro", board["id"])
+
+        assert response.status_code == 201, response.text
+        assert response.json()["project_id"] == board["id"]
+
+    async def test_viewer_nao_publica_em_projeto(self, post_client):
+        owner = await register(post_client, "owner@example.com")
+        viewer = await register(post_client, "viewer@example.com")
+        viewer_id = await user_id_for(post_client, "viewer@example.com")
+        board = await create_board(post_client, owner, "Projeto restrito")
+        added = await post_client.post(
+            f"/api/v1/boards/{board['id']}/members",
+            headers=auth(owner),
+            json={"user_id": viewer_id, "role": "viewer"},
+        )
+        assert added.status_code == 201, added.text
+
+        response = await create_post(post_client, viewer, "Do viewer", board["id"])
+
+        assert response.status_code == 403
+
+    async def test_superusuario_publica_em_projeto(self, post_client):
+        owner = await register(post_client, "owner@example.com")
+        admin = await register(post_client, "admin@example.com")
+        board = await create_board(post_client, owner, "Projeto restrito")
+
+        async with post_client.session_factory() as session:
+            user = await session.scalar(select(User).where(User.email == "admin@example.com"))
+            assert user is not None
+            user.is_superuser = True
+            await session.commit()
+
+        response = await create_post(post_client, admin, "Do superusuário", board["id"])
+
+        assert response.status_code == 201, response.text
