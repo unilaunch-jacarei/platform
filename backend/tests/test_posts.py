@@ -1073,3 +1073,52 @@ class TestRateLimit:
         )
 
         assert response.status_code == 429
+
+
+class TestContentLimits:
+    async def test_publicacao_acima_do_limite(self, post_client):
+        token = await register(post_client, "autor@example.com")
+
+        response = await create_post(post_client, token, "x" * 5001)
+
+        assert response.status_code == 422
+
+    async def test_publicacao_no_limite(self, post_client):
+        token = await register(post_client, "autor@example.com")
+
+        response = await create_post(post_client, token, "x" * 5000)
+
+        assert response.status_code == 201
+
+    async def test_comentario_acima_do_limite(self, post_client):
+        token = await register(post_client, "autor@example.com")
+        post = (await create_post(post_client, token, "Publicação")).json()
+
+        response = await post_client.post(
+            f"/api/v1/posts/{post['id']}/comments",
+            headers=auth(token),
+            json={"content": "x" * 2001},
+        )
+
+        assert response.status_code == 422
+
+    async def test_comentario_no_limite(self, post_client):
+        token = await register(post_client, "autor@example.com")
+        post = (await create_post(post_client, token, "Publicação")).json()
+
+        response = await post_client.post(
+            f"/api/v1/posts/{post['id']}/comments",
+            headers=auth(token),
+            json={"content": "x" * 2000},
+        )
+
+        assert response.status_code == 201
+
+    async def test_conteudo_com_marcacao_fica_intacto(self, post_client):
+        token = await register(post_client, "autor@example.com")
+        content = '<script>alert("xss")</script>'
+
+        response = await create_post(post_client, token, content)
+
+        assert response.status_code == 201
+        assert response.json()["content"] == content
