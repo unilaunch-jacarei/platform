@@ -1,4 +1,4 @@
-import { parseBoard } from '#lib/boards.ts';
+import { canPublishInProject, parseBoard } from '#lib/boards.ts';
 import { backendFetch } from '#lib/server/backend.ts';
 import { parseFeedPage, type FeedPage, type PostType } from '#lib/social.ts';
 
@@ -29,7 +29,7 @@ export async function fetchFeed(token: string, query: FeedQuery = {}): Promise<F
 }
 
 /** Lista os projetos acessíveis ao usuário para o vínculo opcional da publicação. */
-export async function fetchProjects(token: string): Promise<ProjectOption[]> {
+export async function fetchProjects(token: string, userId: string): Promise<ProjectOption[]> {
 	try {
 		const response = await backendFetch('/api/v1/boards', token);
 		if (!response.ok) return [];
@@ -39,7 +39,8 @@ export async function fetchProjects(token: string): Promise<ProjectOption[]> {
 
 		return payload.flatMap((item) => {
 			const board = parseBoard(item);
-			return board ? [{ id: board.id, title: board.title }] : [];
+			if (!board || !canPublishInProject(board, userId)) return [];
+			return [{ id: board.id, title: board.title }];
 		});
 	} catch {
 		return [];

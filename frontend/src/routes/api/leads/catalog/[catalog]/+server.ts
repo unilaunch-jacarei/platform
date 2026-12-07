@@ -1,6 +1,6 @@
 import { INTERNAL_SECRET } from '$app/env/private';
 import { backendFetch } from '#lib/server/backend.ts';
-import { createClientIpHeaders } from '#lib/server/client-ip.ts';
+import { clientIpHeaders } from '#lib/server/client-ip.ts';
 import type { RequestHandler } from './$types';
 
 const catalogs = new Set(['institutions', 'courses']);
@@ -17,7 +17,7 @@ export const GET: RequestHandler = async ({ params, url, request, getClientAddre
 			`/api/v1/public/leads/catalog/${params.catalog}?q=${encodeURIComponent(query)}`,
 			{
 			headers: {
-				...createClientIpHeaders(getClientAddress(), INTERNAL_SECRET ?? ''),
+				...clientIpHeaders(getClientAddress(), INTERNAL_SECRET),
 				'X-Request-ID': request.headers.get('X-Request-ID') ?? crypto.randomUUID()
 			}
 			}

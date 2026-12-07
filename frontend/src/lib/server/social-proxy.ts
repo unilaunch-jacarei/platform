@@ -1,4 +1,3 @@
-import { createClientIpHeaders } from '#lib/server/client-ip.ts';
 import { UUID_PATTERN } from '#lib/server/companion-proxy.ts';
 
 export type BackendForwarder = (
@@ -9,19 +8,6 @@ export type BackendForwarder = (
 
 export function isUuid(value: string | undefined): boolean {
 	return typeof value === 'string' && UUID_PATTERN.test(value);
-}
-
-/** Assina o IP do cliente quando o BFF tem o segredo interno configurado. */
-export function clientIpHeaders(
-	ip: string,
-	secret: string | undefined
-): Record<string, string> {
-	if (!secret) return {};
-	try {
-		return createClientIpHeaders(ip, secret);
-	} catch {
-		return {};
-	}
 }
 
 /** Encaminha a requisição autenticada (cookie) para o backend e devolve JSON. */
