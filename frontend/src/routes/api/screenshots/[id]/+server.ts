@@ -1,16 +1,8 @@
 import { INTERNAL_SECRET } from '$app/env/private';
 import { backendFetch } from '#lib/server/backend.ts';
-import { createClientIpHeaders } from '#lib/server/client-ip.ts';
+import { clientIpHeaders } from '#lib/server/client-ip.ts';
 import { UUID_PATTERN } from '#lib/server/companion-proxy.ts';
 import type { RequestHandler } from './$types';
-
-function clientIpHeaders(ip: string): Record<string, string> {
-	try {
-		return INTERNAL_SECRET ? createClientIpHeaders(ip, INTERNAL_SECRET) : {};
-	} catch {
-		return {};
-	}
-}
 
 export const GET: RequestHandler = async ({ params, locals, getClientAddress }) => {
 	if (!locals.token) {
@@ -22,7 +14,7 @@ export const GET: RequestHandler = async ({ params, locals, getClientAddress }) 
 
 	try {
 		const response = await backendFetch(`/api/v1/screenshots/${params.id}`, locals.token, {
-			headers: clientIpHeaders(getClientAddress())
+			headers: clientIpHeaders(getClientAddress(), INTERNAL_SECRET)
 		});
 		if (!response.ok) {
 			const payload = await response.arrayBuffer();

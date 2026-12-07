@@ -50,9 +50,16 @@ Limites aplicados hoje (SlowAPI):
 - `POST /api/v1/public/leads/students`: 5/hora
 - `GET /api/v1/public/leads/catalog/*`: 60/minuto
 - `POST /api/v1/companion/sessions/{id}/screenshots`: 12/minuto
+- `POST /api/v1/posts`: 5/minuto
+- `DELETE /api/v1/posts/{id}`: 20/minuto
+- `POST/DELETE /api/v1/posts/{id}/like`: 30/minuto
+- `POST/DELETE /api/v1/posts/{id}/bookmark`: 30/minuto
+- `POST /api/v1/posts/{id}/comments`: 20/minuto
+- `POST /api/v1/posts/{id}/comments/{comment_id}/reply`: 20/minuto
+- `POST/DELETE /api/v1/comments/{id}/like`: 30/minuto
 - Limite global padrão: 120/minuto por IP
 
-O login ainda não possui rate limit dedicado. Em múltiplas réplicas o storage compartilhado deve usar Redis (`RATE_LIMIT_STORAGE_URI`).
+As cotas do feed usam o `sub` do JWT (por conta); sem JWT válido, caem no IP assinado do cliente. O limite global do SlowAPI não alcança as rotas registradas via `include_router` no FastAPI atual, então login e cadastro ainda não têm limite dedicado. Em múltiplas réplicas o storage compartilhado deve usar Redis (`RATE_LIMIT_STORAGE_URI`).
 
 ## Platform Companion (cliente desktop)
 

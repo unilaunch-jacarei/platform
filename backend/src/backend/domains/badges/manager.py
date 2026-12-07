@@ -26,6 +26,8 @@ from backend.domains.badges.signing import BadgeSigner, canonical_payload, paylo
 from backend.domains.boards.dependencies import get_user_board_role, has_board_role
 from backend.domains.boards.models import Board, BoardMember, BoardRole
 from backend.domains.companion.manager import companion_manager
+from backend.domains.social.models import PostEventType
+from backend.domains.social.service import create_activity_post
 from backend.domains.usuarios.models import User
 from backend.error import (
     BadRequestError,
@@ -148,6 +150,14 @@ class BadgeManager:
         award = self._signed_award(badge, target.id, signer, awarded_by_id, justification)
         session.add(award)
         try:
+            await create_activity_post(
+                session,
+                event_type=PostEventType.BADGE,
+                event_id=award.id,
+                user_id=target.id,
+                content=f"Conquistou a badge “{badge.name}”.",
+                project_id=badge.board_id,
+            )
             await session.commit()
         except IntegrityError:
             await session.rollback()
@@ -239,6 +249,19 @@ class BadgeManager:
                     eligible.append(self._signed_award(badge, user.id, signer))
             if eligible:
                 new_award_ids = await self._insert_earned_awards(session, eligible)
+                badges_by_id = {badge.id: badge for badge, *_ in rows}
+                for award in eligible:
+                    if award.id not in new_award_ids:
+                        continue
+                    badge = badges_by_id[award.badge_id]
+                    await create_activity_post(
+                        session,
+                        event_type=PostEventType.BADGE,
+                        event_id=award.id,
+                        user_id=user.id,
+                        content=f"Conquistou a badge “{badge.name}”.",
+                        project_id=badge.board_id,
+                    )
                 await session.commit()
                 rows = (await session.execute(catalog)).all()
 

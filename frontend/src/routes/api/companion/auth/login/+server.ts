@@ -1,15 +1,7 @@
 import { INTERNAL_SECRET } from '$app/env/private';
 import { authenticateWithPassword } from '#lib/server/session.ts';
-import { createClientIpHeaders } from '#lib/server/client-ip.ts';
+import { clientIpHeaders } from '#lib/server/client-ip.ts';
 import type { RequestHandler } from './$types';
-
-function clientIpHeaders(ip: string): Record<string, string> {
-	try {
-		return INTERNAL_SECRET ? createClientIpHeaders(ip, INTERNAL_SECRET) : {};
-	} catch {
-		return {};
-	}
-}
 
 export const POST: RequestHandler = async ({ request, getClientAddress }) => {
 	const contentLength = Number(request.headers.get('content-length') ?? 0);
@@ -42,7 +34,7 @@ export const POST: RequestHandler = async ({ request, getClientAddress }) => {
 		const response = await authenticateWithPassword(
 			email,
 			password,
-			clientIpHeaders(getClientAddress())
+			clientIpHeaders(getClientAddress(), INTERNAL_SECRET)
 		);
 		if (response.status === 429) {
 			return Response.json(

@@ -14,6 +14,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -54,6 +55,13 @@ class PostEventType(StrEnum):
     VALIDATION = "validation"
 
 
+class PostVisibility(StrEnum):
+    """Público da publicação: global ou restrito ao projeto de origem."""
+
+    PUBLIC = "public"
+    PROJECT = "project"
+
+
 class Post(Base):
     """Publicação do feed social.
 
@@ -86,6 +94,14 @@ class Post(Base):
         ),
         Index("ix_posts_post_type_created_at", "post_type", "created_at"),
         Index("ix_posts_project_id_created_at", "project_id", "created_at"),
+        Index(
+            "uq_posts_event_type_event_id",
+            "event_type",
+            "event_id",
+            unique=True,
+            postgresql_where=text("event_id IS NOT NULL"),
+            sqlite_where=text("event_id IS NOT NULL"),
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(GUID(), primary_key=True, default=uuid.uuid4)
@@ -106,6 +122,12 @@ class Post(Base):
         nullable=False,
         default=PostType.STATUS,
         server_default=PostType.STATUS,
+    )
+    visibility: Mapped[str] = mapped_column(
+        String(10),
+        nullable=False,
+        default=PostVisibility.PUBLIC,
+        server_default=PostVisibility.PUBLIC,
     )
     content: Mapped[str] = mapped_column(Text, nullable=False)
     project_id: Mapped[uuid.UUID | None] = mapped_column(

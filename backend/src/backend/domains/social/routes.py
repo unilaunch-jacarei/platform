@@ -1,7 +1,7 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, Response, status
+from fastapi import APIRouter, Depends, Query, Request, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.database import get_db
@@ -17,6 +17,7 @@ from backend.domains.social.schemas import (
 )
 from backend.domains.usuarios.auth import current_active_user
 from backend.domains.usuarios.models import User
+from backend.infra.limiter import get_user_or_client_address, limiter
 
 posts_router = APIRouter(prefix="/posts", tags=["posts"])
 comments_router = APIRouter(prefix="/comments", tags=["comments"])
@@ -57,7 +58,9 @@ async def list_saved_posts(
 
 
 @posts_router.post("", response_model=PostRead, status_code=status.HTTP_201_CREATED)
+@limiter.limit("5/minute", key_func=get_user_or_client_address)
 async def create_post(
+    request: Request,
     data: PostCreate,
     current_user: CurrentUser,
     session: DatabaseSession,
@@ -67,7 +70,9 @@ async def create_post(
 
 
 @posts_router.delete("/{post_id}", status_code=status.HTTP_204_NO_CONTENT)
+@limiter.limit("20/minute", key_func=get_user_or_client_address)
 async def delete_post(
+    request: Request,
     post_id: uuid.UUID,
     current_user: CurrentUser,
     session: DatabaseSession,
@@ -78,7 +83,9 @@ async def delete_post(
 
 
 @posts_router.post("/{post_id}/like", response_model=PostRead)
+@limiter.limit("30/minute", key_func=get_user_or_client_address)
 async def like_post(
+    request: Request,
     post_id: uuid.UUID,
     current_user: CurrentUser,
     session: DatabaseSession,
@@ -88,7 +95,9 @@ async def like_post(
 
 
 @posts_router.delete("/{post_id}/like", response_model=PostRead)
+@limiter.limit("30/minute", key_func=get_user_or_client_address)
 async def unlike_post(
+    request: Request,
     post_id: uuid.UUID,
     current_user: CurrentUser,
     session: DatabaseSession,
@@ -98,7 +107,9 @@ async def unlike_post(
 
 
 @posts_router.post("/{post_id}/bookmark", response_model=PostRead)
+@limiter.limit("30/minute", key_func=get_user_or_client_address)
 async def save_post(
+    request: Request,
     post_id: uuid.UUID,
     current_user: CurrentUser,
     session: DatabaseSession,
@@ -108,7 +119,9 @@ async def save_post(
 
 
 @posts_router.delete("/{post_id}/bookmark", response_model=PostRead)
+@limiter.limit("30/minute", key_func=get_user_or_client_address)
 async def unsave_post(
+    request: Request,
     post_id: uuid.UUID,
     current_user: CurrentUser,
     session: DatabaseSession,
@@ -136,7 +149,9 @@ async def list_comments(
     response_model=CommentRead,
     status_code=status.HTTP_201_CREATED,
 )
+@limiter.limit("20/minute", key_func=get_user_or_client_address)
 async def create_comment(
+    request: Request,
     post_id: uuid.UUID,
     data: CommentCreate,
     current_user: CurrentUser,
@@ -151,7 +166,9 @@ async def create_comment(
     response_model=CommentRead,
     status_code=status.HTTP_201_CREATED,
 )
+@limiter.limit("20/minute", key_func=get_user_or_client_address)
 async def reply_comment(
+    request: Request,
     post_id: uuid.UUID,
     comment_id: uuid.UUID,
     data: CommentCreate,
@@ -163,7 +180,9 @@ async def reply_comment(
 
 
 @comments_router.post("/{comment_id}/like", response_model=CommentRead)
+@limiter.limit("30/minute", key_func=get_user_or_client_address)
 async def like_comment(
+    request: Request,
     comment_id: uuid.UUID,
     current_user: CurrentUser,
     session: DatabaseSession,
@@ -173,7 +192,9 @@ async def like_comment(
 
 
 @comments_router.delete("/{comment_id}/like", response_model=CommentRead)
+@limiter.limit("30/minute", key_func=get_user_or_client_address)
 async def unlike_comment(
+    request: Request,
     comment_id: uuid.UUID,
     current_user: CurrentUser,
     session: DatabaseSession,
