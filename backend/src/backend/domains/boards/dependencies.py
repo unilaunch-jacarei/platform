@@ -70,6 +70,26 @@ async def get_user_board_role(
     return BoardRole(role_str)
 
 
+async def get_user_board_role_for_board(
+    session: AsyncSession,
+    board: Board,
+    user: User,
+) -> BoardRole | None:
+    """Papel do usuário em um quadro já carregado, sem reler o dono."""
+    if user.is_superuser or board.owner_id == user.id:
+        return BoardRole.OWNER
+
+    role_str = await session.scalar(
+        select(BoardMember.role).where(
+            BoardMember.board_id == board.id,
+            BoardMember.user_id == user.id,
+        )
+    )
+    if role_str is None:
+        return None
+    return BoardRole(role_str)
+
+
 def _ensure_allowed_role(
     user_role: BoardRole | None, allowed_roles: Sequence[BoardRole]
 ) -> BoardRole:

@@ -163,6 +163,13 @@ export function parseBoard(payload: unknown): HomeBoard | null {
 	};
 }
 
+/** Dono ou membro (não viewer) pode publicar no feed do projeto. */
+export function canPublishInProject(board: HomeBoard, userId: string): boolean {
+	if (!userId) return false;
+	if (board.owner_id === userId) return true;
+	return board.members.some((member) => member.user_id === userId && member.role !== 'viewer');
+}
+
 export function parsePriority(value: unknown): HomePriority {
 	return PRIORITIES.includes(value as HomePriority) ? (value as HomePriority) : 'medium';
 }

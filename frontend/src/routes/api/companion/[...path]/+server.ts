@@ -1,6 +1,6 @@
 import { INTERNAL_SECRET } from '$app/env/private';
 import { backendFetch } from '#lib/server/backend.ts';
-import { createClientIpHeaders } from '#lib/server/client-ip.ts';
+import { clientIpHeaders } from '#lib/server/client-ip.ts';
 import {
 	buildCompanionBackendPath,
 	extractBearerToken,
@@ -10,14 +10,6 @@ import {
 	isCompanionMethodAllowed
 } from '#lib/server/companion-proxy.ts';
 import type { RequestHandler } from './$types';
-
-function clientIpHeaders(ip: string): Record<string, string> {
-	try {
-		return INTERNAL_SECRET ? createClientIpHeaders(ip, INTERNAL_SECRET) : {};
-	} catch {
-		return {};
-	}
-}
 
 const handler: RequestHandler = async ({ request, params, url, getClientAddress }) => {
 	const token = extractBearerToken(request.headers.get('authorization'));
@@ -47,7 +39,7 @@ const handler: RequestHandler = async ({ request, params, url, getClientAddress 
 	}
 
 	const headers = forwardCompanionHeaders(request.headers, token);
-	for (const [name, value] of Object.entries(clientIpHeaders(getClientAddress()))) {
+	for (const [name, value] of Object.entries(clientIpHeaders(getClientAddress(), INTERNAL_SECRET))) {
 		headers.set(name, value);
 	}
 

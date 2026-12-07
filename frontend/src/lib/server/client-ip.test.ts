@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { createClientIpHeaders } from './client-ip';
+import { clientIpHeaders, createClientIpHeaders } from './client-ip';
 
 describe('createClientIpHeaders', () => {
 	test('signs the client IP for the backend', () => {
@@ -12,5 +12,17 @@ describe('createClientIpHeaders', () => {
 
 	test('requires the internal secret', () => {
 		expect(() => createClientIpHeaders('203.0.113.10', '')).toThrow('INTERNAL_SECRET');
+	});
+});
+
+describe('clientIpHeaders', () => {
+	test('assina o IP quando há segredo', () => {
+		expect(clientIpHeaders('203.0.113.10', 'segredo-interno')).toEqual(
+			createClientIpHeaders('203.0.113.10', 'segredo-interno')
+		);
+	});
+
+	test('sem segredo não envia headers de IP', () => {
+		expect(clientIpHeaders('203.0.113.10', undefined)).toEqual({});
 	});
 });

@@ -15,18 +15,21 @@ export async function forwardJson(
 	token: string | undefined,
 	backendPath: string,
 	request: Request,
-	forwarder: BackendForwarder
+	forwarder: BackendForwarder,
+	extraHeaders: Record<string, string> = {}
 ): Promise<Response> {
 	if (!token) {
 		return Response.json({ error: 'não autenticado' }, { status: 401 });
 	}
 
 	try {
+		const headers = new Headers(extraHeaders);
 		const init: RequestInit = { method: request.method };
 		if (request.method !== 'GET') {
-			init.headers = { 'content-type': 'application/json' };
+			headers.set('content-type', 'application/json');
 			init.body = await request.text();
 		}
+		init.headers = headers;
 
 		const response = await forwarder(backendPath, token, init);
 		const body = await response.json().catch(() => ({ error: 'resposta inválida do backend' }));

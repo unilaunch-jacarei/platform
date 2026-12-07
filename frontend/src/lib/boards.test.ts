@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { boardProgress, parseBoard } from './boards';
+import { boardProgress, canPublishInProject, parseBoard, type HomeBoard } from './boards';
 
 test('calcula o progresso pelo status de todas as colunas', () => {
 	const board = parseBoard({
@@ -80,4 +80,28 @@ test('infere status pelo nome quando o backend não envia status', () => {
 
 test('progresso é 0 quando não há tarefas', () => {
 	expect(boardProgress([])).toBe(0);
+});
+
+test('dono e membro publicam, viewer e estranho não', () => {
+	const member = (userId: string, role: HomeBoard['members'][number]['role']) => ({
+		id: `member-${userId}`,
+		user_id: userId,
+		role,
+		email: `${userId}@example.com`,
+		nome: null
+	});
+	const board: HomeBoard = {
+		id: 'board',
+		title: 'Projeto',
+		description: null,
+		owner_id: 'owner',
+		columns: [],
+		members: [member('member', 'member'), member('viewer', 'viewer')]
+	};
+
+	expect(canPublishInProject(board, 'owner')).toBe(true);
+	expect(canPublishInProject(board, 'member')).toBe(true);
+	expect(canPublishInProject(board, 'viewer')).toBe(false);
+	expect(canPublishInProject(board, 'stranger')).toBe(false);
+	expect(canPublishInProject(board, '')).toBe(false);
 });

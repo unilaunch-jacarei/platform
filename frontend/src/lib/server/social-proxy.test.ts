@@ -63,6 +63,26 @@ describe('forwardJson', () => {
 		expect(response.headers.get('cache-control')).toBe('no-store');
 	});
 
+	test('encaminha os headers extras assinados', async () => {
+		let captured: RequestInit | undefined;
+		const forwarder: BackendForwarder = async (_path, _token, init) => {
+			captured = init;
+			return Response.json({ items: [] });
+		};
+
+		await forwardJson(
+			'jwt',
+			`/api/v1/posts/${POST_ID}/comments`,
+			fakeRequest('GET'),
+			forwarder,
+			{ 'X-Client-IP': '203.0.113.10', 'X-Client-IP-Signature': 'assinatura' }
+		);
+
+		const headers = new Headers(captured?.headers);
+		expect(headers.get('x-client-ip')).toBe('203.0.113.10');
+		expect(headers.get('x-client-ip-signature')).toBe('assinatura');
+	});
+
 	test('não envia corpo em GET', async () => {
 		let captured: RequestInit | undefined;
 		const forwarder: BackendForwarder = async (_path, _token, init) => {
