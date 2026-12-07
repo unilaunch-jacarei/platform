@@ -280,7 +280,7 @@ export type OptimisticCommentInput = {
 	createdAt: string;
 };
 
-/** Monta o comentário/resposta temporário já com a identidade do viewer. */
+/** Evita que o item temporário pisque com identidade provisória antes da resposta do servidor. */
 export function createOptimisticComment(input: OptimisticCommentInput): CommentItem {
 	return {
 		id: input.id,

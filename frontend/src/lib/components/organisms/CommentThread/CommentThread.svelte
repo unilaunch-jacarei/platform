@@ -16,14 +16,15 @@
 		fetchComments,
 		setCommentLiked
 	} from '#lib/social-api.ts';
+	import OwnBadge from '#lib/components/atoms/OwnBadge/OwnBadge.svelte';
 
 	let {
 		postId,
-		viewer,
+		authenticatedUser,
 		onCommentsChanged
 	}: {
 		postId: string;
-		viewer: FeedAuthor | null;
+		authenticatedUser: FeedAuthor;
 		onCommentsChanged: (delta: number) => void;
 	} = $props();
 
@@ -96,14 +97,13 @@
 		});
 	}
 
-	function optimisticComment(parentId: string | null, content: string): CommentItem | null {
-		if (!viewer) return null;
+	function optimisticComment(parentId: string | null, content: string): CommentItem {
 		return createOptimisticComment({
 			id: `pending-${crypto.randomUUID()}`,
 			postId,
 			parentId,
 			content,
-			author: viewer,
+			author: authenticatedUser,
 			createdAt: new Date().toISOString()
 		});
 	}
@@ -118,24 +118,18 @@
 		submitting = true;
 		error = '';
 		const optimistic = optimisticComment(null, content);
-		if (optimistic) {
-			comments = [...comments, optimistic];
-			onCommentsChanged(1);
-		}
+		comments = [...comments, optimistic];
+		onCommentsChanged(1);
 
 		const created = await createComment(postId, content);
 		submitting = false;
 		if (!created) {
-			if (optimistic) {
-				comments = comments.filter((comment) => comment.id !== optimistic.id);
-				onCommentsChanged(-1);
-			}
+			comments = comments.filter((comment) => comment.id !== optimistic.id);
+			onCommentsChanged(-1);
 			error = 'Não foi possível publicar o comentário. Tente novamente.';
 			return;
 		}
-		comments = optimistic
-			? comments.map((comment) => (comment.id === optimistic.id ? created : comment))
-			: [...comments, created];
+		comments = comments.map((comment) => (comment.id === optimistic.id ? created : comment));
 		if (draft.trim() === content) draft = '';
 	}
 
@@ -149,29 +143,25 @@
 		replySubmitting = true;
 		replyError = '';
 		const optimistic = optimisticComment(commentId, content);
-		if (optimistic) {
-			comments = comments.map((comment) =>
-				comment.id === commentId
-					? { ...comment, replies: [...comment.replies, optimistic] }
-					: comment
-			);
-			onCommentsChanged(1);
-		}
+		comments = comments.map((comment) =>
+			comment.id === commentId
+				? { ...comment, replies: [...comment.replies, optimistic] }
+				: comment
+		);
+		onCommentsChanged(1);
 
 		const created = await createReply(postId, commentId, content);
 		replySubmitting = false;
 		if (!created) {
-			if (optimistic) {
-				comments = comments.map((comment) =>
-					comment.id === commentId
-						? {
-								...comment,
-								replies: comment.replies.filter((reply) => reply.id !== optimistic.id)
-							}
-						: comment
-				);
-				onCommentsChanged(-1);
-			}
+			comments = comments.map((comment) =>
+				comment.id === commentId
+					? {
+							...comment,
+							replies: comment.replies.filter((reply) => reply.id !== optimistic.id)
+						}
+					: comment
+			);
+			onCommentsChanged(-1);
 			replyError = 'Não foi possível responder. Tente novamente.';
 			return;
 		}
@@ -179,11 +169,9 @@
 			comment.id === commentId
 				? {
 						...comment,
-						replies: optimistic
-							? comment.replies.map((reply) =>
-									reply.id === optimistic.id ? created : reply
-								)
-							: [...comment.replies, created]
+						replies: comment.replies.map((reply) =>
+							reply.id === optimistic.id ? created : reply
+						)
 					}
 				: comment
 		);
@@ -245,7 +233,7 @@
 							<div class="comment-main">
 								<header class="comment-head">
 									<strong>{authorDisplayName(comment.author)}</strong>
-									{#if comment.is_own}<span class="own">Você</span>{/if}
+									{#if comment.is_own}<OwnBadge />{/if}
 									<time datetime={comment.created_at}>{formatPostDate(comment.created_at)}</time>
 								</header>
 								<p class="comment-content">{comment.content}</p>
@@ -279,7 +267,7 @@
 													<div class="comment-main">
 														<header class="comment-head">
 															<strong>{authorDisplayName(reply.author)}</strong>
-															{#if reply.is_own}<span class="own">Você</span>{/if}
+															{#if reply.is_own}<OwnBadge />{/if}
 															<time datetime={reply.created_at}>{formatPostDate(reply.created_at)}</time>
 														</header>
 														<p class="comment-content">{reply.content}</p>
@@ -437,18 +425,6 @@
 	.comment-head time {
 		color: #66718c;
 		font-size: 0.68rem;
-	}
-
-	.own {
-		flex: 0 0 auto;
-		border: 1px solid #4a3f9e;
-		border-radius: 999px;
-		padding: 0.05rem 0.4rem;
-		background: #1f1a4a;
-		color: #c6b8ff;
-		font-size: 0.62rem;
-		font-weight: 700;
-		text-transform: uppercase;
 	}
 
 	.comment-content {
