@@ -1,11 +1,14 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import {
+		authorDisplayName,
 		authorInitial,
 		commentContentError,
+		createOptimisticComment,
 		formatPostDate,
 		MAX_COMMENT_CONTENT,
-		type CommentItem
+		type CommentItem,
+		type FeedAuthor
 	} from '#lib/social.ts';
 	import {
 		createComment,
@@ -16,13 +19,13 @@
 
 	let {
 		postId,
+		viewer,
 		onCommentsChanged
 	}: {
 		postId: string;
+		viewer: FeedAuthor | null;
 		onCommentsChanged: (delta: number) => void;
 	} = $props();
-
-	const SELF_AUTHOR = { id: '', nome: 'Você', email: '' };
 
 	let comments = $state<CommentItem[]>([]);
 	let cursor = $state<string | null>(null);
@@ -93,20 +96,16 @@
 		});
 	}
 
-	function optimisticComment(parentId: string | null, content: string): CommentItem {
-		const now = new Date().toISOString();
-		return {
+	function optimisticComment(parentId: string | null, content: string): CommentItem | null {
+		if (!viewer) return null;
+		return createOptimisticComment({
 			id: `pending-${crypto.randomUUID()}`,
-			post_id: postId,
-			parent_id: parentId,
+			postId,
+			parentId,
 			content,
-			author: SELF_AUTHOR,
-			likes_count: 0,
-			liked: false,
-			replies: [],
-			created_at: now,
-			updated_at: now
-		};
+			author: viewer,
+			createdAt: new Date().toISOString()
+		});
 	}
 
 	async function submitComment(event: SubmitEvent) {
@@ -119,18 +118,24 @@
 		submitting = true;
 		error = '';
 		const optimistic = optimisticComment(null, content);
-		comments = [...comments, optimistic];
-		onCommentsChanged(1);
+		if (optimistic) {
+			comments = [...comments, optimistic];
+			onCommentsChanged(1);
+		}
 
 		const created = await createComment(postId, content);
 		submitting = false;
 		if (!created) {
-			comments = comments.filter((comment) => comment.id !== optimistic.id);
-			onCommentsChanged(-1);
+			if (optimistic) {
+				comments = comments.filter((comment) => comment.id !== optimistic.id);
+				onCommentsChanged(-1);
+			}
 			error = 'Não foi possível publicar o comentário. Tente novamente.';
 			return;
 		}
-		comments = comments.map((comment) => (comment.id === optimistic.id ? created : comment));
+		comments = optimistic
+			? comments.map((comment) => (comment.id === optimistic.id ? created : comment))
+			: [...comments, created];
 		if (draft.trim() === content) draft = '';
 	}
 
@@ -144,25 +149,29 @@
 		replySubmitting = true;
 		replyError = '';
 		const optimistic = optimisticComment(commentId, content);
-		comments = comments.map((comment) =>
-			comment.id === commentId
-				? { ...comment, replies: [...comment.replies, optimistic] }
-				: comment
-		);
-		onCommentsChanged(1);
+		if (optimistic) {
+			comments = comments.map((comment) =>
+				comment.id === commentId
+					? { ...comment, replies: [...comment.replies, optimistic] }
+					: comment
+			);
+			onCommentsChanged(1);
+		}
 
 		const created = await createReply(postId, commentId, content);
 		replySubmitting = false;
 		if (!created) {
-			comments = comments.map((comment) =>
-				comment.id === commentId
-					? {
-							...comment,
-							replies: comment.replies.filter((reply) => reply.id !== optimistic.id)
-						}
-					: comment
-			);
-			onCommentsChanged(-1);
+			if (optimistic) {
+				comments = comments.map((comment) =>
+					comment.id === commentId
+						? {
+								...comment,
+								replies: comment.replies.filter((reply) => reply.id !== optimistic.id)
+							}
+						: comment
+				);
+				onCommentsChanged(-1);
+			}
 			replyError = 'Não foi possível responder. Tente novamente.';
 			return;
 		}
@@ -170,9 +179,11 @@
 			comment.id === commentId
 				? {
 						...comment,
-						replies: comment.replies.map((reply) =>
-							reply.id === optimistic.id ? created : reply
-						)
+						replies: optimistic
+							? comment.replies.map((reply) =>
+									reply.id === optimistic.id ? created : reply
+								)
+							: [...comment.replies, created]
 					}
 				: comment
 		);
@@ -233,7 +244,8 @@
 							<span class="avatar" aria-hidden="true">{authorInitial(comment.author)}</span>
 							<div class="comment-main">
 								<header class="comment-head">
-									<strong>{comment.author.nome.trim() || comment.author.email || 'Você'}</strong>
+									<strong>{authorDisplayName(comment.author)}</strong>
+									{#if comment.is_own}<span class="own">Você</span>{/if}
 									<time datetime={comment.created_at}>{formatPostDate(comment.created_at)}</time>
 								</header>
 								<p class="comment-content">{comment.content}</p>
@@ -266,7 +278,8 @@
 													<span class="avatar small" aria-hidden="true">{authorInitial(reply.author)}</span>
 													<div class="comment-main">
 														<header class="comment-head">
-															<strong>{reply.author.nome.trim() || reply.author.email || 'Você'}</strong>
+															<strong>{authorDisplayName(reply.author)}</strong>
+															{#if reply.is_own}<span class="own">Você</span>{/if}
 															<time datetime={reply.created_at}>{formatPostDate(reply.created_at)}</time>
 														</header>
 														<p class="comment-content">{reply.content}</p>
@@ -424,6 +437,18 @@
 	.comment-head time {
 		color: #66718c;
 		font-size: 0.68rem;
+	}
+
+	.own {
+		flex: 0 0 auto;
+		border: 1px solid #4a3f9e;
+		border-radius: 999px;
+		padding: 0.05rem 0.4rem;
+		background: #1f1a4a;
+		color: #c6b8ff;
+		font-size: 0.62rem;
+		font-weight: 700;
+		text-transform: uppercase;
 	}
 
 	.comment-content {

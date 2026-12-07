@@ -4,12 +4,14 @@
 		authorInitial,
 		formatPostDate,
 		postTypeLabel,
+		type FeedAuthor,
 		type FeedPost
 	} from '#lib/social.ts';
 	import CommentThread from '#lib/components/organisms/CommentThread/CommentThread.svelte';
 
 	let {
 		post,
+		viewer,
 		pending,
 		onToggleLike,
 		onToggleSave,
@@ -17,6 +19,7 @@
 		errorMessage
 	}: {
 		post: FeedPost;
+		viewer: FeedAuthor | null;
 		pending: boolean;
 		onToggleLike: () => void;
 		onToggleSave: () => void;
@@ -101,7 +104,7 @@
 
 	{#if commentsMounted}
 		<div id={`comments-${post.id}`} hidden={!commentsOpen}>
-			<CommentThread postId={post.id} {onCommentsChanged} />
+			<CommentThread postId={post.id} {viewer} {onCommentsChanged} />
 		</div>
 	{/if}
 </article>

@@ -100,6 +100,7 @@ class CommentRead(BaseModel):
     author: PostAuthorRead
     likes_count: int
     liked: bool
+    is_own: bool
     replies: list["CommentRead"] = Field(default_factory=list)
     created_at: datetime
     updated_at: datetime

@@ -214,6 +214,7 @@
 					{#each posts as post (post.id)}
 						<PostCard
 							{post}
+							viewer={data.user}
 							pending={pendingPosts[post.id] === true}
 							onToggleLike={() => toggleLike(post)}
 							onToggleSave={() => toggleSave(post)}

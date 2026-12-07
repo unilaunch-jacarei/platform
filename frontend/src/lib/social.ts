@@ -199,6 +199,7 @@ export type CommentItem = {
 	author: FeedAuthor;
 	likes_count: number;
 	liked: boolean;
+	is_own: boolean;
 	replies: CommentItem[];
 	created_at: string;
 	updated_at: string;
@@ -244,6 +245,7 @@ export function parseComment(value: unknown): CommentItem | null {
 		author,
 		likes_count: asCount(comment.likes_count),
 		liked: comment.liked === true,
+		is_own: comment.is_own === true,
 		replies: Array.isArray(comment.replies)
 			? comment.replies.flatMap((reply) => {
 					const parsed = parseComment(reply);
@@ -266,6 +268,32 @@ export function parseCommentPage(value: unknown): CommentPage | null {
 		}),
 		next_cursor: typeof page.next_cursor === 'string' ? page.next_cursor : null,
 		has_more: page.has_more === true
+	};
+}
+
+export type OptimisticCommentInput = {
+	id: string;
+	postId: string;
+	parentId: string | null;
+	content: string;
+	author: FeedAuthor;
+	createdAt: string;
+};
+
+/** Monta o comentário/resposta temporário já com a identidade do viewer. */
+export function createOptimisticComment(input: OptimisticCommentInput): CommentItem {
+	return {
+		id: input.id,
+		post_id: input.postId,
+		parent_id: input.parentId,
+		content: input.content,
+		author: input.author,
+		likes_count: 0,
+		liked: false,
+		is_own: true,
+		replies: [],
+		created_at: input.createdAt,
+		updated_at: input.createdAt
 	};
 }
 
