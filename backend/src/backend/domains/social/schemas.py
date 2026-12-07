@@ -55,6 +55,7 @@ class PostRead(BaseModel):
     comments_count: int
     liked: bool
     saved: bool
+    is_own: bool
     created_at: datetime
     updated_at: datetime
 

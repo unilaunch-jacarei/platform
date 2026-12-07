@@ -28,6 +28,7 @@ export type FeedPost = {
 	comments_count: number;
 	liked: boolean;
 	saved: boolean;
+	is_own: boolean;
 	created_at: string;
 	updated_at: string;
 };
@@ -122,6 +123,7 @@ export function parsePost(value: unknown): FeedPost | null {
 		comments_count: asCount(post.comments_count),
 		liked: post.liked === true,
 		saved: post.saved === true,
+		is_own: post.is_own === true,
 		created_at: post.created_at,
 		updated_at: typeof post.updated_at === 'string' ? post.updated_at : post.created_at
 	};
@@ -143,6 +145,10 @@ export function parseFeedPage(value: unknown): FeedPage | null {
 
 export function postTypeLabel(type: PostType): string {
 	return POST_TYPE_LABELS[type];
+}
+
+export function authorDisplayName(author: FeedAuthor): string {
+	return author.nome.trim() || author.email.trim() || 'Pessoa da comunidade';
 }
 
 export function authorInitial(author: FeedAuthor): string {
