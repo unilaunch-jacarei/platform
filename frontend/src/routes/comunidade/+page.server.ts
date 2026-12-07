@@ -2,7 +2,7 @@ import { fail, redirect } from '@sveltejs/kit';
 import { INTERNAL_SECRET } from '$app/env/private';
 import type { Actions, PageServerLoad } from './$types';
 import { backendFetch } from '#lib/server/backend.ts';
-import { clientIpHeaders } from '#lib/server/social-proxy.ts';
+import { clientIpHeaders } from '#lib/server/client-ip.ts';
 import { fetchFeed, fetchProjects } from '#lib/server/feed.ts';
 import { parsePostType, postContentError } from '#lib/social.ts';
 
@@ -27,7 +27,7 @@ export const load: PageServerLoad = async ({ url, locals }) => {
 	const activePostType = parsePostType(url.searchParams.get('post_type'));
 	const [page, projects] = await Promise.all([
 		fetchFeed(auth, { postType: activePostType }),
-		fetchProjects(auth)
+		fetchProjects(auth, locals.userId ?? locals.user?.id ?? '')
 	]);
 
 	return {
@@ -75,7 +75,7 @@ export const actions: Actions = {
 
 		let project_id: string | null = null;
 		if (projectId) {
-			const projects = await fetchProjects(auth);
+			const projects = await fetchProjects(auth, locals.userId ?? locals.user?.id ?? '');
 			if (!projects.some((project) => project.id === projectId)) {
 				return fail(400, { error: 'Selecione um projeto ao qual você tem acesso.', values });
 			}
@@ -87,7 +87,7 @@ export const actions: Actions = {
 				method: 'POST',
 				headers: {
 					'content-type': 'application/json',
-					...clientIpHeaders(getClientAddress(), INTERNAL_SECRET ?? '')
+					...clientIpHeaders(getClientAddress(), INTERNAL_SECRET)
 				},
 				body: JSON.stringify({ content: content.trim(), project_id })
 			});

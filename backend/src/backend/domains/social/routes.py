@@ -17,7 +17,7 @@ from backend.domains.social.schemas import (
 )
 from backend.domains.usuarios.auth import current_active_user
 from backend.domains.usuarios.models import User
-from backend.infra.limiter import limiter
+from backend.infra.limiter import get_user_or_client_address, limiter
 
 posts_router = APIRouter(prefix="/posts", tags=["posts"])
 comments_router = APIRouter(prefix="/comments", tags=["comments"])
@@ -58,7 +58,7 @@ async def list_saved_posts(
 
 
 @posts_router.post("", response_model=PostRead, status_code=status.HTTP_201_CREATED)
-@limiter.limit("5/minute")
+@limiter.limit("5/minute", key_func=get_user_or_client_address)
 async def create_post(
     request: Request,
     data: PostCreate,
@@ -70,7 +70,7 @@ async def create_post(
 
 
 @posts_router.delete("/{post_id}", status_code=status.HTTP_204_NO_CONTENT)
-@limiter.limit("20/minute")
+@limiter.limit("20/minute", key_func=get_user_or_client_address)
 async def delete_post(
     request: Request,
     post_id: uuid.UUID,
@@ -83,7 +83,7 @@ async def delete_post(
 
 
 @posts_router.post("/{post_id}/like", response_model=PostRead)
-@limiter.limit("30/minute")
+@limiter.limit("30/minute", key_func=get_user_or_client_address)
 async def like_post(
     request: Request,
     post_id: uuid.UUID,
@@ -95,7 +95,7 @@ async def like_post(
 
 
 @posts_router.delete("/{post_id}/like", response_model=PostRead)
-@limiter.limit("30/minute")
+@limiter.limit("30/minute", key_func=get_user_or_client_address)
 async def unlike_post(
     request: Request,
     post_id: uuid.UUID,
@@ -107,7 +107,7 @@ async def unlike_post(
 
 
 @posts_router.post("/{post_id}/bookmark", response_model=PostRead)
-@limiter.limit("30/minute")
+@limiter.limit("30/minute", key_func=get_user_or_client_address)
 async def save_post(
     request: Request,
     post_id: uuid.UUID,
@@ -119,7 +119,7 @@ async def save_post(
 
 
 @posts_router.delete("/{post_id}/bookmark", response_model=PostRead)
-@limiter.limit("30/minute")
+@limiter.limit("30/minute", key_func=get_user_or_client_address)
 async def unsave_post(
     request: Request,
     post_id: uuid.UUID,
@@ -149,7 +149,7 @@ async def list_comments(
     response_model=CommentRead,
     status_code=status.HTTP_201_CREATED,
 )
-@limiter.limit("20/minute")
+@limiter.limit("20/minute", key_func=get_user_or_client_address)
 async def create_comment(
     request: Request,
     post_id: uuid.UUID,
@@ -166,7 +166,7 @@ async def create_comment(
     response_model=CommentRead,
     status_code=status.HTTP_201_CREATED,
 )
-@limiter.limit("20/minute")
+@limiter.limit("20/minute", key_func=get_user_or_client_address)
 async def reply_comment(
     request: Request,
     post_id: uuid.UUID,
@@ -180,7 +180,7 @@ async def reply_comment(
 
 
 @comments_router.post("/{comment_id}/like", response_model=CommentRead)
-@limiter.limit("30/minute")
+@limiter.limit("30/minute", key_func=get_user_or_client_address)
 async def like_comment(
     request: Request,
     comment_id: uuid.UUID,
@@ -192,7 +192,7 @@ async def like_comment(
 
 
 @comments_router.delete("/{comment_id}/like", response_model=CommentRead)
-@limiter.limit("30/minute")
+@limiter.limit("30/minute", key_func=get_user_or_client_address)
 async def unlike_comment(
     request: Request,
     comment_id: uuid.UUID,

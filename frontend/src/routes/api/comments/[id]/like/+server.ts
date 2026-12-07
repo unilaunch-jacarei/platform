@@ -1,7 +1,8 @@
 import type { RequestHandler } from './$types';
 import { INTERNAL_SECRET } from '$app/env/private';
 import { backendFetch } from '#lib/server/backend.ts';
-import { clientIpHeaders, forwardJson, isUuid } from '#lib/server/social-proxy.ts';
+import { clientIpHeaders } from '#lib/server/client-ip.ts';
+import { forwardJson, isUuid } from '#lib/server/social-proxy.ts';
 
 const handler: RequestHandler = async ({ params, locals, request, getClientAddress }) => {
 	if (!isUuid(params.id)) {
@@ -12,7 +13,7 @@ const handler: RequestHandler = async ({ params, locals, request, getClientAddre
 		`/api/v1/comments/${params.id}/like`,
 		request,
 		backendFetch,
-		clientIpHeaders(getClientAddress(), INTERNAL_SECRET ?? '')
+		clientIpHeaders(getClientAddress(), INTERNAL_SECRET)
 	);
 };
 
