@@ -1,5 +1,11 @@
 <script lang="ts">
-	import { authorInitial, formatPostDate, postTypeLabel, type FeedPost } from '#lib/social.ts';
+	import {
+		authorDisplayName,
+		authorInitial,
+		formatPostDate,
+		postTypeLabel,
+		type FeedPost
+	} from '#lib/social.ts';
 	import CommentThread from '#lib/components/organisms/CommentThread/CommentThread.svelte';
 
 	let {
@@ -26,7 +32,7 @@
 		if (commentsOpen) commentsMounted = true;
 	}
 
-	const authorName = $derived(post.author.nome.trim() || post.author.email || 'Alguém');
+	const authorName = $derived(authorDisplayName(post.author));
 	const createdLabel = $derived(formatPostDate(post.created_at));
 	const cardLabel = $derived(`${authorName}: ${postTypeLabel(post.post_type)}`);
 </script>
@@ -35,7 +41,10 @@
 	<header class="post-head">
 		<span class="avatar" aria-hidden="true">{authorInitial(post.author)}</span>
 		<div class="author">
-			<strong>{authorName}</strong>
+			<div class="name-row">
+				<strong>{authorName}</strong>
+				{#if post.is_own}<span class="own">Você</span>{/if}
+			</div>
 			<span class="meta">
 				<time datetime={post.created_at}>{createdLabel}</time>
 				{#if post.author_type === 'system'}<span class="system">Sistema</span>{/if}
@@ -135,12 +144,31 @@
 		gap: 0.15rem;
 	}
 
+	.name-row {
+		display: flex;
+		min-width: 0;
+		align-items: center;
+		gap: 0.4rem;
+	}
+
 	.author strong {
 		overflow: hidden;
 		color: #edf0fa;
 		font: 750 0.92rem var(--app-font-display);
 		text-overflow: ellipsis;
 		white-space: nowrap;
+	}
+
+	.own {
+		flex: 0 0 auto;
+		border: 1px solid #4a3f9e;
+		border-radius: 999px;
+		padding: 0.05rem 0.4rem;
+		background: #1f1a4a;
+		color: #c6b8ff;
+		font-size: 0.62rem;
+		font-weight: 700;
+		text-transform: uppercase;
 	}
 
 	.meta {

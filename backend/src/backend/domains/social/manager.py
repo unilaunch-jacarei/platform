@@ -70,7 +70,7 @@ class SocialManager:
         await session.commit()
         await session.refresh(post)
 
-        return self._to_read(post, user, project, 0, 0, liked=False, saved=False)
+        return self._to_read(post, user, project, 0, 0, liked=False, saved=False, viewer=user)
 
     async def list(
         self,
@@ -435,6 +435,7 @@ class SocialManager:
                 comments.get(post.id, 0),
                 liked=post.id in liked_ids,
                 saved=post.id in saved_ids,
+                viewer=user,
             )
             for post in posts
         ]
@@ -449,6 +450,7 @@ class SocialManager:
         *,
         liked: bool,
         saved: bool,
+        viewer: User,
     ) -> PostRead:
         return PostRead(
             id=post.id,
@@ -466,6 +468,7 @@ class SocialManager:
             comments_count=comments_count,
             liked=liked,
             saved=saved,
+            is_own=post.author_type == PostAuthorType.USER and post.user_id == viewer.id,
             created_at=post.created_at,
             updated_at=post.updated_at,
         )

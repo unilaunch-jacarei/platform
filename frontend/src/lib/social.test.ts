@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import {
+	authorDisplayName,
 	authorInitial,
 	commentContentError,
 	formatPostDate,
@@ -111,6 +112,27 @@ describe('parsePost', () => {
 		expect(parsePost({ ...postPayload(), author: { id: 1 } })).toBeNull();
 		expect(parsePost({ ...postPayload(), post_type: 'memes' })).toBeNull();
 	});
+
+	test('lê is_own verdadeiro', () => {
+		expect(parsePost(postPayload({ is_own: true }))?.is_own).toBe(true);
+	});
+
+	test('lê is_own falso', () => {
+		expect(parsePost(postPayload({ is_own: false }))?.is_own).toBe(false);
+	});
+
+	test('normaliza is_own ausente para falso', () => {
+		const payload = postPayload();
+		delete payload.is_own;
+
+		expect(parsePost(payload)?.is_own).toBe(false);
+	});
+
+	test('normaliza is_own malformado para falso', () => {
+		for (const value of ['sim', 1, null, {}, []]) {
+			expect(parsePost(postPayload({ is_own: value }))?.is_own).toBe(false);
+		}
+	});
 });
 
 describe('parsePostType', () => {
@@ -134,6 +156,24 @@ describe('postTypeLabel', () => {
 		expect(postTypeLabel('badge')).toBe('Badge conquistada');
 		expect(postTypeLabel('project')).toBe('Atualização de projeto');
 		expect(postTypeLabel('validation')).toBe('Validação de horas');
+	});
+});
+
+describe('authorDisplayName', () => {
+	test('usa o nome aparado', () => {
+		expect(authorDisplayName({ id: '1', nome: '  Ana Souza  ', email: 'ana@example.com' })).toBe(
+			'Ana Souza'
+		);
+	});
+
+	test('cai para o e-mail aparado quando não há nome', () => {
+		expect(authorDisplayName({ id: '1', nome: '   ', email: '  bruno@example.com ' })).toBe(
+			'bruno@example.com'
+		);
+	});
+
+	test('usa "Pessoa da comunidade" quando não há nome nem e-mail', () => {
+		expect(authorDisplayName({ id: '1', nome: '  ', email: '' })).toBe('Pessoa da comunidade');
 	});
 });
 
