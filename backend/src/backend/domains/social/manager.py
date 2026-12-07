@@ -70,7 +70,9 @@ class SocialManager:
         await session.commit()
         await session.refresh(post)
 
-        return self._to_read(post, user, project, 0, 0, liked=False, saved=False, viewer=user)
+        return self._to_read(
+            post, user, project, 0, 0, liked=False, saved=False, authenticated_user=user
+        )
 
     async def list(
         self,
@@ -207,7 +209,9 @@ class SocialManager:
         await session.commit()
         await session.refresh(comment)
 
-        return self._comment_to_read(comment, user, likes_count=0, liked=False, viewer=user)
+        return self._comment_to_read(
+            comment, user, likes_count=0, liked=False, authenticated_user=user
+        )
 
     async def create_reply(
         self,
@@ -237,7 +241,9 @@ class SocialManager:
         await session.commit()
         await session.refresh(reply)
 
-        return self._comment_to_read(reply, user, likes_count=0, liked=False, viewer=user)
+        return self._comment_to_read(
+            reply, user, likes_count=0, liked=False, authenticated_user=user
+        )
 
     async def list_comments(
         self,
@@ -363,7 +369,7 @@ class SocialManager:
             comment.author,
             likes_count=likes_count or 0,
             liked=liked,
-            viewer=user,
+            authenticated_user=user,
         )
 
     async def _page(
@@ -436,7 +442,7 @@ class SocialManager:
                 comments.get(post.id, 0),
                 liked=post.id in liked_ids,
                 saved=post.id in saved_ids,
-                viewer=user,
+                authenticated_user=user,
             )
             for post in posts
         ]
@@ -451,7 +457,7 @@ class SocialManager:
         *,
         liked: bool,
         saved: bool,
-        viewer: User,
+        authenticated_user: User,
     ) -> PostRead:
         return PostRead(
             id=post.id,
@@ -469,7 +475,8 @@ class SocialManager:
             comments_count=comments_count,
             liked=liked,
             saved=saved,
-            is_own=post.author_type == PostAuthorType.USER and post.user_id == viewer.id,
+            is_own=post.author_type == PostAuthorType.USER
+            and post.user_id == authenticated_user.id,
             created_at=post.created_at,
             updated_at=post.updated_at,
         )
@@ -481,7 +488,7 @@ class SocialManager:
         *,
         likes_count: int,
         liked: bool,
-        viewer: User,
+        authenticated_user: User,
         replies: list[CommentRead] | None = None,
     ) -> CommentRead:
         return CommentRead(
@@ -492,7 +499,7 @@ class SocialManager:
             author=PostAuthorRead.model_validate(author),
             likes_count=likes_count,
             liked=liked,
-            is_own=comment.author_id == viewer.id,
+            is_own=comment.author_id == authenticated_user.id,
             replies=replies or [],
             created_at=comment.created_at,
             updated_at=comment.updated_at,
@@ -544,7 +551,7 @@ class SocialManager:
                     reply.author,
                     likes_count=likes.get(reply.id, 0),
                     liked=reply.id in liked_ids,
-                    viewer=user,
+                    authenticated_user=user,
                 )
             )
 
@@ -554,7 +561,7 @@ class SocialManager:
                 comment.author,
                 likes_count=likes.get(comment.id, 0),
                 liked=comment.id in liked_ids,
-                viewer=user,
+                authenticated_user=user,
                 replies=replies_by_parent.get(comment.id, []),
             )
             for comment in comments

@@ -256,6 +256,27 @@ class TestList:
         body = response.json()["items"]
         assert len(body) == 1
         assert body[0]["post_type"] == "task"
+        assert body[0]["is_own"] is False
+
+    async def test_filtro_por_tipo_preserva_publicacao_propria(self, post_client):
+        token = await register(post_client, "autor@example.com")
+        await create_post(post_client, token, "manual")
+
+        response = await post_client.get("/api/v1/posts?post_type=status", headers=auth(token))
+
+        body = response.json()["items"]
+        assert len(body) == 1
+        assert body[0]["post_type"] == "status"
+        assert body[0]["is_own"] is True
+
+    async def test_publicacao_propria_na_timeline_e_minha(self, post_client):
+        token = await register(post_client, "autor@example.com")
+        await create_post(post_client, token, "minha publicação")
+
+        body = (await post_client.get("/api/v1/posts", headers=auth(token))).json()["items"]
+
+        assert len(body) == 1
+        assert body[0]["is_own"] is True
 
     async def test_lista_filtra_por_projeto(self, post_client):
         token = await register(post_client, "autor@example.com")
@@ -281,7 +302,7 @@ class TestList:
         assert len(body) == 1
         assert body[0]["is_own"] is False
 
-    async def test_publicacao_automatica_sobre_o_viewer_nao_e_minha(self, post_client):
+    async def test_publicacao_automatica_sobre_o_usuario_autenticado_nao_e_minha(self, post_client):
         token = await register(post_client, "autor@example.com")
         author_id = await user_id_for(post_client, "autor@example.com")
 
@@ -685,6 +706,20 @@ class TestSavedList:
             "items"
         ]
         assert [item["id"] for item in other_items] == [other_post["id"]]
+
+    async def test_lista_salvos_marca_publicacao_de_outra_pessoa_como_nao_minha(self, post_client):
+        owner = await register(post_client, "owner@example.com")
+        other = await register(post_client, "other@example.com")
+        own_post = (await create_post(post_client, owner, "post do owner")).json()
+        other_post = (await create_post(post_client, other, "post do other")).json()
+        await post_client.post(f"/api/v1/posts/{own_post['id']}/bookmark", headers=auth(owner))
+        await post_client.post(f"/api/v1/posts/{other_post['id']}/bookmark", headers=auth(owner))
+
+        items = (await post_client.get("/api/v1/posts/saved", headers=auth(owner))).json()["items"]
+
+        by_id = {item["id"]: item for item in items}
+        assert by_id[own_post["id"]]["is_own"] is True
+        assert by_id[other_post["id"]]["is_own"] is False
 
     async def test_curtir_nao_aparece_como_salvamento(self, post_client):
         token = await register(post_client, "autor@example.com")

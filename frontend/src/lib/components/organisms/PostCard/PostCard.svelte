@@ -8,10 +8,11 @@
 		type FeedPost
 	} from '#lib/social.ts';
 	import CommentThread from '#lib/components/organisms/CommentThread/CommentThread.svelte';
+	import OwnBadge from '#lib/components/atoms/OwnBadge/OwnBadge.svelte';
 
 	let {
 		post,
-		viewer,
+		authenticatedUser,
 		pending,
 		onToggleLike,
 		onToggleSave,
@@ -19,7 +20,7 @@
 		errorMessage
 	}: {
 		post: FeedPost;
-		viewer: FeedAuthor | null;
+		authenticatedUser: FeedAuthor;
 		pending: boolean;
 		onToggleLike: () => void;
 		onToggleSave: () => void;
@@ -37,7 +38,9 @@
 
 	const authorName = $derived(authorDisplayName(post.author));
 	const createdLabel = $derived(formatPostDate(post.created_at));
-	const cardLabel = $derived(`${authorName}: ${postTypeLabel(post.post_type)}`);
+	const cardLabel = $derived(
+		`${authorName}${post.is_own ? ', Você' : ''}: ${postTypeLabel(post.post_type)}`
+	);
 </script>
 
 <article class="post-card" aria-label={cardLabel}>
@@ -46,7 +49,7 @@
 		<div class="author">
 			<div class="name-row">
 				<strong>{authorName}</strong>
-				{#if post.is_own}<span class="own">Você</span>{/if}
+				{#if post.is_own}<OwnBadge />{/if}
 			</div>
 			<span class="meta">
 				<time datetime={post.created_at}>{createdLabel}</time>
@@ -104,7 +107,7 @@
 
 	{#if commentsMounted}
 		<div id={`comments-${post.id}`} hidden={!commentsOpen}>
-			<CommentThread postId={post.id} {viewer} {onCommentsChanged} />
+			<CommentThread postId={post.id} {authenticatedUser} {onCommentsChanged} />
 		</div>
 	{/if}
 </article>
@@ -160,18 +163,6 @@
 		font: 750 0.92rem var(--app-font-display);
 		text-overflow: ellipsis;
 		white-space: nowrap;
-	}
-
-	.own {
-		flex: 0 0 auto;
-		border: 1px solid #4a3f9e;
-		border-radius: 999px;
-		padding: 0.05rem 0.4rem;
-		background: #1f1a4a;
-		color: #c6b8ff;
-		font-size: 0.62rem;
-		font-weight: 700;
-		text-transform: uppercase;
 	}
 
 	.meta {

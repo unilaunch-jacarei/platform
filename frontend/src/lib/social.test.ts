@@ -390,7 +390,7 @@ describe('parseCommentPage', () => {
 });
 
 describe('createOptimisticComment', () => {
-	test('nasce com a identidade do viewer e is_own', () => {
+	test('nasce com a identidade do usuário autenticado e is_own', () => {
 		const comment = createOptimisticComment({
 			id: 'pending-1',
 			postId: 'post-1',
