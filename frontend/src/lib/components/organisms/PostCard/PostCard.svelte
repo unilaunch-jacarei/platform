@@ -1,9 +1,18 @@
 <script lang="ts">
-	import { authorInitial, formatPostDate, postTypeLabel, type FeedPost } from '#lib/social.ts';
+	import {
+		authorDisplayName,
+		authorInitial,
+		formatPostDate,
+		postTypeLabel,
+		type FeedAuthor,
+		type FeedPost
+	} from '#lib/social.ts';
 	import CommentThread from '#lib/components/organisms/CommentThread/CommentThread.svelte';
+	import OwnBadge from '#lib/components/atoms/OwnBadge/OwnBadge.svelte';
 
 	let {
 		post,
+		authenticatedUser,
 		pending,
 		onToggleLike,
 		onToggleSave,
@@ -11,6 +20,7 @@
 		errorMessage
 	}: {
 		post: FeedPost;
+		authenticatedUser: FeedAuthor;
 		pending: boolean;
 		onToggleLike: () => void;
 		onToggleSave: () => void;
@@ -26,16 +36,21 @@
 		if (commentsOpen) commentsMounted = true;
 	}
 
-	const authorName = $derived(post.author.nome.trim() || post.author.email || 'Alguém');
+	const authorName = $derived(authorDisplayName(post.author));
 	const createdLabel = $derived(formatPostDate(post.created_at));
-	const cardLabel = $derived(`${authorName}: ${postTypeLabel(post.post_type)}`);
+	const cardLabel = $derived(
+		`${authorName}${post.is_own ? ', Você' : ''}: ${postTypeLabel(post.post_type)}`
+	);
 </script>
 
 <article class="post-card" aria-label={cardLabel}>
 	<header class="post-head">
 		<span class="avatar" aria-hidden="true">{authorInitial(post.author)}</span>
 		<div class="author">
-			<strong>{authorName}</strong>
+			<div class="name-row">
+				<strong>{authorName}</strong>
+				{#if post.is_own}<OwnBadge />{/if}
+			</div>
 			<span class="meta">
 				<time datetime={post.created_at}>{createdLabel}</time>
 				{#if post.author_type === 'system'}<span class="system">Sistema</span>{/if}
@@ -92,7 +107,7 @@
 
 	{#if commentsMounted}
 		<div id={`comments-${post.id}`} hidden={!commentsOpen}>
-			<CommentThread postId={post.id} {onCommentsChanged} />
+			<CommentThread postId={post.id} {authenticatedUser} {onCommentsChanged} />
 		</div>
 	{/if}
 </article>
@@ -133,6 +148,13 @@
 		min-width: 0;
 		flex-direction: column;
 		gap: 0.15rem;
+	}
+
+	.name-row {
+		display: flex;
+		min-width: 0;
+		align-items: center;
+		gap: 0.4rem;
 	}
 
 	.author strong {
