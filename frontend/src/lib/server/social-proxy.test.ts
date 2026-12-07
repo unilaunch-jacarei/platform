@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { forwardJson, isUuid, type BackendForwarder } from './social-proxy';
+import { clientIpHeaders, forwardJson, isUuid, type BackendForwarder } from './social-proxy';
 
 const POST_ID = '11111111-1111-4111-8111-111111111111';
 
@@ -61,6 +61,37 @@ describe('forwardJson', () => {
 		expect(response.status).toBe(200);
 		expect(await response.json()).toEqual({ id: 'post-1', liked: true });
 		expect(response.headers.get('cache-control')).toBe('no-store');
+	});
+
+	test('encaminha os headers extras assinados', async () => {
+		let captured: RequestInit | undefined;
+		const forwarder: BackendForwarder = async (_path, _token, init) => {
+			captured = init;
+			return Response.json({ items: [] });
+		};
+
+		await forwardJson(
+			'jwt',
+			`/api/v1/posts/${POST_ID}/comments`,
+			fakeRequest('GET'),
+			forwarder,
+			{ 'X-Client-IP': '203.0.113.10', 'X-Client-IP-Signature': 'assinatura' }
+		);
+
+		const headers = new Headers(captured?.headers);
+		expect(headers.get('x-client-ip')).toBe('203.0.113.10');
+		expect(headers.get('x-client-ip-signature')).toBe('assinatura');
+	});
+
+	test('assina o IP do cliente quando há segredo', () => {
+		const headers = clientIpHeaders('203.0.113.10', 'segredo-interno');
+
+		expect(headers['X-Client-IP']).toBe('203.0.113.10');
+		expect(headers['X-Client-IP-Signature']).toHaveLength(64);
+	});
+
+	test('sem segredo não envia headers de IP', () => {
+		expect(clientIpHeaders('203.0.113.10', undefined)).toEqual({});
 	});
 
 	test('não envia corpo em GET', async () => {

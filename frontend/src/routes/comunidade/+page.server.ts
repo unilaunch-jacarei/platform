@@ -1,6 +1,8 @@
 import { fail, redirect } from '@sveltejs/kit';
+import { INTERNAL_SECRET } from '$app/env/private';
 import type { Actions, PageServerLoad } from './$types';
 import { backendFetch } from '#lib/server/backend.ts';
+import { clientIpHeaders } from '#lib/server/social-proxy.ts';
 import { fetchFeed, fetchProjects } from '#lib/server/feed.ts';
 import { parsePostType, postContentError } from '#lib/social.ts';
 
@@ -59,7 +61,7 @@ export const actions: Actions = {
 		};
 	},
 
-	create: async ({ request, locals }) => {
+	create: async ({ request, locals, getClientAddress }) => {
 		const auth = requireToken(locals.token);
 		const form = await request.formData();
 		const content = String(form.get('content') ?? '');
@@ -83,7 +85,10 @@ export const actions: Actions = {
 		try {
 			const response = await backendFetch('/api/v1/posts', auth, {
 				method: 'POST',
-				headers: { 'content-type': 'application/json' },
+				headers: {
+					'content-type': 'application/json',
+					...clientIpHeaders(getClientAddress(), INTERNAL_SECRET ?? '')
+				},
 				body: JSON.stringify({ content: content.trim(), project_id })
 			});
 			if (!response.ok) {
