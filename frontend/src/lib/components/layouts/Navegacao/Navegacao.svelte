@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { afterNavigate } from '$app/navigation';
 	import { page } from '$app/state';
-	import BrandIcon from '@unilaunch/ui/BrandIcon.svelte';
 	import { authorDisplayName, authorInitial } from '#lib/social.ts';
 	import type { User } from '../../../../app';
 
@@ -33,15 +32,9 @@
 	});
 </script>
 
-{#snippet marca()}
-	<BrandIcon size="sm" />
-	<span>UniLaunch</span>
-{/snippet}
-
 <header class="barra">
 	<button class="marca" type="button" popovertarget="menu-principal" aria-label="Abrir navegação principal">
-		{@render marca()}
-		<span class="icone-menu" aria-hidden="true">+</span>
+		UniLaunch
 	</button>
 	{#if titulo}<span class="titulo">{titulo}</span>{/if}
 	<button class="avatar" type="button" popovertarget="menu-conta" aria-label="Menu da conta">
@@ -52,8 +45,7 @@
 <nav bind:this={menu} id="menu-principal" popover="auto" aria-label="Navegação principal">
 	<div class="painel">
 		<button class="marca" type="button" popovertarget="menu-principal" popovertargetaction="hide" aria-label="Fechar navegação">
-			{@render marca()}
-			<span class="icone-menu" aria-hidden="true">×</span>
+			UniLaunch
 		</button>
 		<ul>
 			{#each destinos as destino, indice (destino.href)}
@@ -83,7 +75,7 @@
 		z-index: 10;
 		display: flex;
 		align-items: center;
-		gap: clamp(.75rem, 3vw, 2rem);
+		gap: 1rem;
 		padding: .625rem clamp(1rem, 3vw, 1.5rem);
 		border-bottom: 1px solid var(--border);
 		background: var(--topbar-bg);
@@ -99,12 +91,12 @@
 		min-height: 44px;
 		border-radius: .75rem;
 		color: var(--sm-logo-color);
-		font: 800 1rem var(--app-font-display);
+		font: 700 1rem var(--app-font-display);
+		letter-spacing: .02em;
 	}
 
-	.icone-menu { color: var(--muted-foreground); font-size: 1.25rem; }
-	.marca:hover .icone-menu { color: var(--foreground); }
-	.titulo { font: 600 .875rem var(--app-font-display); }
+	.barra .marca { flex-basis: 10rem; }
+	.titulo { font: 500 .875rem var(--app-font-display); }
 
 	.avatar {
 		margin-left: auto;
@@ -120,7 +112,7 @@
 		position: fixed;
 		inset: 0 auto 0 0;
 		margin: 0;
-		width: min(100vw, 27rem);
+		width: clamp(300px, 28vw, 340px);
 		height: 100dvh;
 		max-width: none;
 		max-height: none;
@@ -149,16 +141,37 @@
 		background: var(--sm-panel-bg);
 	}
 
-	ul { display: grid; gap: .5rem; margin-top: clamp(1.5rem, 10vh, 6rem); }
+	ul { display: grid; gap: .5rem; margin-top: 1.25rem; }
 
 	li a {
-		display: flex;
-		align-items: baseline;
-		gap: .75rem;
-		font: 800 clamp(1.25rem, 6vw, 2.25rem) var(--app-font-display);
+		position: relative;
+		display: inline-block;
+		padding: .2rem 1.5rem .3rem 0;
+		color: var(--sm-item-color);
+		font: 700 clamp(1.5rem, 2.4vw, 1.9rem)/1.1 var(--app-font-display);
+		letter-spacing: -.5px;
+		text-transform: uppercase;
+		text-decoration: none;
 	}
 
-	small { color: var(--muted-foreground); font: 500 .75rem var(--app-font-mono); }
+	li a:hover, li a[aria-current] { color: var(--accent-strong); }
+	small {
+		position: absolute;
+		top: .25rem;
+		right: .15rem;
+		color: var(--accent-strong);
+		font: 400 11px var(--app-font-mono);
+	}
+
+	@media (max-width: 1024px) {
+		#menu-principal { width: 100%; }
+		li a { font-size: clamp(1.45rem, 5.5vw, 1.85rem); }
+	}
+
+	@media (max-width: 640px) {
+		li a { font-size: clamp(1.3rem, 7vw, 1.7rem); }
+		.barra .marca { flex-basis: auto; }
+	}
 
 	#menu-conta {
 		position: fixed;
@@ -177,7 +190,7 @@
 
 	h2 { margin: 0 0 .5rem; padding-inline: .8rem; overflow-wrap: anywhere; font-size: 1rem; }
 
-	a, form button {
+	#menu-conta a, form button {
 		display: block;
 		width: 100%;
 		padding: .75rem .8rem;
@@ -187,7 +200,7 @@
 		text-decoration: none;
 	}
 
-	a:hover, form button:hover, a[aria-current] { background: var(--accent-soft); }
+	 #menu-conta a:hover, form button:hover, #menu-conta a[aria-current] { background: var(--accent-soft); }
 	form button { color: var(--destructive); }
 
 	@media (prefers-reduced-motion: no-preference) {

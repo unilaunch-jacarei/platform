@@ -1,4 +1,7 @@
 <script lang="ts">
+	import FundoFluido from '#lib/components/layouts/FundoFluido/FundoFluido.svelte';
+	import BadgeMedal from '#lib/components/organisms/BadgeMedal/BadgeMedal.svelte';
+	import { formatHours } from '#lib/hours.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -15,9 +18,13 @@
 		const finalizadas = projetos.reduce((total, projeto) => total + projeto.finalizadas, 0);
 		const progresso = projetos.reduce((total, projeto) => total + projeto.progresso, 0);
 		return [
+			{ nome: 'Horas trabalhadas', valor: data.segundos === null ? '—' : formatHours(data.segundos),
+				cor: 'var(--primary)', icone: 'M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18m0 4v5l3 2' },
 			{ nome: 'Projetos', valor: projetos.length, cor: 'var(--primary)', icone: 'M3 7h5l2 2h11v10H3z' },
 			{ nome: 'Tarefas', valor: tarefas, cor: 'var(--accent)', icone: 'M4 6h16M4 12h16M4 18h10' },
 			{ nome: 'Tarefas finalizadas', valor: finalizadas, cor: 'var(--green)', icone: 'M5 12l4 4L19 6' },
+			{ nome: 'Conquistas', valor: data.totalConquistas ?? '—', cor: 'var(--yellow)',
+				icone: 'M12 3a5 5 0 1 0 0 10 5 5 0 1 0 0-10m-4 9-2 9 6-4 6 4-2-9' },
 			{ nome: 'Progresso médio', valor: projetos.length ? `${Math.round(progresso / projetos.length)}%` : '—',
 				cor: 'var(--cyan)', icone: 'M3 18l6-6 4 4 8-8m-5 0h5v5' }
 		];
@@ -26,6 +33,7 @@
 
 <svelte:head><title>Visão geral | UniLaunch</title></svelte:head>
 
+<FundoFluido painel />
 <header class="mb-8">
 	<h1 class="text-3xl font-bold">
 		{#if data.user?.nome}Olá, <span class="nome">{data.user.nome}</span>!
@@ -35,7 +43,7 @@
 </header>
 
 {#if data.projetos}
-	<dl class="mb-8 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+	<dl class="mb-8 grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 xl:grid-cols-6">
 		{#each indicadores as indicador (indicador.nome)}
 			<div class="indicador rounded-2xl border border-border bg-card p-4 sm:p-5" style:--cor={indicador.cor}>
 				<dt class="font-medium">{indicador.nome}</dt>
@@ -53,9 +61,9 @@
 	</p>
 {/if}
 
-<div class="grid gap-4 lg:grid-cols-2">
+<div class="grid gap-6 lg:grid-cols-3">
 	{#if projetosRecentes.length}
-		<section class="rounded-2xl border border-border bg-card p-5 sm:p-6" aria-labelledby="titulo-quadros">
+		<section class="rounded-2xl border border-border bg-card p-5 sm:p-6 lg:col-span-2" aria-labelledby="titulo-quadros">
 			<h2 id="titulo-quadros" class="mb-4 font-display text-lg font-bold">Progresso dos projetos</h2>
 			<ul class="grid gap-2">
 				{#each projetosRecentes as projeto (projeto.id)}
@@ -69,7 +77,24 @@
 			</ul>
 		</section>
 	{/if}
-	<section class="rounded-2xl border border-border bg-card p-5 sm:p-6" aria-labelledby="titulo-atalhos">
+	<section class="rounded-2xl border border-border bg-card p-5 sm:p-6" aria-labelledby="titulo-conquistas">
+		<h2 id="titulo-conquistas" class="mb-4 font-display text-lg font-bold">Suas conquistas</h2>
+		{#if data.medalhas.length}
+			<ul class="grid grid-cols-2 gap-3">
+				{#each data.medalhas as medalha (medalha.id)}
+					<li class="flex flex-col items-center gap-2 rounded-xl border border-border bg-secondary p-3 text-center">
+						<BadgeMedal size="small" tier={medalha.tier} reliefSvg={medalha.relief_svg} />
+						<span class="text-xs font-semibold">{medalha.name}</span>
+					</li>
+				{/each}
+			</ul>
+		{:else}
+			<p class="text-sm text-muted-foreground">
+				{data.totalConquistas === null ? 'Não foi possível carregar as conquistas.' : 'Suas medalhas aparecerão aqui após a primeira conquista.'}
+			</p>
+		{/if}
+	</section>
+	<section class="rounded-2xl border border-border bg-card p-5 sm:p-6 lg:col-span-2" aria-labelledby="titulo-atalhos">
 		<h2 id="titulo-atalhos" class="mb-4 font-display text-lg font-bold">Acesso rápido</h2>
 		<ul class="grid gap-2">
 			{#each atalhos as atalho (atalho.href)}
