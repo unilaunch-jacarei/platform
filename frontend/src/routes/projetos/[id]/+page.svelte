@@ -417,13 +417,13 @@
 	}
 
 	.alert {
-		background: #3a1220;
-		color: #ffb3c0;
+		background: color-mix(in srgb, var(--destructive) 15%, var(--card));
+		color: var(--destructive);
 	}
 
 	.notice {
-		background: #102a24;
-		color: #8fe3c8;
+		background: color-mix(in srgb, var(--green) 13%, var(--card));
+		color: var(--green);
 	}
 
 	.project-overview {
@@ -473,7 +473,7 @@
 		width: 2.8rem;
 		height: 2.8rem;
 		place-items: center;
-		border: 1px solid #3d3577;
+		border: 1px solid var(--border-strong);
 		border-radius: 50%;
 		background: var(--secondary);
 		color: var(--secondary-foreground);
@@ -517,7 +517,7 @@
 	}
 
 	.project-progress > strong {
-		color: #9073ff;
+		color: var(--primary);
 		font-size: 0.9rem;
 	}
 
@@ -627,8 +627,8 @@
 	}
 
 	.kanban-column.in-progress {
-		border-color: #4a3d9b;
-		background: rgba(120, 89, 255, 0.06);
+		border-color: var(--accent);
+		background: var(--accent-soft);
 	}
 
 	.sr-only {
@@ -657,12 +657,12 @@
 
 	.task-assignee select:focus-visible {
 		border-color: var(--accent);
-		box-shadow: 0 0 0 2px rgba(120, 89, 255, 0.25);
+		box-shadow: 0 0 0 2px var(--ring);
 	}
 
 	.task-assignee-readonly {
 		margin: 0.2rem 0 0.5rem;
-		color: #8f9dbb;
+		color: var(--muted-foreground);
 		font-size: 0.72rem;
 	}
 
@@ -676,7 +676,7 @@
 
 	.kanban-column.drop-active {
 		border-color: var(--accent);
-		background: rgba(120, 89, 255, 0.12);
+		background: var(--accent-soft);
 		box-shadow: inset 0 0 0 1px var(--accent);
 	}
 
@@ -698,7 +698,7 @@
 		width: 0.64rem;
 		height: 0.64rem;
 		border-radius: 50%;
-		background: #7064ff;
+		background: var(--accent);
 	}
 
 	.heading-name h2 {
@@ -816,19 +816,19 @@
 	}
 
 	.priority.low {
-		color: #21c99b;
+		color: var(--green);
 	}
 
 	.priority.medium {
-		color: #f3af1d;
+		color: var(--yellow);
 	}
 
 	.priority.high {
-		color: #fa535d;
+		color: var(--destructive);
 	}
 
 	.priority.urgent {
-		color: #ff7ad9;
+		color: var(--prioridade-urgente);
 	}
 
 	.column-empty {
@@ -877,7 +877,7 @@
 		box-sizing: border-box;
 		overflow-y: auto;
 		transform: translate(-50%, -50%);
-		border: 1px solid #332777;
+		border: 1px solid var(--border-strong);
 		border-radius: 1.15rem;
 		padding: 1.85rem;
 		background: var(--popover);
@@ -925,7 +925,7 @@
 	}
 
 	.field b {
-		color: #ff5b68;
+		color: var(--destructive);
 	}
 
 	.field input,
@@ -933,7 +933,7 @@
 	.field select {
 		width: 100%;
 		box-sizing: border-box;
-		border: 1px solid #2b2660;
+		border: 1px solid var(--border-strong);
 		border-radius: 0.95rem;
 		padding: 0.72rem 0.92rem;
 		background: var(--input-background);

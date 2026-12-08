@@ -15,33 +15,33 @@
 	const handleSubmit = trackFormSubmission((value) => (submitting = value));
 </script>
 
-<Card style="max-width: min(64rem, 100%);" class="overflow-hidden border-primary/25 bg-card/95 p-0 shadow-[0_24px_80px_rgba(0,0,0,0.42),0_0_0_1px_rgba(124,58,237,0.06)] backdrop-blur-xl">
+<Card style="max-width: min(64rem, 100%);" class="overflow-hidden border-primary/25 bg-card/95 p-0 sm:p-0 shadow-[0_24px_80px_rgba(0,0,0,0.42),0_0_0_1px_rgba(124,58,237,0.06)] backdrop-blur-xl">
 	<div class="grid lg:grid-cols-[0.72fr_1.28fr]">
 		<section class="relative overflow-hidden border-b border-border bg-linear-to-br from-primary/20 via-card to-accent/10 p-6 sm:p-8 lg:border-r lg:border-b-0 lg:p-10">
 			<div aria-hidden="true" class="absolute -top-20 -left-20 size-56 rounded-full bg-primary/20 blur-3xl"></div>
 			<div class="relative flex h-full flex-col">
-				<p class="mb-4 text-xs font-bold tracking-[0.18em] text-indigo-300 uppercase">Parceria sob medida</p>
+				<p class="mb-4 text-xs font-bold tracking-[0.18em] text-primary uppercase">Parceria sob medida</p>
 				<Typography variant="h1" class="max-w-sm text-3xl leading-[1.05] sm:text-4xl lg:text-[2.7rem]">
 					Vamos construir seu próximo passo.
 				</Typography>
-				<p class="mt-4 max-w-sm text-sm leading-6 text-slate-300">
+				<p class="mt-4 max-w-sm text-sm leading-6 text-muted-foreground">
 					Conte o momento da sua empresa. Nossa equipe analisa o contexto antes da primeira conversa.
 				</p>
-				<a href="/captura-lead/aluno" class="mt-5 inline-flex w-fit items-center gap-2 rounded-full border border-indigo-300/20 bg-indigo-300/10 px-3 py-1.5 text-xs font-semibold text-indigo-200 transition-colors hover:border-indigo-300/40 hover:bg-indigo-300/15">
+				<a href="/captura-lead/aluno" class="mt-5 inline-flex w-fit items-center gap-2 rounded-full border border-indigo-300/20 bg-indigo-300/10 px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-indigo-300/40 hover:bg-indigo-300/15">
 					Sou estudante <span aria-hidden="true">→</span>
 				</a>
 
 				<div class="mt-7 grid gap-3 sm:grid-cols-3 lg:mt-auto lg:grid-cols-1 lg:pt-10">
-					<div class="flex items-center gap-3 text-sm text-slate-200">
-						<span class="flex size-7 shrink-0 items-center justify-center rounded-full border border-indigo-400/30 bg-indigo-400/10 text-xs font-bold text-indigo-300">1</span>
+					<div class="flex items-center gap-3 text-sm text-secondary-foreground">
+						<span class="flex size-7 shrink-0 items-center justify-center rounded-full border border-indigo-400/30 bg-indigo-400/10 text-xs font-bold text-primary">1</span>
 						<span>Você envia o contexto</span>
 					</div>
-					<div class="flex items-center gap-3 text-sm text-slate-200">
-						<span class="flex size-7 shrink-0 items-center justify-center rounded-full border border-indigo-400/30 bg-indigo-400/10 text-xs font-bold text-indigo-300">2</span>
+					<div class="flex items-center gap-3 text-sm text-secondary-foreground">
+						<span class="flex size-7 shrink-0 items-center justify-center rounded-full border border-indigo-400/30 bg-indigo-400/10 text-xs font-bold text-primary">2</span>
 						<span>Nós avaliamos o cenário</span>
 					</div>
-					<div class="flex items-center gap-3 text-sm text-slate-200">
-						<span class="flex size-7 shrink-0 items-center justify-center rounded-full border border-indigo-400/30 bg-indigo-400/10 text-xs font-bold text-indigo-300">3</span>
+					<div class="flex items-center gap-3 text-sm text-secondary-foreground">
+						<span class="flex size-7 shrink-0 items-center justify-center rounded-full border border-indigo-400/30 bg-indigo-400/10 text-xs font-bold text-primary">3</span>
 						<span>Marcamos uma conversa</span>
 					</div>
 				</div>
@@ -51,7 +51,7 @@
 		<section class="p-5 sm:p-8 lg:p-10">
 			{#if form?.success}
 				<div class="flex min-h-80 flex-col items-center justify-center text-center" role="status" tabindex="-1">
-					<div class="mb-5 flex size-14 items-center justify-center rounded-full border border-emerald-400/25 bg-emerald-400/10 text-emerald-300 shadow-[0_0_30px_rgba(52,211,153,0.12)]">
+					<div class="mb-5 flex size-14 items-center justify-center rounded-full border border-emerald-400/25 bg-emerald-400/10 text-green shadow-[0_0_30px_rgba(52,211,153,0.12)]">
 						<svg class="size-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 							<path d="m5 12 4 4L19 6" />
 						</svg>
@@ -100,7 +100,7 @@
 					</label>
 
 					<FormCheckbox class="rounded-xl border border-border bg-input-background/50 p-4" id="privacy_consent" name="privacy_consent" checked={form?.values?.privacy_consent ?? false} required>
-						<span class="text-sm leading-5 text-slate-300">Li e aceito a <a href="/politica-privacidade" target="_blank" rel="noreferrer" class="font-semibold text-indigo-300 underline decoration-indigo-300/40 underline-offset-2 transition-colors hover:text-indigo-200">política de privacidade</a>.</span>
+						<span class="text-sm leading-5 text-muted-foreground">Li e aceito a <a href="/politica-privacidade" target="_blank" rel="noreferrer" class="font-semibold text-primary underline decoration-indigo-300/40 underline-offset-2 transition-colors hover:text-primary">política de privacidade</a>.</span>
 					</FormCheckbox>
 					<FormButton {submitting} loadingText="Enviando..." class="mt-0 h-12">Enviar para análise</FormButton>
 				</form>

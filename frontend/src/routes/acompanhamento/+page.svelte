@@ -229,13 +229,12 @@
 
 	.board-picker select {
 		min-width: 13rem;
-		border: 1px solid #302b67;
+		border: 1px solid var(--border-strong);
 		border-radius: 0.8rem;
 		padding: 0.55rem 0.8rem;
 		background: var(--secondary);
 		color: var(--foreground);
 		font: 600 0.84rem var(--app-font-display);
-		outline: none;
 	}
 
 	.summary {
@@ -308,13 +307,13 @@
 	}
 
 	.tag.column {
-		background: #1e1b48;
-		color: #b9a8ff;
+		background: var(--accent-soft);
+		color: var(--primary);
 	}
 
 	.tag.archived {
-		background: #302332;
-		color: #e2a7d4;
+		background: color-mix(in srgb, var(--prioridade-urgente) 12%, var(--card));
+		color: var(--prioridade-urgente);
 	}
 
 	.task-stats {
@@ -386,7 +385,7 @@
 	}
 
 	.empty-state.bordered {
-		border: 1px dashed #2f3460;
+		border: 1px dashed var(--border-strong);
 		border-radius: 1rem;
 	}
 
@@ -421,7 +420,7 @@
 		box-sizing: border-box;
 		overflow: auto;
 		transform: translate(-50%, -50%);
-		border: 1px solid #352d78;
+		border: 1px solid var(--border-strong);
 		border-radius: 1rem;
 		padding: 0.85rem;
 		background: var(--card);

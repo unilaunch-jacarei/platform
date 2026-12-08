@@ -22,7 +22,7 @@
 
 <CenteredContent fundoFluido>
   <BrandLogoSection subtitle="Plataforma de Colaboração Acadêmica" />
-  <Card class="w-full max-w-[420px]">
+  <Card>
     <BackLink href="/login" label="Voltar ao login" />
     <FormHeader title="Crie uma nova senha" description="Use pelo menos 8 caracteres." />
 

@@ -283,7 +283,7 @@
 	h1 {
 		margin: 0;
 		font: 800 1.875rem var(--app-font-display);
-		color: var(--accent);
+		color: var(--accent-strong);
 		letter-spacing: -0.05em;
 	}
 
@@ -384,8 +384,8 @@
 		margin-top: 0.4rem;
 		border-radius: 0.7rem;
 		padding: 0.55rem 0.9rem;
-		background: linear-gradient(135deg, #8164ff, #6642de);
-		color: #fff;
+		background: linear-gradient(135deg, var(--primary), var(--accent));
+		color: var(--primary-foreground);
 		font-size: 0.8rem;
 		font-weight: 750;
 		text-decoration: none;

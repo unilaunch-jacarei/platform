@@ -1,37 +1,112 @@
 <script lang="ts">
 	import type { PageProps } from './$types';
+
 	let { data }: PageProps = $props();
+	const atalhos = [
+		{ nome: 'Ver meus projetos', href: '/projetos' },
+		{ nome: 'Minhas conquistas', href: '/conquistas' },
+		{ nome: 'Acompanhamento', href: '/acompanhamento' },
+		{ nome: 'Meu perfil', href: '/perfil' }
+	];
 	let indicadores = $derived.by(() => {
 		const projetos = data.projetos ?? [];
+		const tarefas = projetos.reduce((total, projeto) => total + projeto.tarefas, 0);
+		const finalizadas = projetos.reduce((total, projeto) => total + projeto.finalizadas, 0);
+		const progresso = projetos.reduce((total, projeto) => total + projeto.progresso, 0);
 		return [
-			{ nome: 'Projetos', valor: projetos.length },
-			{ nome: 'Tarefas', valor: projetos.reduce((total, projeto) => total + projeto.tarefas, 0) },
-			{ nome: 'Tarefas finalizadas', valor: projetos.reduce((total, projeto) => total + projeto.finalizadas, 0) },
-			{ nome: 'Progresso médio', valor: projetos.length ? `${Math.round(projetos.reduce((total, projeto) => total + projeto.progresso, 0) / projetos.length)}%` : '—' }
+			{ nome: 'Projetos', valor: projetos.length, cor: 'var(--primary)', icone: 'M3 7h5l2 2h11v10H3z' },
+			{ nome: 'Tarefas', valor: tarefas, cor: 'var(--accent)', icone: 'M4 6h16M4 12h16M4 18h10' },
+			{ nome: 'Tarefas finalizadas', valor: finalizadas, cor: 'var(--green)', icone: 'M5 12l4 4L19 6' },
+			{ nome: 'Progresso médio', valor: projetos.length ? `${Math.round(progresso / projetos.length)}%` : '—',
+				cor: 'var(--cyan)', icone: 'M3 18l6-6 4 4 8-8m-5 0h5v5' }
 		];
 	});
 </script>
 
 <svelte:head><title>Visão geral | UniLaunch</title></svelte:head>
-<h1 class="text-3xl font-bold">{data.user?.nome ? `Olá, ${data.user.nome}!` : 'Boas-vindas!'}</h1>
-<p class="mb-6 text-muted-foreground">Veja um resumo dos seus projetos.</p>
+
+<header class="mb-8">
+	<h1 class="text-3xl font-bold">
+		{#if data.user?.nome}Olá, <span class="nome">{data.user.nome}</span>!
+		{:else}Boas-vindas!{/if}
+	</h1>
+	<p class="mt-2 text-sm text-muted-foreground">Veja um resumo dos seus projetos.</p>
+</header>
+
 {#if data.projetos}
-	<dl class="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
+	<dl class="mb-8 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
 		{#each indicadores as indicador (indicador.nome)}
-			<div class="rounded-2xl border border-border bg-card p-5">
-				<dt class="text-sm text-muted-foreground">{indicador.nome}</dt>
-				<dd class="mt-2 text-3xl font-bold">{indicador.valor}</dd>
+			<div class="indicador rounded-2xl border border-border bg-card p-4 sm:p-5" style:--cor={indicador.cor}>
+				<dt class="font-medium">{indicador.nome}</dt>
+				<dd class="font-display text-2xl font-bold">{indicador.valor}</dd>
+				<svg class="icone" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+					stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+					<path d={indicador.icone} />
+				</svg>
 			</div>
 		{/each}
 	</dl>
 {:else}
-	<p role="alert">Não foi possível carregar o resumo dos projetos.</p>
+	<p class="mb-6 rounded-2xl border border-border bg-card p-5" role="alert">
+		Não foi possível carregar o resumo dos projetos.
+	</p>
 {/if}
-<section class="rounded-2xl border border-border bg-card p-5">
-	<h2 class="mb-3 text-xl font-bold">Acesso rápido</h2>
-	<div class="flex flex-wrap gap-5 font-semibold">
-		<a href="/projetos">Ver meus projetos →</a>
-		<a href="/conquistas">Minhas conquistas →</a>
-		<a href="/acompanhamento">Acompanhamento →</a>
-	</div>
+
+<section class="rounded-2xl border border-border bg-card p-5 sm:p-6" aria-labelledby="titulo-atalhos">
+	<h2 id="titulo-atalhos" class="mb-4 font-display text-lg font-bold">Acesso rápido</h2>
+	<ul class="grid gap-2 sm:grid-cols-2">
+		{#each atalhos as atalho (atalho.href)}
+			<li>
+				<a class="atalho" href={atalho.href}>
+					{atalho.nome}
+					<span aria-hidden="true">›</span>
+				</a>
+			</li>
+		{/each}
+	</ul>
 </section>
+
+<style>
+	.nome { color: var(--primary); overflow-wrap: anywhere; }
+
+	.indicador {
+		display: grid;
+		grid-template-areas: 'icone' 'valor' 'rotulo';
+		gap: .35rem;
+		background-image: radial-gradient(ellipse at top right, color-mix(in srgb, var(--cor) 12%, transparent), transparent 65%);
+	}
+
+	dt { grid-area: rotulo; font-size: .875rem; }
+	dd { grid-area: valor; }
+
+	.icone {
+		grid-area: icone;
+		width: 2.5rem;
+		height: 2.5rem;
+		margin-bottom: .5rem;
+		padding: .625rem;
+		border: 1px solid color-mix(in srgb, var(--cor) 26%, transparent);
+		border-radius: .75rem;
+		background: color-mix(in srgb, var(--cor) 14%, transparent);
+		color: var(--cor);
+	}
+
+	.atalho {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: .5rem;
+		min-height: 44px;
+		padding: .65rem .85rem;
+		border: 1px solid var(--border);
+		border-radius: .75rem;
+		background: var(--secondary);
+		color: var(--foreground);
+		font-size: .875rem;
+		font-weight: 600;
+		text-decoration: none;
+	}
+
+	.atalho:hover { border-color: var(--primary); }
+	.atalho span { color: var(--primary); font-size: 1.2rem; line-height: 1; }
+</style>
