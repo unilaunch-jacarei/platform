@@ -8,6 +8,7 @@
 		{ nome: 'Acompanhamento', href: '/acompanhamento' },
 		{ nome: 'Meu perfil', href: '/perfil' }
 	];
+	let projetosRecentes = $derived(data.projetos?.slice(0, 3) ?? []);
 	let indicadores = $derived.by(() => {
 		const projetos = data.projetos ?? [];
 		const tarefas = projetos.reduce((total, projeto) => total + projeto.tarefas, 0);
@@ -52,19 +53,36 @@
 	</p>
 {/if}
 
-<section class="rounded-2xl border border-border bg-card p-5 sm:p-6" aria-labelledby="titulo-atalhos">
-	<h2 id="titulo-atalhos" class="mb-4 font-display text-lg font-bold">Acesso rápido</h2>
-	<ul class="grid gap-2 sm:grid-cols-2">
-		{#each atalhos as atalho (atalho.href)}
-			<li>
-				<a class="atalho" href={atalho.href}>
-					{atalho.nome}
-					<span aria-hidden="true">›</span>
-				</a>
-			</li>
-		{/each}
-	</ul>
-</section>
+<div class="grid gap-4 lg:grid-cols-2">
+	{#if projetosRecentes.length}
+		<section class="rounded-2xl border border-border bg-card p-5 sm:p-6" aria-labelledby="titulo-quadros">
+			<h2 id="titulo-quadros" class="mb-4 font-display text-lg font-bold">Progresso dos projetos</h2>
+			<ul class="grid gap-2">
+				{#each projetosRecentes as projeto (projeto.id)}
+					<li>
+						<a class="atalho" href={'/projetos/' + encodeURIComponent(projeto.id)}>
+							<span class="nome-projeto">{projeto.titulo}</span>
+							<span class="percentual" aria-label={`${projeto.progresso}% concluído`}>{projeto.progresso}%</span>
+						</a>
+					</li>
+				{/each}
+			</ul>
+		</section>
+	{/if}
+	<section class="rounded-2xl border border-border bg-card p-5 sm:p-6" aria-labelledby="titulo-atalhos">
+		<h2 id="titulo-atalhos" class="mb-4 font-display text-lg font-bold">Acesso rápido</h2>
+		<ul class="grid gap-2">
+			{#each atalhos as atalho (atalho.href)}
+				<li>
+					<a class="atalho" href={atalho.href}>
+						{atalho.nome}
+						<span class="seta" aria-hidden="true">›</span>
+					</a>
+				</li>
+			{/each}
+		</ul>
+	</section>
+</div>
 
 <style>
 	.nome { color: var(--primary); overflow-wrap: anywhere; }
@@ -108,5 +126,7 @@
 	}
 
 	.atalho:hover { border-color: var(--primary); }
-	.atalho span { color: var(--primary); font-size: 1.2rem; line-height: 1; }
+	.nome-projeto { min-width: 0; overflow-wrap: anywhere; }
+	.percentual { color: var(--accent-strong); }
+	.seta { color: var(--accent-strong); font-size: 1.2rem; line-height: 1; }
 </style>
