@@ -14,7 +14,7 @@
   />
 </svelte:head>
 
-<CenteredContent>
+<CenteredContent fundoFluido>
   <BrandLogoSection subtitle="Plataforma de Colaboração Acadêmica" />
   <LoginForm {form} />
 </CenteredContent>

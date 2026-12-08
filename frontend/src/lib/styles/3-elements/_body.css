@@ -1,10 +1,21 @@
 /* Suporte dinâmico a color-scheme do navegador */
-html {
+html:root,
+html:root.dark {
   color-scheme: dark;
+  --muted-foreground: #9aa6bd;
+  --prioridade-urgente: #ff7ad9;
+  --accent-strong: #a78bfa;
 }
 
 html.light {
   color-scheme: light;
+  --muted-foreground: #6b5b8a;
+  --green: #047857;
+  --yellow: #895500;
+  --blue: #0369a1;
+  --cyan: #0f766e;
+  --prioridade-urgente: #a12379;
+  --accent-strong: #4f46e5;
 }
 
 /* Seleção de Texto */

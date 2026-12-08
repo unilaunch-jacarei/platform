@@ -15,7 +15,7 @@
   const handleSubmit = trackFormSubmission((value) => (submitting = value));
 </script>
 
-<Card class="w-full max-w-[400px]">
+<Card>
   <FormHeader
     title="Bem-vindo de volta"
     description="Acesse sua conta para continuar"

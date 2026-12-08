@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
-  import { page } from "$app/state";
+  import Navegacao from "#lib/components/layouts/Navegacao/Navegacao.svelte";
   import favicon from "#lib/assets/favicon.svg";
   import type { LayoutData } from "./$types";
   import "@unilaunch/ui/styles/themes.css";
@@ -11,6 +11,10 @@
 
   // Tipagem recomendada no Svelte 5 usando Snippet
   let { children, data }: { children: Snippet; data: LayoutData } = $props();
+  $effect(() => {
+    document.documentElement.classList.toggle("light", data.temaClaro);
+    document.documentElement.classList.toggle("dark", !data.temaClaro);
+  });
 </script>
 
 <svelte:head>
@@ -27,112 +31,8 @@
   />
 </svelte:head>
 
-{#if data.userId}
-  <header class="topbar">
-    <a class="logo" href="/">UniLaunch</a>
-    <nav class="primary-nav" aria-label="Navegação principal">
-      <a href="/" class:active={page.url.pathname === "/"}>Kanban</a>
-      <a href="/acompanhamento" class:active={page.url.pathname.startsWith("/acompanhamento")}>
-        Acompanhamento
-      </a>
-      <a href="/conquistas" class:active={page.url.pathname.startsWith("/conquistas")}>
-        Conquistas
-      </a>
-      <a href="/comunidade" class:active={page.url.pathname.startsWith("/comunidade")}>
-        Comunidade
-      </a>
-    </nav>
-    <strong class="topbar-title">
-      {page.url.pathname.startsWith("/acompanhamento")
-        ? "Acompanhamento"
-        : page.url.pathname.startsWith("/conquistas")
-          ? "Conquistas"
-          : page.url.pathname.startsWith("/comunidade") ? "Comunidade" : "Kanban"}
-    </strong>
-    <div class="profile-area">
-      <form method="POST" action="/logout">
-        <button type="submit" class="avatar" aria-label="Sair da conta" title="Sair">L</button>
-      </form>
-    </div>
-  </header>
+{#if data.user}
+  <Navegacao usuario={data.user} />
 {/if}
 
 {@render children()}
-
-<style>
-  .topbar {
-    position: relative;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    min-height: 4.4rem;
-    box-sizing: border-box;
-    padding: 0.85rem 1.85rem;
-    background: #090b1d;
-    color: var(--foreground);
-    border-bottom: 1px solid var(--border);
-  }
-
-  .logo {
-    color: #dfe4f3;
-    font-family: var(--app-font-display);
-    font-weight: 800;
-    text-decoration: none;
-  }
-
-  .primary-nav {
-    position: absolute;
-    left: 9.5rem;
-    display: flex;
-    align-items: center;
-    gap: 0.4rem;
-  }
-
-  .primary-nav a {
-    border-radius: 0.55rem;
-    padding: 0.4rem 0.65rem;
-    color: #7785a3;
-    font-size: 0.78rem;
-    font-weight: 700;
-    text-decoration: none;
-  }
-
-  .primary-nav a:hover,
-  .primary-nav a.active {
-    background: #141a35;
-    color: #e7eaf6;
-  }
-
-  .topbar-title {
-    position: absolute;
-    left: 50%;
-    transform: translateX(-50%);
-    color: #f2f3fb;
-    font-family: var(--app-font-display);
-    font-size: 0.95rem;
-  }
-
-  .profile-area { display: flex; align-items: center; gap: 0.65rem; }
-  @media (max-width: 900px) {
-    .topbar-title { display: none; }
-    .primary-nav { position: static; margin-left: auto; margin-right: 1rem; }
-  }
-
-  @media (max-width: 620px) {
-    .topbar { flex-wrap: wrap; gap: .65rem; padding-inline: 1rem; }
-    .primary-nav { order: 1; flex-basis: 100%; flex-wrap: wrap; margin: 0; }
-  }
-
-  .avatar {
-    display: grid;
-    width: 2.5rem;
-    height: 2.5rem;
-    place-items: center;
-    border: 0;
-    border-radius: 50%;
-    background: #7351ed;
-    color: #fff;
-    cursor: pointer;
-    font: 800 .9rem var(--app-font-display);
-  }
-</style>

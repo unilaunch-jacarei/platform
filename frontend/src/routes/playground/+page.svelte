@@ -373,7 +373,7 @@
         <div
           class="min-h-[600px] h-auto w-full rounded-xl border border-dashed border-border flex flex-col items-center justify-center p-6 bg-card/20 overflow-visible"
         >
-          <CenteredContent showBrandHeader={false} class="min-h-full w-full">
+          <CenteredContent class="min-h-full w-full">
             <div
               class="text-center p-6 rounded bg-accent/10 border border-accent/30 w-full max-w-sm"
             >

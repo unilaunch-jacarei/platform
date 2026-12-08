@@ -14,7 +14,7 @@
   const handleSubmit = trackFormSubmission((value) => (submitting = value));
 </script>
 
-<Card class="w-full max-w-[400px]">
+<Card>
   <FormHeader
     title="Crie sua conta"
     description="Comece sua jornada na UniLaunch"

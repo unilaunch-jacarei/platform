@@ -16,7 +16,7 @@
   const handleSubmit = trackFormSubmission((value) => (submitting = value));
 </script>
 
-<Card class="w-full max-w-[420px] p-8 flex flex-col gap-6">
+<Card class="flex flex-col gap-6">
   <BackLink href="/login" label="Voltar ao login" />
 
   <IconFormHeader

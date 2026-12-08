@@ -352,19 +352,19 @@
 	.thread {
 		display: grid;
 		gap: 0.8rem;
-		border-top: 1px solid #232845;
+		border-top: 1px solid var(--border);
 		padding-top: 0.9rem;
 	}
 
 	.thread-state {
 		margin: 0;
-		color: #8490ad;
+		color: var(--muted-foreground);
 		font-size: 0.78rem;
 	}
 
 	.thread-error {
 		margin: 0;
-		color: #ff9cae;
+		color: var(--destructive);
 		font-size: 0.76rem;
 	}
 
@@ -380,7 +380,7 @@
 	.replies {
 		margin-top: 0.6rem;
 		padding-left: 1.5rem;
-		border-left: 1px solid #232845;
+		border-left: 1px solid var(--border);
 	}
 
 	.comment-body {
@@ -395,8 +395,8 @@
 		flex: 0 0 auto;
 		place-items: center;
 		border-radius: 50%;
-		background: #3a2f72;
-		color: #e8e2ff;
+		background: var(--border-strong);
+		color: var(--foreground);
 		font: 800 0.75rem var(--app-font-display);
 	}
 
@@ -418,18 +418,18 @@
 	}
 
 	.comment-head strong {
-		color: #edf0fa;
+		color: var(--foreground);
 		font: 700 0.8rem var(--app-font-display);
 	}
 
 	.comment-head time {
-		color: #66718c;
+		color: var(--muted-foreground);
 		font-size: 0.68rem;
 	}
 
 	.comment-content {
 		margin: 0.15rem 0 0;
-		color: #d8deee;
+		color: var(--foreground);
 		font-size: 0.82rem;
 		line-height: 1.5;
 		overflow-wrap: anywhere;
@@ -447,18 +447,18 @@
 		border-radius: 0.5rem;
 		padding: 0.15rem 0.4rem;
 		background: transparent;
-		color: #8490ad;
+		color: var(--muted-foreground);
 		cursor: pointer;
 		font: 700 0.7rem var(--app-font-display);
 	}
 
 	.comment-actions button:hover:not(:disabled) {
-		background: #1b2140;
-		color: #d9d2ff;
+		background: var(--secondary);
+		color: var(--foreground);
 	}
 
 	.comment-actions .like.active {
-		color: #ff7b8a;
+		color: var(--destructive);
 	}
 
 	.comment-actions button:disabled {
@@ -477,18 +477,18 @@
 		width: 100%;
 		box-sizing: border-box;
 		resize: vertical;
-		border: 1px solid #2b3158;
+		border: 1px solid var(--border);
 		border-radius: 0.7rem;
 		padding: 0.6rem 0.75rem;
-		background: #10152c;
-		color: #edf0fa;
+		background: var(--secondary);
+		color: var(--foreground);
 		font: 500 0.82rem var(--app-font-display);
 		line-height: 1.5;
 		outline: none;
 	}
 
 	textarea:focus-visible {
-		border-color: #7859ff;
+		border-color: var(--accent);
 		box-shadow: 0 0 0 2px rgba(120, 89, 255, 0.22);
 	}
 
@@ -501,26 +501,26 @@
 
 	.counter {
 		margin-right: auto;
-		color: #66718c;
+		color: var(--muted-foreground);
 		font-size: 0.68rem;
 		font-variant-numeric: tabular-nums;
 	}
 
 	.form-actions button,
 	.load-more {
-		border: 1px solid #3a2f72;
+		border: 1px solid var(--border-strong);
 		border-radius: 0.6rem;
 		padding: 0.4rem 0.8rem;
-		background: #171436;
-		color: #d9d2ff;
+		background: var(--accent-soft);
+		color: var(--foreground);
 		cursor: pointer;
 		font: 750 0.74rem var(--app-font-display);
 	}
 
 	.form-actions button:hover:not(:disabled),
 	.load-more:hover:not(:disabled) {
-		border-color: #7859ff;
-		background: #211b4d;
+		border-color: var(--accent);
+		background: var(--accent-soft);
 	}
 
 	.form-actions button:disabled,
@@ -530,9 +530,9 @@
 	}
 
 	.form-actions .secondary {
-		border-color: #2b3158;
+		border-color: var(--border);
 		background: transparent;
-		color: #9aa5c4;
+		color: var(--muted-foreground);
 	}
 
 	.load-more {

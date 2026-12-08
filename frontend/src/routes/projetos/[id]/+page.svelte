@@ -112,11 +112,13 @@
 	}
 
 	function allowDrop(event: DragEvent, columnId: string) {
+		if (!canEditTasks) return;
 		event.preventDefault();
 		dropTarget = columnId;
 	}
 
 	async function moveTask(event: DragEvent, columnId: string) {
+		if (!canEditTasks) return;
 		event.preventDefault();
 		const taskId = draggingTaskId ?? event.dataTransfer?.getData('text/plain');
 		if (!taskId) {
@@ -160,7 +162,7 @@
 	{#if board}
 		<section class="project-overview" aria-labelledby="project-title">
 			<nav aria-label="Caminho do projeto" class="breadcrumb">
-				<span>‹</span> Projetos <b>/</b> <strong>{board.title}</strong>
+				<a href="/projetos">‹ Projetos</a> <b>/</b> <strong>{board.title}</strong>
 			</nav>
 			<div class="project-details">
 				<div class="project-icon" aria-hidden="true">⌘</div>
@@ -242,14 +244,14 @@
 								<h2 id={`${column.id}-heading`}>{column.name}</h2>
 								<span>{column.tasks.length}</span>
 							</div>
-							<button
+							{#if canEditTasks}<button
 								class="add-card"
 								type="button"
 								aria-label={`Adicionar tarefa em ${column.name}`}
 								onclick={() => openModal(column.id)}
 							>
 								+
-							</button>
+							</button>{/if}
 						</header>
 
 						<div class="column-body">
@@ -257,23 +259,31 @@
 								<article
 									class:dragging={draggingTaskId === task.id}
 									class="task-card"
-									draggable="true"
+									draggable={canEditTasks}
 									ondragstart={(event) => startDrag(event, task.id)}
 									ondragend={finishDrag}
 								>
 									<header class="task-header">
 										<h3>{task.title}</h3>
-										<form method="POST" action="?/delete" use:enhance class="task-delete">
+										{#if canEditTasks}<form method="POST" action="?/delete" use:enhance class="task-delete">
 											<input type="hidden" name="task_id" value={task.id} />
 											<button type="submit" aria-label={`Excluir ${task.title}`} title="Excluir">
 												×
 											</button>
-										</form>
+										</form>{/if}
 									</header>
 									{#if task.description}
 										<p class="task-description">{task.description}</p>
 									{/if}
 									{#if canEditTasks}
+										<form method="POST" action="?/move" use:enhance class="task-assignee">
+											<input type="hidden" name="task_id" value={task.id} />
+											<select name="column_id" value={column.id} aria-label={`Mover ${task.title} para a coluna`} onchange={(evento) => evento.currentTarget.form?.requestSubmit()}>
+												{#each columns as destino (destino.id)}
+													<option value={destino.id}>{destino.name}</option>
+												{/each}
+											</select>
+										</form>
 										<form method="POST" action="?/assign" use:enhance class="task-assignee">
 											<input type="hidden" name="task_id" value={task.id} />
 											<label>
@@ -385,10 +395,6 @@
 {/if}
 
 <style>
-	:global(body) {
-		overflow-x: hidden;
-	}
-
 	.hidden-form {
 		display: none;
 	}
@@ -407,40 +413,44 @@
 	}
 
 	.alert {
-		background: #3a1220;
-		color: #ffb3c0;
+		background: color-mix(in srgb, var(--destructive) 15%, var(--card));
+		color: var(--destructive);
 	}
 
 	.notice {
-		background: #102a24;
-		color: #8fe3c8;
+		background: color-mix(in srgb, var(--green) 13%, var(--card));
+		color: var(--green);
 	}
 
 	.project-overview {
-		position: relative;
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto auto;
+		align-items: center;
+		gap: 0.9rem 2rem;
 		min-height: 8.7rem;
 		box-sizing: border-box;
 		padding: 1.35rem 1.85rem 1.25rem;
 		border-bottom: 1px solid var(--border);
-		background: #0d1026;
+		background: var(--card);
 	}
 
 	.breadcrumb {
+		grid-column: 1 / -1;
 		display: flex;
 		align-items: center;
 		gap: 0.55rem;
-		color: #6f83a4;
+		color: var(--muted-foreground);
 		font-size: 0.96rem;
 		font-weight: 500;
 	}
 
-	.breadcrumb span {
-		font-size: 1.45rem;
-		line-height: 0.6;
+	.breadcrumb a {
+		color: inherit;
+		text-decoration: underline;
 	}
 
 	.breadcrumb b {
-		color: #536078;
+		color: var(--muted-foreground);
 	}
 
 	.breadcrumb strong {
@@ -451,7 +461,7 @@
 		display: flex;
 		gap: 0.9rem;
 		align-items: center;
-		margin-top: 1.1rem;
+		min-width: 0;
 	}
 
 	.project-icon {
@@ -459,13 +469,13 @@
 		width: 2.8rem;
 		height: 2.8rem;
 		place-items: center;
-		border: 1px solid #3d3577;
+		border: 1px solid var(--border-strong);
 		border-radius: 50%;
-		background: #201e4a;
-		color: #d6e95d;
+		background: var(--secondary);
+		color: var(--secondary-foreground);
 		font-size: 1.65rem;
 		font-weight: 800;
-		transform: rotate(-14deg);
+
 	}
 
 	.project-details h1 {
@@ -476,14 +486,11 @@
 
 	.project-details p {
 		margin: 0;
-		color: #7085a7;
+		color: var(--muted-foreground);
 		font-size: 0.77rem;
 	}
 
 	.project-progress {
-		position: absolute;
-		right: 1.85rem;
-		bottom: 2.25rem;
 		display: flex;
 		align-items: center;
 		gap: 0.65rem;
@@ -494,39 +501,38 @@
 		height: 0.42rem;
 		overflow: hidden;
 		border-radius: 1rem;
-		background: #202744;
+		background: var(--secondary);
 	}
 
 	.progress i {
 		display: block;
 		height: 100%;
 		border-radius: inherit;
-		background: #7859ff;
+		background: var(--accent);
 		transition: width 0.2s ease;
 	}
 
 	.project-progress > strong {
-		color: #9073ff;
+		color: var(--primary);
 		font-size: 0.9rem;
 	}
 
 	.work-hours {
-		position: absolute;
-		bottom: 2.25rem;
-		left: 1.85rem;
 		display: grid;
 		gap: 0.1rem;
+		justify-items: end;
 		line-height: 1.05;
+		text-align: right;
 	}
 
 	.work-hours strong {
-		color: #fff;
+		color: var(--foreground);
 		font: 700 1rem var(--app-font-mono);
 		letter-spacing: 0.04em;
 	}
 
 	.work-hours span {
-		color: #7085a7;
+		color: var(--muted-foreground);
 		font-size: 0.72rem;
 	}
 
@@ -537,15 +543,15 @@
 	}
 
 	.hours-panel details {
-		border: 1px solid #232b47;
+		border: 1px solid var(--border);
 		border-radius: 0.9rem;
-		background: #111730;
+		background: var(--card);
 		padding: 0.7rem 0.9rem;
 	}
 
 	.hours-panel summary {
 		cursor: pointer;
-		color: #cdd6f4;
+		color: var(--foreground);
 		font: 600 0.82rem var(--app-font-display);
 	}
 
@@ -565,17 +571,17 @@
 	}
 
 	.hours-panel li strong {
-		color: #fff;
+		color: var(--foreground);
 	}
 
 	.hours-panel li span {
-		color: #8b9bc0;
+		color: var(--muted-foreground);
 	}
 
 	.hours-panel li small,
 	.hours-empty,
 	.hours-total {
-		color: #7085a7;
+		color: var(--muted-foreground);
 		font-size: 0.75rem;
 	}
 
@@ -593,12 +599,12 @@
 	.hours-panel th,
 	.hours-panel td {
 		padding: 0.35rem 0;
-		border-bottom: 1px solid #232b47;
+		border-bottom: 1px solid var(--border);
 		text-align: left;
 	}
 
 	.hours-panel th {
-		color: #7085a7;
+		color: var(--muted-foreground);
 		font-weight: 500;
 	}
 
@@ -607,6 +613,7 @@
 	}
 
 	.board-scroll {
+		position: relative;
 		overflow-x: auto;
 		padding: 1.9rem 1.85rem;
 	}
@@ -617,8 +624,8 @@
 	}
 
 	.kanban-column.in-progress {
-		border-color: #4a3d9b;
-		background: rgba(120, 89, 255, 0.06);
+		border-color: var(--accent);
+		background: var(--accent-soft);
 	}
 
 	.sr-only {
@@ -636,38 +643,38 @@
 
 	.task-assignee select {
 		width: 100%;
-		border: 1px solid #2b3158;
+		border: 1px solid var(--border);
 		border-radius: 0.6rem;
 		padding: 0.35rem 0.5rem;
-		background: #151a35;
-		color: #b9c3dc;
+		background: var(--secondary);
+		color: var(--secondary-foreground);
 		font: 600 0.7rem var(--app-font-display);
 		outline: none;
 	}
 
 	.task-assignee select:focus-visible {
-		border-color: #7859ff;
-		box-shadow: 0 0 0 2px rgba(120, 89, 255, 0.25);
+		border-color: var(--accent);
+		box-shadow: 0 0 0 2px var(--ring);
 	}
 
 	.task-assignee-readonly {
 		margin: 0.2rem 0 0.5rem;
-		color: #8f9dbb;
+		color: var(--muted-foreground);
 		font-size: 0.72rem;
 	}
 
 	.kanban-column {
 		min-height: 43.8rem;
-		border: 1px solid #302766;
+		border: 1px solid var(--accent-soft);
 		border-radius: 1.15rem;
-		background: rgba(10, 13, 32, 0.62);
+		background: var(--card);
 		transition: border-color 0.18s, background 0.18s;
 	}
 
 	.kanban-column.drop-active {
-		border-color: #7859ff;
-		background: rgba(120, 89, 255, 0.12);
-		box-shadow: inset 0 0 0 1px #7859ff;
+		border-color: var(--accent);
+		background: var(--accent-soft);
+		box-shadow: inset 0 0 0 1px var(--accent);
 	}
 
 	.column-heading {
@@ -688,12 +695,12 @@
 		width: 0.64rem;
 		height: 0.64rem;
 		border-radius: 50%;
-		background: #7064ff;
+		background: var(--accent);
 	}
 
 	.heading-name h2 {
 		margin: 0;
-		color: #fff;
+		color: var(--foreground);
 		font: 800 0.98rem var(--app-font-display);
 		letter-spacing: -0.02em;
 	}
@@ -704,8 +711,8 @@
 		height: 1.48rem;
 		place-items: center;
 		border-radius: 50%;
-		background: #1b2344;
-		color: #72809e;
+		background: var(--secondary);
+		color: var(--muted-foreground);
 		font-size: 0.73rem;
 	}
 
@@ -718,15 +725,15 @@
 		border-radius: 50%;
 		padding: 0;
 		background: transparent;
-		color: #71809d;
+		color: var(--muted-foreground);
 		cursor: pointer;
 		font-size: 1.3rem;
 		line-height: 1;
 	}
 
 	.add-card:hover {
-		color: #fff;
-		background: #1b2344;
+		color: var(--foreground);
+		background: var(--secondary);
 	}
 
 	.column-body {
@@ -741,9 +748,9 @@
 		box-sizing: border-box;
 		flex-direction: column;
 		padding: 1.05rem;
-		border: 1px solid #302766;
+		border: 1px solid var(--accent-soft);
 		border-radius: 1.12rem;
-		background: #1d2342;
+		background: var(--secondary);
 		box-shadow: 0 10px 20px rgba(0, 0, 0, 0.07);
 		cursor: grab;
 		transition: opacity 0.15s, transform 0.15s;
@@ -767,7 +774,7 @@
 
 	.task-header h3 {
 		margin: 0 0 0.44rem;
-		color: #fff;
+		color: var(--foreground);
 		font: 700 0.94rem var(--app-font-display);
 		letter-spacing: -0.035em;
 	}
@@ -776,19 +783,19 @@
 		border: 0;
 		padding: 0;
 		background: transparent;
-		color: #71809d;
+		color: var(--muted-foreground);
 		cursor: pointer;
 		font-size: 1.1rem;
 		line-height: 1;
 	}
 
 	.task-delete button:hover {
-		color: #ff7b8a;
+		color: var(--destructive);
 	}
 
 	.task-description {
 		margin: 0 0 0.4rem;
-		color: #8c9ab6;
+		color: var(--muted-foreground);
 		font-size: 0.72rem;
 	}
 
@@ -797,7 +804,7 @@
 		gap: 0.68rem;
 		align-items: center;
 		margin-top: auto;
-		color: #71809d;
+		color: var(--muted-foreground);
 		font-size: 0.72rem;
 	}
 
@@ -806,25 +813,25 @@
 	}
 
 	.priority.low {
-		color: #21c99b;
+		color: var(--green);
 	}
 
 	.priority.medium {
-		color: #f3af1d;
+		color: var(--yellow);
 	}
 
 	.priority.high {
-		color: #fa535d;
+		color: var(--destructive);
 	}
 
 	.priority.urgent {
-		color: #ff7ad9;
+		color: var(--prioridade-urgente);
 	}
 
 	.column-empty {
 		margin: 0;
 		padding: 0.75rem;
-		color: #71809d;
+		color: var(--muted-foreground);
 		font-size: 0.8rem;
 	}
 
@@ -844,7 +851,7 @@
 
 	.empty-state p {
 		margin: 0;
-		color: #71809d;
+		color: var(--muted-foreground);
 	}
 
 	.modal-backdrop {
@@ -867,10 +874,10 @@
 		box-sizing: border-box;
 		overflow-y: auto;
 		transform: translate(-50%, -50%);
-		border: 1px solid #332777;
+		border: 1px solid var(--border-strong);
 		border-radius: 1.15rem;
 		padding: 1.85rem;
-		background: #10142d;
+		background: var(--popover);
 		color: var(--foreground);
 		box-shadow: 0 24px 70px rgba(0, 0, 0, 0.6);
 	}
@@ -896,7 +903,7 @@
 		border: 0;
 		padding: 0;
 		background: transparent;
-		color: #71809d;
+		color: var(--muted-foreground);
 		cursor: pointer;
 		font-size: 1.55rem;
 		line-height: 1;
@@ -905,7 +912,7 @@
 	.field {
 		display: grid;
 		gap: 0.5rem;
-		color: #f3f4fb;
+		color: var(--foreground);
 		font-size: 0.78rem;
 		font-weight: 700;
 	}
@@ -915,7 +922,7 @@
 	}
 
 	.field b {
-		color: #ff5b68;
+		color: var(--destructive);
 	}
 
 	.field input,
@@ -923,10 +930,10 @@
 	.field select {
 		width: 100%;
 		box-sizing: border-box;
-		border: 1px solid #2b2660;
+		border: 1px solid var(--border-strong);
 		border-radius: 0.95rem;
 		padding: 0.72rem 0.92rem;
-		background: #161d30;
+		background: var(--input-background);
 		color: var(--foreground);
 		font: 500 0.9rem var(--app-font-display);
 		outline: none;
@@ -938,7 +945,7 @@
 
 	.form-error {
 		margin: 0 0 1rem;
-		color: #ff7b8a;
+		color: var(--destructive);
 		font-size: 0.82rem;
 	}
 
@@ -957,29 +964,19 @@
 	}
 
 	.task-form .cancel {
-		background: #1b2344;
-		color: #c3cbe0;
+		background: var(--secondary);
+		color: var(--secondary-foreground);
 	}
 
 	.task-form .create {
-		background: #7859ff;
-		color: #fff;
+		background: var(--accent);
+		color: var(--accent-foreground);
 	}
 
 	@media (max-width: 780px) {
 		.project-overview {
-			min-height: 17rem;
+			grid-template-columns: minmax(0, 1fr) auto;
 			padding: 1.15rem;
-		}
-
-		.project-progress {
-			right: 1.15rem;
-			bottom: 1.2rem;
-		}
-
-		.work-hours {
-			position: static;
-			margin-top: 1.1rem;
 		}
 
 		.hours-panel {

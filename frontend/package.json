@@ -19,6 +19,7 @@
 		"@sveltejs/vite-plugin-svelte": "^7.3.1",
 		"@tailwindcss/vite": "^4.3.3",
 		"@types/bun": "^1.4.2",
+		"@types/three": "0.184.0",
 		"@unilaunch/ui": "workspace:*",
 		"sass-embedded": "^1.105.1",
 		"svelte": "^5.57.2",
@@ -30,5 +31,8 @@
 	"imports": {
 		"#lib": "./src/lib/index.js",
 		"#lib/*": "./src/lib/*"
+	},
+	"dependencies": {
+		"three": "0.184.0"
 	}
 }

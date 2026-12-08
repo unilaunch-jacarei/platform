@@ -11,7 +11,7 @@
 </script>
 
 <div
-  class="w-full max-w-md rounded-2xl border border-border bg-card/80 p-8 shadow-2xl backdrop-blur-md transition-all duration-200 {className}"
+  class="w-full max-w-md rounded-2xl border border-border bg-card/90 p-6 shadow-card backdrop-blur-md sm:p-8 {className}"
   {...restProps}
 >
   {@render children()}

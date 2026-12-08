@@ -11,13 +11,13 @@ function requireToken(token: string | undefined): string {
 	return token;
 }
 
-export const load: PageServerLoad = async ({ locals }) => {
+export const load: PageServerLoad = async ({ locals, params }) => {
 	const token = requireToken(locals.token);
 	const userId = locals.user?.id ?? null;
 
 	try {
 		const [boardsResponse, hoursResponse] = await Promise.all([
-			backendFetch('/api/v1/boards', token),
+			backendFetch(`/api/v1/boards/${encodeURIComponent(params.id)}`, token),
 			backendFetch('/api/v1/companion/hours', token).catch(() => null)
 		]);
 
@@ -31,20 +31,13 @@ export const load: PageServerLoad = async ({ locals }) => {
 			};
 		}
 
-		const payload: unknown = await boardsResponse.json().catch(() => []);
-		const boards = Array.isArray(payload)
-			? payload.flatMap((item) => {
-					const board = parseBoard(item);
-					return board ? [board] : [];
-				})
-			: [];
+		const board = parseBoard(await boardsResponse.json());
 
 		let hourTotals: HourTotal[] = [];
 		if (hoursResponse?.ok) {
 			hourTotals = parseHourTotals(await hoursResponse.json().catch(() => null));
 		}
 
-		const board = boards[0] ?? null;
 		let boardHours: BoardHours | null = null;
 		if (board && userId) {
 			const isAdmin =
@@ -63,7 +56,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 			}
 		}
 
-		return { board, hourTotals, boardHours, unavailable: false, userId };
+		return { board, hourTotals, boardHours, unavailable: !board, userId };
 	} catch {
 		return {
 			board: null,
