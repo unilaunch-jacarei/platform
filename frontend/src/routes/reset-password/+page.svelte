@@ -20,7 +20,7 @@
   <meta name="description" content="Crie uma nova senha para sua conta UniLaunch." />
 </svelte:head>
 
-<CenteredContent>
+<CenteredContent fundoFluido>
   <BrandLogoSection subtitle="Plataforma de Colaboração Acadêmica" />
   <Card class="w-full max-w-[420px]">
     <BackLink href="/login" label="Voltar ao login" />

@@ -11,7 +11,7 @@
   <meta name="description" content="Recupere sua senha da conta UniLaunch." />
 </svelte:head>
 
-<CenteredContent>
+<CenteredContent fundoFluido>
   <BrandLogoSection subtitle="Plataforma de Colaboração Acadêmica" />
   <ForgotPasswordForm {form} />
 </CenteredContent>

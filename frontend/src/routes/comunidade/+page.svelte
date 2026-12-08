@@ -164,131 +164,138 @@
 <main class="community-page">
 	<header class="hero">
 		<div>
-			<p class="eyebrow">Comunidade</p>
-			<h1>O que está acontecendo</h1>
+			<h1>Comunidade</h1>
 			<p>Acompanhe as publicações e atividades da plataforma.</p>
 		</div>
 	</header>
 
-	{#if data.user}
-		<PostComposer user={data.user} projects={data.projects} onPublished={resetPagination} />
-	{/if}
+	<div class="colunas">
+		<div class="principal">
+			{#if data.user}
+				<PostComposer user={data.user} projects={data.projects} onPublished={resetPagination} />
+			{/if}
 
-	<nav class="filters" aria-label="Filtrar publicações por tipo">
-		<a
-			href="/comunidade"
-			class:active={data.activePostType === null}
-			aria-current={data.activePostType === null ? 'page' : undefined}>Todos</a
-		>
-		{#each POST_TYPE_FILTERS as filter (filter.value)}
-			<a
-				href={`/comunidade?post_type=${filter.value}`}
-				class:active={data.activePostType === filter.value}
-				aria-current={data.activePostType === filter.value ? 'page' : undefined}
-				>{filter.label}</a
-			>
-		{/each}
-	</nav>
+			<nav class="filters" aria-label="Filtrar publicações por tipo">
+				<a
+					href="/comunidade"
+					class:active={data.activePostType === null}
+					aria-current={data.activePostType === null ? 'page' : undefined}>Todos</a
+				>
+				{#each POST_TYPE_FILTERS as filter (filter.value)}
+					<a
+						href={`/comunidade?post_type=${filter.value}`}
+						class:active={data.activePostType === filter.value}
+						aria-current={data.activePostType === filter.value ? 'page' : undefined}
+						>{filter.label}</a
+					>
+				{/each}
+			</nav>
 
-	<p class="sr-only" role="status">
-		{loadingMore ? 'Carregando mais publicações…' : ''}
-	</p>
+			<p class="sr-only" role="status">
+				{loadingMore ? 'Carregando mais publicações…' : ''}
+			</p>
 
-	{#if data.unavailable}
-		<section class="state" role="alert">
-			<h2>Não foi possível carregar a Comunidade</h2>
-			<p>O serviço de publicações está indisponível no momento. Tente novamente em instantes.</p>
-			<a class="retry" href={retryHref}>Tentar novamente</a>
-		</section>
-	{:else}
-		<div id="feed-results" class="results" class:busy={isBusy} aria-live="polite" aria-busy={isBusy}>
-			{#if posts.length === 0}
-				<section class="state">
-					<h2>Nada por aqui ainda</h2>
-					<p>
-						{activeFilter
-							? `Nenhuma publicação encontrada para o filtro “${activeFilter.label}”.`
-							: 'Ainda não há publicações na Comunidade. Seja a primeira pessoa a compartilhar algo.'}
-					</p>
+			{#if data.unavailable}
+				<section class="state" role="alert">
+					<h2>Não foi possível carregar a Comunidade</h2>
+					<p>O serviço de publicações está indisponível no momento. Tente novamente em instantes.</p>
+					<a class="retry" href={retryHref}>Tentar novamente</a>
 				</section>
 			{:else}
-				<div class="feed">
-					{#each posts as post (post.id)}
-						<PostCard
-							{post}
-							{authenticatedUser}
-							pending={pendingPosts[post.id] === true}
-							onToggleLike={() => toggleLike(post)}
-							onToggleSave={() => toggleSave(post)}
-							onCommentsChanged={(delta) => bumpComments(post.id, delta)}
-							errorMessage={postErrors[post.id] ?? ''}
-						/>
-					{/each}
+				<div id="feed-results" class="results" class:busy={isBusy} aria-live="polite" aria-busy={isBusy}>
+					{#if posts.length === 0}
+						<section class="state">
+							<h2>Nada por aqui ainda</h2>
+							<p>
+								{activeFilter
+									? `Nenhuma publicação encontrada para o filtro “${activeFilter.label}”.`
+									: 'Ainda não há publicações na Comunidade. Seja a primeira pessoa a compartilhar algo.'}
+							</p>
+						</section>
+					{:else}
+						<div class="feed">
+							{#each posts as post (post.id)}
+								<PostCard
+									{post}
+									{authenticatedUser}
+									pending={pendingPosts[post.id] === true}
+									onToggleLike={() => toggleLike(post)}
+									onToggleSave={() => toggleSave(post)}
+									onCommentsChanged={(delta) => bumpComments(post.id, delta)}
+									errorMessage={postErrors[post.id] ?? ''}
+								/>
+							{/each}
+						</div>
+					{/if}
 				</div>
+
+				{#if loadMoreError}
+					<p class="inline-error" role="alert">{loadMoreError}</p>
+				{/if}
+
+				{#if hasMore && cursor}
+					<form method="POST" action="?/more" use:enhance={loadMore} class="more-form">
+						<input type="hidden" name="cursor" value={cursor} />
+						<input type="hidden" name="post_type" value={data.activePostType ?? ''} />
+						<button
+							type="submit"
+							disabled={loadingMore}
+							aria-controls="feed-results"
+							aria-busy={loadingMore}
+						>
+							{loadingMore ? 'Carregando…' : 'Carregar mais'}
+						</button>
+					</form>
+				{/if}
 			{/if}
 		</div>
-
-		{#if loadMoreError}
-			<p class="inline-error" role="alert">{loadMoreError}</p>
-		{/if}
-
-		{#if hasMore && cursor}
-			<form method="POST" action="?/more" use:enhance={loadMore} class="more-form">
-				<input type="hidden" name="cursor" value={cursor} />
-				<input type="hidden" name="post_type" value={data.activePostType ?? ''} />
-				<button
-					type="submit"
-					disabled={loadingMore}
-					aria-controls="feed-results"
-					aria-busy={loadingMore}
-				>
-					{loadingMore ? 'Carregando…' : 'Carregar mais'}
-				</button>
-			</form>
-		{/if}
-	{/if}
+		<aside>
+			<h2>Seus projetos</h2>
+			{#each data.projects as projeto (projeto.id)}
+				<a href={'/projetos/' + encodeURIComponent(projeto.id)}>{projeto.title}</a>
+			{/each}
+			<a href="/projetos">Ver todos os meus projetos →</a>
+		</aside>
+	</div>
 </main>
 
 <style>
 	.community-page {
 		min-height: calc(100vh - 4.4rem);
 		box-sizing: border-box;
-		padding: 2.5rem clamp(1rem, 5vw, 5rem) 5rem;
-		background:
-			radial-gradient(circle at 20% 0, #182150 0, transparent 30%),
-			#080a18;
-		color: #edf0fa;
+		max-width: 80rem;
+		margin: 0 auto;
+		padding: 1.5rem;
+		color: var(--foreground);
 	}
 
 	.hero {
-		max-width: 46rem;
-		margin: 0 auto 1.75rem;
+		margin: 0 0 1.5rem;
 	}
 
-	.eyebrow {
-		margin: 0 0 0.3rem;
-		color: #9880ff;
-		font-size: 0.68rem;
-		font-weight: 800;
-		letter-spacing: 0.15em;
-		text-transform: uppercase;
+	.colunas { display:grid; gap:1.5rem; }
+	.principal { min-width:0; }
+	aside { align-self:start; display:grid; gap:.75rem; padding:1.25rem; border:1px solid var(--border); border-radius:1rem; background:var(--card); }
+	@media (min-width:64rem) {
+		.colunas { grid-template-columns:minmax(0,1fr) minmax(15rem, 22rem); }
 	}
 
 	h1 {
 		margin: 0;
-		font: 800 clamp(2rem, 4.5vw, 3.4rem) var(--app-font-display);
+		font: 800 1.875rem var(--app-font-display);
+		color: var(--accent);
 		letter-spacing: -0.05em;
 	}
 
-	.hero p:not(.eyebrow) {
+	.hero p {
 		margin: 0.5rem 0 0;
-		color: #8e99b7;
+		color: var(--muted-foreground);
 		line-height: 1.55;
 	}
 
 	.filters {
 		display: flex;
-		max-width: 46rem;
+		max-width: 100%;
 		margin: 0 auto 1.5rem;
 		gap: 0.45rem;
 		overflow-x: auto;
@@ -298,11 +305,11 @@
 
 	.filters a {
 		flex: 0 0 auto;
-		border: 1px solid #2b3158;
+		border: 1px solid var(--border);
 		border-radius: 999px;
 		padding: 0.42rem 0.85rem;
-		background: #10152c;
-		color: #8f9ab5;
+		background: var(--secondary);
+		color: var(--muted-foreground);
 		font-size: 0.74rem;
 		font-weight: 700;
 		text-decoration: none;
@@ -313,20 +320,20 @@
 	}
 
 	.filters a:hover {
-		border-color: #4b3d9b;
-		color: #d9d2ff;
+		border-color: var(--border-strong);
+		color: var(--foreground);
 	}
 
 	.filters a.active {
-		border-color: #7859ff;
-		background: #241d55;
-		color: #e8e2ff;
+		border-color: var(--accent);
+		background: var(--accent-soft);
+		color: var(--foreground);
 	}
 
 	.results,
 	.more-form,
 	.inline-error {
-		max-width: 46rem;
+		max-width: 100%;
 		margin-inline: auto;
 	}
 
@@ -356,10 +363,10 @@
 		display: grid;
 		gap: 0.5rem;
 		justify-items: start;
-		border: 1px solid #293052;
+		border: 1px solid var(--border);
 		border-radius: 0.9rem;
 		padding: 1.5rem;
-		background: #11152b;
+		background: var(--card);
 	}
 
 	.state h2 {
@@ -369,7 +376,7 @@
 
 	.state p {
 		margin: 0;
-		color: #8490ad;
+		color: var(--muted-foreground);
 		line-height: 1.55;
 	}
 
@@ -391,11 +398,11 @@
 	}
 
 	.more-form button {
-		border: 1px solid #3a2f72;
+		border: 1px solid var(--border-strong);
 		border-radius: 0.8rem;
 		padding: 0.7rem 1.4rem;
-		background: #171436;
-		color: #d9d2ff;
+		background: var(--accent-soft);
+		color: var(--foreground);
 		cursor: pointer;
 		font: 750 0.82rem var(--app-font-display);
 		transition:
@@ -404,8 +411,8 @@
 	}
 
 	.more-form button:hover:not(:disabled) {
-		border-color: #7859ff;
-		background: #211b4d;
+		border-color: var(--accent);
+		background: var(--accent-soft);
 	}
 
 	.more-form button:disabled {
@@ -415,7 +422,7 @@
 
 	.inline-error {
 		margin-top: 1rem;
-		color: #ff9cae;
+		color: var(--destructive);
 		font-size: 0.82rem;
 	}
 

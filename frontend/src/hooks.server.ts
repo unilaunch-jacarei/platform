@@ -52,7 +52,10 @@ export const handle: Handle = async ({ event, resolve }) => {
 		throw redirect(303, `/login?next=${encodeURIComponent(next)}`);
 	}
 
-	const response = await resolve(event);
+	const tema = event.cookies.get('tema') === 'claro' ? 'light' : 'dark';
+	const response = await resolve(event, {
+		transformPageChunk: ({ html }) => html.replace('class="%tema%"', `class="${tema}"`)
+	});
 
 	// Injeção de cabeçalhos de segurança (OWASP Security Headers)
 	response.headers.set('X-Frame-Options', 'DENY');

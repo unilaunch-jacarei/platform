@@ -10,7 +10,7 @@
   <title>Criar conta | UniLaunch</title>
 </svelte:head>
 
-<CenteredContent>
+<CenteredContent fundoFluido>
   <BrandLogoSection />
   <RegisterForm {form} />
 </CenteredContent>
