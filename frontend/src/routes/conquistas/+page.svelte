@@ -196,7 +196,10 @@
 		background: var(--card);
 		font-size: .85rem;
 	}
-	.resumo-colecao progress { grid-column: 1 / -1; width: 100%; height: .5rem; accent-color: var(--primary); }
+	.resumo-colecao progress { grid-column: 1 / -1; width: 100%; height: .5rem; appearance: none; border: 0; border-radius: 1rem; overflow: hidden; background: var(--secondary); }
+	.resumo-colecao progress::-webkit-progress-bar { background: var(--secondary); }
+	.resumo-colecao progress::-webkit-progress-value { background: var(--primary); }
+	.resumo-colecao progress::-moz-progress-bar { background: var(--primary); }
 	.achievements-page { min-height: calc(100vh - 4.4rem); padding: 1.5rem 1rem 4rem; color:var(--foreground); background: var(--background); }
 	.hero,.section-heading { display:flex; align-items:end; justify-content:space-between; gap:2rem; max-width:64rem; margin:0 auto 2rem; }
 	.hero { align-items:center; padding-bottom:2.5rem; border-bottom:1px solid var(--border); }

@@ -427,7 +427,10 @@
 	}
 
 	.project-overview {
-		position: relative;
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto auto;
+		align-items: center;
+		gap: 0.9rem 2rem;
 		min-height: 8.7rem;
 		box-sizing: border-box;
 		padding: 1.35rem 1.85rem 1.25rem;
@@ -436,6 +439,7 @@
 	}
 
 	.breadcrumb {
+		grid-column: 1 / -1;
 		display: flex;
 		align-items: center;
 		gap: 0.55rem;
@@ -461,7 +465,7 @@
 		display: flex;
 		gap: 0.9rem;
 		align-items: center;
-		margin-top: 1.1rem;
+		min-width: 0;
 	}
 
 	.project-icon {
@@ -491,9 +495,6 @@
 	}
 
 	.project-progress {
-		position: absolute;
-		right: 1.85rem;
-		bottom: 2.25rem;
 		display: flex;
 		align-items: center;
 		gap: 0.65rem;
@@ -521,12 +522,11 @@
 	}
 
 	.work-hours {
-		position: absolute;
-		bottom: 2.25rem;
-		left: 1.85rem;
 		display: grid;
 		gap: 0.1rem;
+		justify-items: end;
 		line-height: 1.05;
+		text-align: right;
 	}
 
 	.work-hours strong {
@@ -978,18 +978,8 @@
 
 	@media (max-width: 780px) {
 		.project-overview {
-			min-height: 17rem;
+			grid-template-columns: minmax(0, 1fr) auto;
 			padding: 1.15rem;
-		}
-
-		.project-progress {
-			right: 1.15rem;
-			bottom: 1.2rem;
-		}
-
-		.work-hours {
-			position: static;
-			margin-top: 1.1rem;
 		}
 
 		.hours-panel {
