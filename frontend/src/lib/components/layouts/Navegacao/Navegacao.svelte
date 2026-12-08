@@ -26,7 +26,8 @@
 	let menu: HTMLElement;
 	let conta: HTMLElement;
 
-	afterNavigate(() => {
+	afterNavigate(({ type }) => {
+		if (type === 'enter') return;
 		menu?.hidePopover();
 		conta?.hidePopover();
 	});

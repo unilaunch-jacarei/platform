@@ -395,10 +395,6 @@
 {/if}
 
 <style>
-	:global(body) {
-		overflow-x: hidden;
-	}
-
 	.hidden-form {
 		display: none;
 	}
@@ -617,6 +613,7 @@
 	}
 
 	.board-scroll {
+		position: relative;
 		overflow-x: auto;
 		padding: 1.9rem 1.85rem;
 	}
