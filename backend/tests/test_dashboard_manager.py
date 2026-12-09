@@ -20,7 +20,7 @@ from backend.domains.boards.models import (
 )
 from backend.domains.companion.models import WorkSession
 from backend.domains.dashboard.manager import dashboard_manager
-from backend.domains.social.models import Post, PostAuthorType, PostType
+from backend.domains.social.models import Post, PostAuthorType, PostType, PostVisibility
 from backend.domains.usuarios.models import User
 
 NOW = datetime(2026, 12, 9, 15, 0, tzinfo=UTC)
@@ -110,7 +110,7 @@ async def seeded_dashboard(dashboard_session: AsyncSession, dashboard_user: User
             task(
                 completed_done, "Entregue no mês passado", dashboard_user, NOW - timedelta(days=20)
             ),
-            task(foreign_done, "Alheia", other, NOW - timedelta(days=1)),
+            task(foreign_done, "Em quadro revogado", dashboard_user, NOW - timedelta(days=1)),
         ]
     )
 
@@ -170,7 +170,7 @@ async def seeded_dashboard(dashboard_session: AsyncSession, dashboard_user: User
 async def test_summary_counts_only_member_projects_and_current_periods(
     dashboard_session: AsyncSession, seeded_dashboard: User
 ):
-    summary = await dashboard_manager.summary(dashboard_session, seeded_dashboard.id, now=NOW)
+    summary = await dashboard_manager.summary(dashboard_session, seeded_dashboard, now=NOW)
 
     assert summary.hours_total_seconds == 5400
     assert summary.hours_week_seconds == 3600
@@ -180,7 +180,7 @@ async def test_summary_counts_only_member_projects_and_current_periods(
     assert summary.completed_tasks_week == 1
     assert summary.badges_earned == 2
     assert summary.badges_month == 1
-    assert summary.average_progress_percent == 75
+    assert summary.average_progress_percent == 50
 
 
 @pytest.mark.asyncio
@@ -200,9 +200,7 @@ async def test_weekly_activity_buckets_by_sao_paulo_day(
     )
     await dashboard_session.commit()
 
-    points = await dashboard_manager.weekly_activity(
-        dashboard_session, seeded_dashboard.id, now=NOW
-    )
+    points = await dashboard_manager.weekly_activity(dashboard_session, seeded_dashboard, now=NOW)
 
     assert [point.date for point in points] == [
         date(2026, 12, 7),
@@ -217,10 +215,70 @@ async def test_weekly_activity_buckets_by_sao_paulo_day(
 
 
 @pytest.mark.asyncio
+async def test_weekly_activity_uses_sao_paulo_day_at_the_boundary(
+    dashboard_session: AsyncSession, seeded_dashboard: User
+):
+    board_id = await dashboard_session.scalar(select(Board.id))
+    dashboard_session.add(
+        WorkSession(
+            board_id=board_id,
+            user_id=seeded_dashboard.id,
+            started_at=datetime(2026, 12, 8, 0, 0, tzinfo=UTC),
+            last_heartbeat_at=datetime(2026, 12, 8, 1, 0, tzinfo=UTC),
+            ended_at=datetime(2026, 12, 8, 1, 0, tzinfo=UTC),
+            duration_seconds=1800,
+        )
+    )
+    await dashboard_session.commit()
+
+    points = await dashboard_manager.weekly_activity(dashboard_session, seeded_dashboard, now=NOW)
+
+    assert points[0].date == date(2026, 12, 7)
+    assert points[0].duration_seconds == 1800
+
+
+@pytest.mark.asyncio
+async def test_summary_uses_distinct_week_and_month_windows(
+    dashboard_session: AsyncSession, dashboard_user: User
+):
+    board = Board(title="Projeto", owner_id=dashboard_user.id)
+    dashboard_session.add(board)
+    await dashboard_session.flush()
+    dashboard_session.add(
+        WorkSession(
+            board_id=board.id,
+            user_id=dashboard_user.id,
+            started_at=datetime(2026, 12, 3, 11, 0, tzinfo=UTC),
+            last_heartbeat_at=datetime(2026, 12, 3, 12, 0, tzinfo=UTC),
+            ended_at=datetime(2026, 12, 3, 12, 0, tzinfo=UTC),
+            duration_seconds=1800,
+        )
+    )
+    badge = Badge(name="Antiga", grant_type=BadgeGrantType.MERIT)
+    dashboard_session.add(badge)
+    await dashboard_session.flush()
+    dashboard_session.add(
+        UserBadge(
+            user_id=dashboard_user.id,
+            badge_id=badge.id,
+            awarded_at=datetime(2026, 12, 3, 12, 0, tzinfo=UTC),
+        )
+    )
+    await dashboard_session.commit()
+
+    summary = await dashboard_manager.summary(dashboard_session, dashboard_user, now=NOW)
+
+    assert summary.hours_total_seconds == 1800
+    assert summary.hours_week_seconds == 0
+    assert summary.badges_earned == 1
+    assert summary.badges_month == 1
+
+
+@pytest.mark.asyncio
 async def test_recent_badges_returns_most_recent_first(
     dashboard_session: AsyncSession, seeded_dashboard: User
 ):
-    badges = await dashboard_manager.recent_badges(dashboard_session, seeded_dashboard.id, limit=1)
+    badges = await dashboard_manager.recent_badges(dashboard_session, seeded_dashboard, limit=1)
 
     assert len(badges) == 1
     assert badges[0].name == "Fundador"
@@ -229,10 +287,167 @@ async def test_recent_badges_returns_most_recent_first(
 
 
 @pytest.mark.asyncio
+async def test_board_with_empty_done_column_is_not_completed(
+    dashboard_session: AsyncSession, dashboard_user: User
+):
+    board = Board(title="Recém-criado", owner_id=dashboard_user.id)
+    dashboard_session.add(board)
+    await dashboard_session.flush()
+    backlog = BoardColumn(
+        board_id=board.id,
+        name="A Fazer",
+        status=BoardColumnStatus.BACKLOG,
+        position=0,
+    )
+    done = BoardColumn(
+        board_id=board.id,
+        name="Concluído",
+        status=BoardColumnStatus.DONE,
+        position=1,
+    )
+    dashboard_session.add_all([backlog, done])
+    await dashboard_session.flush()
+    dashboard_session.add(
+        Task(
+            column_id=backlog.id,
+            title="Aberta",
+            assignee_id=dashboard_user.id,
+            priority=TaskPriority.MEDIUM,
+            position=0,
+        )
+    )
+    await dashboard_session.commit()
+
+    summary = await dashboard_manager.summary(dashboard_session, dashboard_user, now=NOW)
+
+    assert summary.active_projects == 1
+    assert summary.completed_projects == 0
+    assert summary.average_progress_percent == 0
+
+
+@pytest.mark.asyncio
+async def test_superuser_aggregates_boards_they_do_not_member(
+    dashboard_session: AsyncSession,
+):
+    owner = User(
+        email="owner@example.com",
+        hashed_password="hashed_dummy_password",
+        nome="Dono",
+        is_active=True,
+        is_superuser=False,
+    )
+    admin = User(
+        email="admin@example.com",
+        hashed_password="hashed_dummy_password",
+        nome="Admin",
+        is_active=True,
+        is_superuser=True,
+    )
+    dashboard_session.add_all([owner, admin])
+    await dashboard_session.flush()
+    board = Board(title="Projeto de outro", owner_id=owner.id)
+    dashboard_session.add(board)
+    await dashboard_session.flush()
+    done = BoardColumn(
+        board_id=board.id,
+        name="Concluído",
+        status=BoardColumnStatus.DONE,
+        position=0,
+    )
+    dashboard_session.add(done)
+    await dashboard_session.flush()
+    dashboard_session.add(
+        Task(
+            column_id=done.id,
+            title="Entregue",
+            assignee_id=owner.id,
+            priority=TaskPriority.MEDIUM,
+            position=0,
+        )
+    )
+    await dashboard_session.commit()
+
+    summary = await dashboard_manager.summary(dashboard_session, admin, now=NOW)
+
+    assert summary.active_projects == 0
+    assert summary.completed_projects == 1
+    assert summary.average_progress_percent == 0
+
+
+@pytest.mark.asyncio
+async def test_recent_activity_excludes_inaccessible_board(
+    dashboard_session: AsyncSession, dashboard_user: User
+):
+    owner = User(
+        email="owner@example.com",
+        hashed_password="hashed_dummy_password",
+        nome="Dono",
+        is_active=True,
+        is_superuser=False,
+    )
+    dashboard_session.add(owner)
+    await dashboard_session.flush()
+    board = Board(title="Sigiloso", owner_id=owner.id)
+    dashboard_session.add(board)
+    await dashboard_session.flush()
+    done = BoardColumn(
+        board_id=board.id,
+        name="Concluído",
+        status=BoardColumnStatus.DONE,
+        position=0,
+    )
+    dashboard_session.add(done)
+    await dashboard_session.flush()
+    task = Task(
+        column_id=done.id,
+        title="Secreta",
+        assignee_id=dashboard_user.id,
+        priority=TaskPriority.MEDIUM,
+        position=0,
+    )
+    dashboard_session.add(task)
+    await dashboard_session.flush()
+    dashboard_session.add_all(
+        [
+            TaskAuditLog(
+                task_id=task.id,
+                task_title="Secreta",
+                user_id=dashboard_user.id,
+                action="UPDATED",
+                changes="Conteúdo sigiloso",
+                created_at=NOW - timedelta(hours=2),
+            ),
+            Post(
+                user_id=dashboard_user.id,
+                author_type=PostAuthorType.USER,
+                post_type=PostType.STATUS,
+                content="Post do projeto",
+                project_id=board.id,
+                visibility=PostVisibility.PROJECT,
+                created_at=NOW - timedelta(hours=1),
+            ),
+            Post(
+                user_id=dashboard_user.id,
+                author_type=PostAuthorType.USER,
+                post_type=PostType.STATUS,
+                content="Post público",
+                visibility=PostVisibility.PUBLIC,
+                created_at=NOW - timedelta(hours=3),
+            ),
+        ]
+    )
+    await dashboard_session.commit()
+
+    items = await dashboard_manager.recent_activity(dashboard_session, dashboard_user, limit=10)
+
+    assert [item.description for item in items] == ["Post público"]
+
+
+@pytest.mark.asyncio
 async def test_summary_is_zeroed_for_user_without_activity(
     dashboard_session: AsyncSession, dashboard_user: User
 ):
-    summary = await dashboard_manager.summary(dashboard_session, dashboard_user.id, now=NOW)
+    summary = await dashboard_manager.summary(dashboard_session, dashboard_user, now=NOW)
 
     assert summary.model_dump() == {
         "hours_total_seconds": 0,
@@ -251,11 +466,25 @@ async def test_summary_is_zeroed_for_user_without_activity(
 async def test_recent_activity_merges_tasks_badges_and_own_posts(
     dashboard_session: AsyncSession, seeded_dashboard: User
 ):
-    board_id = await dashboard_session.scalar(select(Board.id))
+    board_id = await dashboard_session.scalar(
+        select(Board.id).where(Board.title == "Projeto Ativo")
+    )
+    column_id = await dashboard_session.scalar(
+        select(BoardColumn.id).where(BoardColumn.board_id == board_id)
+    )
+    task = Task(
+        column_id=column_id,
+        title="Tarefa antiga",
+        assignee_id=seeded_dashboard.id,
+        priority=TaskPriority.MEDIUM,
+        position=0,
+    )
+    dashboard_session.add(task)
+    await dashboard_session.flush()
     dashboard_session.add_all(
         [
             TaskAuditLog(
-                task_id=None,
+                task_id=task.id,
                 task_title="Tarefa antiga",
                 user_id=seeded_dashboard.id,
                 action="UPDATED",
@@ -270,17 +499,25 @@ async def test_recent_activity_merges_tasks_badges_and_own_posts(
                 project_id=board_id,
                 created_at=NOW - timedelta(hours=1),
             ),
+            Post(
+                user_id=seeded_dashboard.id,
+                author_type=PostAuthorType.SYSTEM,
+                post_type=PostType.TASK,
+                content="Concluiu uma tarefa",
+                event_type="task",
+                event_id=uuid.uuid4(),
+                created_at=NOW - timedelta(minutes=30),
+            ),
         ]
     )
     await dashboard_session.commit()
 
-    items = await dashboard_manager.recent_activity(
-        dashboard_session, seeded_dashboard.id, limit=10
-    )
+    items = await dashboard_manager.recent_activity(dashboard_session, seeded_dashboard, limit=10)
 
-    assert [item.kind for item in items] == ["post", "task", "badge", "badge"]
+    assert [item.kind for item in items] == ["publication", "task", "badge", "badge"]
     assert items[0].description == "Escrevi no feed"
     assert items[0].board_id == board_id
     assert items[1].description == "Moveu a tarefa para Concluído"
     assert items[2].description == "Conquistou a badge “Fundador”."
     assert items[3].description == "Conquistou a badge “Colaborador”."
+    assert all(item.description != "Concluiu uma tarefa" for item in items)

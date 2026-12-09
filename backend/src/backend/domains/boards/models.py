@@ -213,6 +213,7 @@ class Task(Base):
 
 class TaskAuditLog(Base):
     __tablename__ = "task_audit_logs"
+    __table_args__ = (Index("ix_task_audit_logs_user_created", "user_id", "created_at"),)
 
     id: Mapped[uuid.UUID] = mapped_column(GUID(), primary_key=True, default=uuid.uuid4)
     task_id: Mapped[uuid.UUID | None] = mapped_column(

@@ -94,6 +94,7 @@ class Post(Base):
         ),
         Index("ix_posts_post_type_created_at", "post_type", "created_at"),
         Index("ix_posts_project_id_created_at", "project_id", "created_at"),
+        Index("ix_posts_user_created", "user_id", "created_at"),
         Index(
             "uq_posts_event_type_event_id",
             "event_type",

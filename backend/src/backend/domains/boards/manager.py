@@ -143,8 +143,22 @@ class BoardManager:
             raise NotFoundError("Coluna não encontrada")
 
         update_data = data.model_dump(exclude_unset=True)
+        previous_status = column.status
         for key, value in update_data.items():
             setattr(column, key, value)
+
+        new_status = update_data.get("status")
+        if new_status is not None and new_status != previous_status:
+            if new_status == BoardColumnStatus.DONE:
+                await session.execute(
+                    update(Task)
+                    .where(Task.column_id == column.id, Task.completed_at.is_(None))
+                    .values(completed_at=datetime.now(UTC))
+                )
+            else:
+                await session.execute(
+                    update(Task).where(Task.column_id == column.id).values(completed_at=None)
+                )
 
         await session.commit()
         reloaded = await session.scalar(

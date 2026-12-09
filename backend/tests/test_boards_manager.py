@@ -359,6 +359,8 @@ async def test_task_completion_timestamp_follows_done_column(
     )
     first_completion = completed.completed_at
     assert first_completion is not None
+    logs = await manager.list_task_audit_logs(board_session, task.id)
+    assert all("completed_at" not in (log.changes or "") for log in logs)
 
     renamed = await manager.update_task(
         board_session, task.id, TaskUpdate(title="Entregue"), user_id=board_user.id
@@ -375,3 +377,35 @@ async def test_task_completion_timestamp_follows_done_column(
     )
     assert recompleted.completed_at is not None
     assert recompleted.completed_at >= first_completion
+
+
+@pytest.mark.asyncio
+async def test_column_status_change_marks_and_clears_completed_at(
+    board_session: AsyncSession, board_user: User
+):
+    manager = BoardManager()
+    board = await manager.create(
+        board_session, BoardCreate(title="Column Status Board"), owner_id=board_user.id
+    )
+    column = await manager.create_column(
+        board_session,
+        BoardColumnCreate(board_id=board.id, name="Em andamento", position=0),
+    )
+    task = await manager.create_task(
+        board_session,
+        TaskCreate(column_id=column.id, title="Mover junto"),
+        user_id=board_user.id,
+    )
+    assert task.completed_at is None
+
+    await manager.update_column(
+        board_session, column.id, BoardColumnUpdate(status=BoardColumnStatus.DONE)
+    )
+    await board_session.refresh(task)
+    assert task.completed_at is not None
+
+    await manager.update_column(
+        board_session, column.id, BoardColumnUpdate(status=BoardColumnStatus.REVIEW)
+    )
+    await board_session.refresh(task)
+    assert task.completed_at is None

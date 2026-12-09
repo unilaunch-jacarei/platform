@@ -1,18 +1,17 @@
 from __future__ import annotations
 
-import uuid
 from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import case, func, or_, select
+from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.domains.badges.models import Badge, UserBadge
+from backend.domains.boards.dependencies import accessible_board_ids
 from backend.domains.boards.models import (
     Board,
     BoardColumn,
     BoardColumnStatus,
-    BoardMember,
     Task,
     TaskAuditLog,
 )
@@ -24,7 +23,8 @@ from backend.domains.dashboard.schemas import (
     RecentBadge,
     WeeklyActivityPoint,
 )
-from backend.domains.social.models import Post, PostAuthorType
+from backend.domains.social.models import Post, PostAuthorType, PostVisibility
+from backend.domains.usuarios.models import User
 from backend.durations import as_utc
 
 SAO_PAULO = ZoneInfo("America/Sao_Paulo")
@@ -51,16 +51,13 @@ def _month_bounds(now: datetime) -> tuple[datetime, datetime]:
 class DashboardManager:
     """Consulta os indicadores do Dashboard a partir dos dados existentes."""
 
-    def _member_board_ids(self, user_id: uuid.UUID):
-        return (
-            select(Board.id)
-            .outerjoin(BoardMember, BoardMember.board_id == Board.id)
-            .where(or_(Board.owner_id == user_id, BoardMember.user_id == user_id))
-            .distinct()
-        )
+    def _accessible_board_ids(self, user: User):
+        if user.is_superuser:
+            return select(Board.id)
+        return accessible_board_ids(user)
 
     async def summary(
-        self, session: AsyncSession, user_id: uuid.UUID, now: datetime | None = None
+        self, session: AsyncSession, user: User, now: datetime | None = None
     ) -> DashboardSummary:
         current = as_utc(now or datetime.now(UTC))
         week_start, week_end = _week_bounds(current)
@@ -73,7 +70,13 @@ class DashboardManager:
                     func.count(Task.id),
                     func.sum(
                         case(
-                            (BoardColumn.status == BoardColumnStatus.DONE, 1),
+                            (
+                                and_(
+                                    BoardColumn.status == BoardColumnStatus.DONE,
+                                    Task.id.is_not(None),
+                                ),
+                                1,
+                            ),
                             else_=0,
                         )
                     ),
@@ -81,7 +84,7 @@ class DashboardManager:
                 .select_from(Board)
                 .outerjoin(BoardColumn, BoardColumn.board_id == Board.id)
                 .outerjoin(Task, Task.column_id == BoardColumn.id)
-                .where(Board.id.in_(self._member_board_ids(user_id)))
+                .where(Board.id.in_(self._accessible_board_ids(user)))
                 .group_by(Board.id)
             )
         ).all()
@@ -90,10 +93,10 @@ class DashboardManager:
         progress_values: list[float] = []
         for _, total, done in progress_rows:
             done = done or 0
-            if total:
-                progress_values.append(done / total * 100)
             if total and done == total:
                 completed_projects += 1
+            elif total:
+                progress_values.append(done / total * 100)
 
         average_progress = (
             round(sum(progress_values) / len(progress_values)) if progress_values else 0
@@ -101,26 +104,28 @@ class DashboardManager:
 
         hours_total = await session.scalar(
             select(func.coalesce(func.sum(WorkSession.duration_seconds), 0)).where(
-                WorkSession.user_id == user_id,
+                WorkSession.user_id == user.id,
                 WorkSession.ended_at.is_not(None),
             )
         )
         hours_week = await session.scalar(
             select(func.coalesce(func.sum(WorkSession.duration_seconds), 0)).where(
-                WorkSession.user_id == user_id,
+                WorkSession.user_id == user.id,
                 WorkSession.ended_at.is_not(None),
                 WorkSession.ended_at >= week_start,
                 WorkSession.ended_at < week_end,
             )
         )
 
+        accessible_boards = self._accessible_board_ids(user)
         completed_tasks = await session.scalar(
             select(func.count(Task.id))
             .select_from(Task)
             .join(BoardColumn, Task.column_id == BoardColumn.id)
             .where(
-                Task.assignee_id == user_id,
+                Task.assignee_id == user.id,
                 BoardColumn.status == BoardColumnStatus.DONE,
+                BoardColumn.board_id.in_(accessible_boards),
             )
         )
         completed_tasks_week = await session.scalar(
@@ -128,19 +133,20 @@ class DashboardManager:
             .select_from(Task)
             .join(BoardColumn, Task.column_id == BoardColumn.id)
             .where(
-                Task.assignee_id == user_id,
+                Task.assignee_id == user.id,
                 BoardColumn.status == BoardColumnStatus.DONE,
+                BoardColumn.board_id.in_(accessible_boards),
                 Task.completed_at >= week_start,
                 Task.completed_at < week_end,
             )
         )
 
         badges_earned = await session.scalar(
-            select(func.count(UserBadge.id)).where(UserBadge.user_id == user_id)
+            select(func.count(UserBadge.id)).where(UserBadge.user_id == user.id)
         )
         badges_month = await session.scalar(
             select(func.count(UserBadge.id)).where(
-                UserBadge.user_id == user_id,
+                UserBadge.user_id == user.id,
                 UserBadge.awarded_at >= month_start,
                 UserBadge.awarded_at < month_end,
             )
@@ -161,7 +167,7 @@ class DashboardManager:
     async def weekly_activity(
         self,
         session: AsyncSession,
-        user_id: uuid.UUID,
+        user: User,
         now: datetime | None = None,
     ) -> list[WeeklyActivityPoint]:
         current = as_utc(now or datetime.now(UTC))
@@ -171,7 +177,7 @@ class DashboardManager:
 
         rows = await session.execute(
             select(WorkSession.ended_at, WorkSession.duration_seconds).where(
-                WorkSession.user_id == user_id,
+                WorkSession.user_id == user.id,
                 WorkSession.ended_at.is_not(None),
                 WorkSession.ended_at >= week_start,
                 WorkSession.ended_at < week_end,
@@ -179,8 +185,7 @@ class DashboardManager:
         )
         for ended_at, duration_seconds in rows:
             local_date = as_utc(ended_at).astimezone(SAO_PAULO).date()
-            if local_date in buckets:
-                buckets[local_date] += duration_seconds
+            buckets[local_date] += duration_seconds
 
         return [
             WeeklyActivityPoint(date=day, duration_seconds=seconds)
@@ -190,15 +195,21 @@ class DashboardManager:
     async def recent_activity(
         self,
         session: AsyncSession,
-        user_id: uuid.UUID,
+        user: User,
         limit: int = 10,
     ) -> list[RecentActivityItem]:
         limit = max(1, min(limit, 50))
         items: list[RecentActivityItem] = []
+        accessible_boards = self._accessible_board_ids(user)
 
         audits = await session.scalars(
             select(TaskAuditLog)
-            .where(TaskAuditLog.user_id == user_id)
+            .join(Task, Task.id == TaskAuditLog.task_id)
+            .join(BoardColumn, BoardColumn.id == Task.column_id)
+            .where(
+                TaskAuditLog.user_id == user.id,
+                BoardColumn.board_id.in_(accessible_boards),
+            )
             .order_by(TaskAuditLog.created_at.desc())
             .limit(limit)
         )
@@ -214,7 +225,7 @@ class DashboardManager:
         awards = await session.execute(
             select(UserBadge, Badge)
             .join(Badge, Badge.id == UserBadge.badge_id)
-            .where(UserBadge.user_id == user_id)
+            .where(UserBadge.user_id == user.id)
             .order_by(UserBadge.awarded_at.desc())
             .limit(limit)
         )
@@ -228,24 +239,30 @@ class DashboardManager:
                 )
             )
 
-        posts = await session.execute(
+        publications = await session.execute(
             select(Post, Board.title)
             .outerjoin(Board, Board.id == Post.project_id)
             .where(
-                Post.user_id == user_id,
+                Post.user_id == user.id,
                 Post.author_type == PostAuthorType.USER,
+                or_(
+                    Post.visibility == PostVisibility.PUBLIC,
+                    Post.project_id.in_(accessible_boards),
+                ),
             )
             .order_by(Post.created_at.desc())
             .limit(limit)
         )
-        for post, board_title in posts:
+        accessible_ids = set((await session.scalars(accessible_boards)).all())
+        for publication, board_title in publications:
+            board_id = publication.project_id if publication.project_id in accessible_ids else None
             items.append(
                 RecentActivityItem(
-                    kind=RecentActivityKind.POST,
-                    description=post.content,
-                    occurred_at=post.created_at,
-                    board_id=post.project_id,
-                    board_title=board_title,
+                    kind=RecentActivityKind.PUBLICATION,
+                    description=publication.content,
+                    occurred_at=publication.created_at,
+                    board_id=board_id,
+                    board_title=board_title if board_id else None,
                 )
             )
 
@@ -255,13 +272,13 @@ class DashboardManager:
     async def recent_badges(
         self,
         session: AsyncSession,
-        user_id: uuid.UUID,
+        user: User,
         limit: int = 4,
     ) -> list[RecentBadge]:
         rows = await session.execute(
             select(UserBadge, Badge)
             .join(Badge, Badge.id == UserBadge.badge_id)
-            .where(UserBadge.user_id == user_id)
+            .where(UserBadge.user_id == user.id)
             .order_by(UserBadge.awarded_at.desc())
             .limit(max(1, min(limit, 20)))
         )

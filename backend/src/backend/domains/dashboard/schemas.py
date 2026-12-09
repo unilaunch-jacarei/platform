@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, date, datetime
+from datetime import date, datetime
 from enum import StrEnum
 
 from pydantic import BaseModel, field_validator
+
+from backend.durations import as_utc
 
 
 class DashboardSummary(BaseModel):
@@ -31,13 +33,7 @@ class WeeklyActivityPoint(BaseModel):
 class RecentActivityKind(StrEnum):
     TASK = "task"
     BADGE = "badge"
-    POST = "post"
-
-
-def _ensure_utc(value: datetime) -> datetime:
-    if value.tzinfo is None:
-        return value.replace(tzinfo=UTC)
-    return value.astimezone(UTC)
+    PUBLICATION = "publication"
 
 
 class RecentActivityItem(BaseModel):
@@ -47,7 +43,7 @@ class RecentActivityItem(BaseModel):
     board_id: uuid.UUID | None = None
     board_title: str | None = None
 
-    _normalize_occurred_at = field_validator("occurred_at")(_ensure_utc)
+    _normalize_occurred_at = field_validator("occurred_at")(as_utc)
 
 
 class RecentBadge(BaseModel):
@@ -59,4 +55,4 @@ class RecentBadge(BaseModel):
     board_id: uuid.UUID | None
     awarded_at: datetime
 
-    _normalize_awarded_at = field_validator("awarded_at")(_ensure_utc)
+    _normalize_awarded_at = field_validator("awarded_at")(as_utc)
