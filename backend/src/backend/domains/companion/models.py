@@ -43,6 +43,7 @@ class WorkSession(Base):
             sqlite_where=text("ended_at IS NULL"),
         ),
         Index("ix_work_sessions_user_board_ended", "user_id", "board_id", "ended_at"),
+        Index("ix_work_sessions_user_ended", "user_id", "ended_at"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(GUID(), primary_key=True, default=uuid.uuid4)
