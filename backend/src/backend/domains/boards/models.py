@@ -8,6 +8,7 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     String,
     Text,
@@ -168,6 +169,7 @@ class Task(Base):
             "priority IN ('low', 'medium', 'high', 'urgent')",
             name="ck_tasks_priority",
         ),
+        Index("ix_tasks_assignee_completed", "assignee_id", "completed_at"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(GUID(), primary_key=True, default=uuid.uuid4)
@@ -193,6 +195,7 @@ class Task(Base):
     )
     due_date: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     position: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=datetime.now, server_default=func.now(), nullable=False
     )

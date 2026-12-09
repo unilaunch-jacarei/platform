@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import uuid
+from datetime import UTC, datetime
 
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -174,6 +175,8 @@ class BoardManager:
             raise NotFoundError("Coluna de destino não encontrada")
 
         task = Task(**data.model_dump())
+        if column.status == BoardColumnStatus.DONE:
+            task.completed_at = datetime.now(UTC)
         session.add(task)
         await session.flush()
 
@@ -223,10 +226,18 @@ class BoardManager:
                 and target_column.status == BoardColumnStatus.DONE
             ):
                 completed_board_id = target_column.board_id
+                update_data["completed_at"] = datetime.now(UTC)
+            elif (
+                source_column.status == BoardColumnStatus.DONE
+                and target_column.status != BoardColumnStatus.DONE
+            ):
+                update_data["completed_at"] = None
             changes_list.append(f"Movida para coluna {target_column.name}")
 
         for key, value in update_data.items():
-            if getattr(task, key) != value:
+            if key == "completed_at":
+                setattr(task, key, value)
+            elif getattr(task, key) != value:
                 changes_list.append(f"Alterado {key} de '{getattr(task, key)}' para '{value}'")
                 setattr(task, key, value)
 

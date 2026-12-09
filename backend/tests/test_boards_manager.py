@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 
 from backend.database import Base
 from backend.domains.boards.manager import BoardManager
-from backend.domains.boards.models import TaskAuditLog, TaskPriority
+from backend.domains.boards.models import BoardColumnStatus, TaskAuditLog, TaskPriority
 from backend.domains.boards.schemas import (
     BoardColumnCreate,
     BoardColumnUpdate,
@@ -285,3 +285,93 @@ async def test_delete_task_preserves_audit_logs(board_session: AsyncSession, boa
     assert sorted(log.action for log in logs) == ["CREATED", "DELETED"]
     assert all(log.task_id is None for log in logs)
     assert all(log.task_title == "Keep my history" for log in logs)
+
+
+@pytest.mark.asyncio
+async def test_create_task_in_done_column_marks_completed_at(
+    board_session: AsyncSession, board_user: User
+):
+    manager = BoardManager()
+    board = await manager.create(
+        board_session, BoardCreate(title="Completion Board"), owner_id=board_user.id
+    )
+    backlog = await manager.create_column(
+        board_session,
+        BoardColumnCreate(board_id=board.id, name="A Fazer", position=0),
+    )
+    done = await manager.create_column(
+        board_session,
+        BoardColumnCreate(
+            board_id=board.id,
+            name="Concluído",
+            status=BoardColumnStatus.DONE,
+            position=1,
+        ),
+    )
+
+    pending = await manager.create_task(
+        board_session,
+        TaskCreate(column_id=backlog.id, title="Pendente"),
+        user_id=board_user.id,
+    )
+    completed = await manager.create_task(
+        board_session,
+        TaskCreate(column_id=done.id, title="Concluída"),
+        user_id=board_user.id,
+    )
+
+    assert pending.completed_at is None
+    assert completed.completed_at is not None
+
+
+@pytest.mark.asyncio
+async def test_task_completion_timestamp_follows_done_column(
+    board_session: AsyncSession, board_user: User
+):
+    manager = BoardManager()
+    board = await manager.create(
+        board_session, BoardCreate(title="Transition Board"), owner_id=board_user.id
+    )
+    backlog = await manager.create_column(
+        board_session, BoardColumnCreate(board_id=board.id, name="A Fazer", position=0)
+    )
+    review = await manager.create_column(
+        board_session, BoardColumnCreate(board_id=board.id, name="Revisão", position=1)
+    )
+    done = await manager.create_column(
+        board_session,
+        BoardColumnCreate(
+            board_id=board.id,
+            name="Concluído",
+            status=BoardColumnStatus.DONE,
+            position=2,
+        ),
+    )
+    task = await manager.create_task(
+        board_session,
+        TaskCreate(column_id=backlog.id, title="Entregar"),
+        user_id=board_user.id,
+    )
+    assert task.completed_at is None
+
+    completed = await manager.update_task(
+        board_session, task.id, TaskUpdate(column_id=done.id), user_id=board_user.id
+    )
+    first_completion = completed.completed_at
+    assert first_completion is not None
+
+    renamed = await manager.update_task(
+        board_session, task.id, TaskUpdate(title="Entregue"), user_id=board_user.id
+    )
+    assert renamed.completed_at == first_completion
+
+    reopened = await manager.update_task(
+        board_session, task.id, TaskUpdate(column_id=review.id), user_id=board_user.id
+    )
+    assert reopened.completed_at is None
+
+    recompleted = await manager.update_task(
+        board_session, task.id, TaskUpdate(column_id=done.id), user_id=board_user.id
+    )
+    assert recompleted.completed_at is not None
+    assert recompleted.completed_at >= first_completion
