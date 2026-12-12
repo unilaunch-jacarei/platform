@@ -78,7 +78,7 @@
 		<p class="mt-1 text-sm text-muted-foreground">O e-mail é somente leitura. Troca de e-mail e senha pertencem às Configurações.</p>
 	</header>
 
-	{#if form?.erro}<FormAlert message={form.erro} class="mb-4" />{/if}
+	{#if form?.erro && !Object.keys(erros).length}<FormAlert message={form.erro} class="mb-4" />{/if}
 	{#if form?.sucesso}<FormAlert variant="success" message={form.sucesso} class="mb-4" />{/if}
 	{#if !form?.erro && Object.keys(erros).length}
 		<p class="mb-4 rounded-lg border border-destructive/20 bg-destructive/10 p-3 text-xs font-medium text-destructive" role="alert">
