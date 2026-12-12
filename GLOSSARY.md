@@ -133,3 +133,9 @@ _Avoid_: conta, meu perfil, página do usuário.
 Curso do catálogo aprovado, semestre entre 1 e 12 e bio de até 500 caracteres, todos opcionais na conta. Aparecem apenas no **Perfil** do próprio usuário autenticado e são editáveis somente por ele.
 
 _Avoid_: dados escolares, formação, currículo.
+
+## histórico de horas
+
+Lista paginada, restrita ao **usuário autenticado**, das sessões de trabalho **encerradas** do Companion, com início, fim, duração, tarefa e projeto. O recorte opcional por período usa o fuso `America/Sao_Paulo` e considera o fim da sessão; sessões abertas ficam fora do histórico e do resumo, e a sessão ativa continua disponível pelo contrato próprio.
+
+_Avoid_: histórico de sessões, relatório de horas, timesheet, extrato de horas.
