@@ -16,6 +16,11 @@ from backend.domains.boards.dependencies import (
     has_board_role,
 )
 from backend.domains.boards.models import Board, BoardRole
+from backend.domains.notificacoes.service import (
+    notificar_comentario,
+    notificar_curtida,
+    notificar_resposta,
+)
 from backend.domains.social.models import (
     Comment,
     CommentLike,
@@ -183,6 +188,13 @@ class SocialManager:
         )
         if existing is None:
             session.add(PostLike(post_id=post_id, user_id=user.id))
+            await session.flush()
+            await notificar_curtida(
+                session,
+                post_id=post.id,
+                recipient_id=post.user_id,
+                actor_id=user.id,
+            )
             await session.commit()
 
         return await self._read_one(session, user, post)
@@ -245,6 +257,14 @@ class SocialManager:
             content=data.content,
         )
         session.add(comment)
+        await session.flush()
+        await notificar_comentario(
+            session,
+            post_id=post.id,
+            comment_id=comment.id,
+            recipient_id=post.user_id,
+            actor_id=user.id,
+        )
         await session.commit()
         await session.refresh(comment)
 
@@ -277,6 +297,14 @@ class SocialManager:
             content=data.content,
         )
         session.add(reply)
+        await session.flush()
+        await notificar_resposta(
+            session,
+            post_id=parent.post_id,
+            reply_id=reply.id,
+            recipient_id=parent.author_id,
+            actor_id=user.id,
+        )
         await session.commit()
         await session.refresh(reply)
 
