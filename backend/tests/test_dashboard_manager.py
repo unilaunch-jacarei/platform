@@ -287,6 +287,43 @@ async def test_recent_badges_returns_most_recent_first(
 
 
 @pytest.mark.asyncio
+async def test_recent_badges_hides_board_without_access(
+    dashboard_session: AsyncSession, dashboard_user: User
+):
+    board = Board(title="Projeto de outra pessoa", owner_id=uuid.uuid4())
+    dashboard_session.add(board)
+    await dashboard_session.flush()
+    badge = Badge(name="Do projeto alheio", grant_type=BadgeGrantType.MERIT, board_id=board.id)
+    dashboard_session.add(badge)
+    await dashboard_session.flush()
+    dashboard_session.add(UserBadge(user_id=dashboard_user.id, badge_id=badge.id, awarded_at=NOW))
+    await dashboard_session.commit()
+
+    [recent] = await dashboard_manager.recent_badges(dashboard_session, dashboard_user)
+
+    assert recent.name == "Do projeto alheio"
+    assert recent.board_id is None
+
+
+@pytest.mark.asyncio
+async def test_recent_badges_keeps_board_of_accessible_project(
+    dashboard_session: AsyncSession, dashboard_user: User
+):
+    board = Board(title="Projeto Visível", owner_id=dashboard_user.id)
+    dashboard_session.add(board)
+    await dashboard_session.flush()
+    badge = Badge(name="Do projeto", grant_type=BadgeGrantType.MERIT, board_id=board.id)
+    dashboard_session.add(badge)
+    await dashboard_session.flush()
+    dashboard_session.add(UserBadge(user_id=dashboard_user.id, badge_id=badge.id, awarded_at=NOW))
+    await dashboard_session.commit()
+
+    [recent] = await dashboard_manager.recent_badges(dashboard_session, dashboard_user)
+
+    assert recent.board_id == board.id
+
+
+@pytest.mark.asyncio
 async def test_board_with_empty_done_column_is_not_completed(
     dashboard_session: AsyncSession, dashboard_user: User
 ):

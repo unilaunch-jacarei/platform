@@ -7,7 +7,7 @@ from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.domains.badges.models import Badge, UserBadge
-from backend.domains.boards.dependencies import accessible_board_ids
+from backend.domains.boards.dependencies import visible_board_ids
 from backend.domains.boards.models import (
     Board,
     BoardColumn,
@@ -71,11 +71,6 @@ def _month_bounds(now: datetime) -> tuple[datetime, datetime]:
 class DashboardManager:
     """Consulta os indicadores do Dashboard a partir dos dados existentes."""
 
-    def _accessible_board_ids(self, user: User):
-        if user.is_superuser:
-            return select(Board.id)
-        return accessible_board_ids(user)
-
     async def summary(
         self, session: AsyncSession, user: User, now: datetime | None = None
     ) -> DashboardSummary:
@@ -104,7 +99,7 @@ class DashboardManager:
                 .select_from(Board)
                 .outerjoin(BoardColumn, BoardColumn.board_id == Board.id)
                 .outerjoin(Task, Task.column_id == BoardColumn.id)
-                .where(Board.id.in_(self._accessible_board_ids(user)))
+                .where(Board.id.in_(visible_board_ids(user)))
                 .group_by(Board.id)
             )
         ).all()
@@ -137,7 +132,7 @@ class DashboardManager:
             )
         )
 
-        accessible_boards = self._accessible_board_ids(user)
+        accessible_boards = visible_board_ids(user)
         completed_tasks = await session.scalar(
             select(func.count(Task.id))
             .select_from(Task)
@@ -220,7 +215,7 @@ class DashboardManager:
     ) -> list[RecentActivityItem]:
         limit = max(1, min(limit, 50))
         items: list[RecentActivityItem] = []
-        accessible_boards = self._accessible_board_ids(user)
+        accessible_boards = visible_board_ids(user)
 
         audits = await session.execute(
             select(TaskAuditLog, Board.id, Board.title)
@@ -304,6 +299,7 @@ class DashboardManager:
         user: User,
         limit: int = 4,
     ) -> list[RecentBadge]:
+        accessible_ids = set((await session.scalars(visible_board_ids(user))).all())
         rows = await session.execute(
             select(UserBadge, Badge)
             .join(Badge, Badge.id == UserBadge.badge_id)
@@ -318,7 +314,7 @@ class DashboardManager:
                 icon=badge.icon,
                 image_url=badge.image_url,
                 tier=badge.tier,
-                board_id=badge.board_id,
+                board_id=badge.board_id if badge.board_id in accessible_ids else None,
                 awarded_at=award.awarded_at,
             )
             for award, badge in rows
