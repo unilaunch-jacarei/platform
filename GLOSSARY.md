@@ -79,3 +79,16 @@ _Avoid_: viewer, usuário logado, usuário atual.
 Booleano calculado pelo servidor a partir da sessão. É `true` apenas quando o conteúdo é do usuário autenticado. Em **Publicação**, exige `author_type` igual a `user` e o mesmo `user_id`; em **Comentário** e **Resposta**, exige o mesmo autor. Ausência ou valor inválido no cliente é normalizado para `false`.
 
 _Avoid_: próprio, mine, is_mine, é_meu.
+
+## Perfil
+
+Área do usuário autenticado que reúne a identidade exibida, os **dados acadêmicos** e, ao longo da Sprint 5, as horas trabalhadas e as conquistas. Existe somente para a própria pessoa: a rota de leitura não recebe identificador de usuário e não há Perfil de terceiros.
+
+_Avoid_: conta, meu perfil, página do usuário.
+
+## dados acadêmicos
+
+Curso do catálogo aprovado, semestre entre 1 e 12 e bio de até 500 caracteres, todos opcionais na conta. Aparecem apenas no **Perfil** do próprio usuário autenticado e são editáveis somente por ele.
+
+_Avoid_: dados escolares, formação, currículo.
+

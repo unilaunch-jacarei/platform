@@ -129,6 +129,8 @@ POST   /api/v1/auth/forgot-password     # Solicitação de recuperação de senh
 POST   /api/v1/auth/reset-password      # Redefinição de senha com token
 GET    /api/v1/usuarios/me              # Perfil do usuário atual autenticado
 PATCH  /api/v1/usuarios/me              # Atualização de perfil
+GET    /api/v1/usuarios/me/perfil       # Perfil próprio: identidade e dados acadêmicos
+PATCH  /api/v1/usuarios/me/perfil       # Atualiza nome, curso, semestre e bio do próprio Perfil
 GET    /api/v1/boards                   # Quadros acessíveis
 PATCH  /api/v1/boards/tasks/{id}        # Inclui responsável e coluna (status)
 GET    /api/v1/badges                   # Catálogo de conquistas
