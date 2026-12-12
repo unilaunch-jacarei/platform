@@ -79,3 +79,9 @@ _Avoid_: viewer, usuário logado, usuário atual.
 Booleano calculado pelo servidor a partir da sessão. É `true` apenas quando o conteúdo é do usuário autenticado. Em **Publicação**, exige `author_type` igual a `user` e o mesmo `user_id`; em **Comentário** e **Resposta**, exige o mesmo autor. Ausência ou valor inválido no cliente é normalizado para `false`.
 
 _Avoid_: próprio, mine, is_mine, é_meu.
+
+## histórico de horas
+
+Lista paginada, restrita ao **usuário autenticado**, das sessões de trabalho **encerradas** do Companion, com início, fim, duração, tarefa e projeto. O recorte opcional por período usa o fuso `America/Sao_Paulo` e considera o fim da sessão; sessões abertas ficam fora do histórico e do resumo, e a sessão ativa continua disponível pelo contrato próprio.
+
+_Avoid_: histórico de sessões, relatório de horas, timesheet, extrato de horas.
