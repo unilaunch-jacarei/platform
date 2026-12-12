@@ -27,6 +27,7 @@ backend/
 │   │   │   ├── social/          # Feed, publicações, comentários, curtidas e salvamentos
 │   │   │   ├── dashboard/       # Read model dos indicadores do Dashboard
 │   │   │   ├── configuracoes/   # Preferências por usuário (tema e notificações)
+│   │   │   ├── notificacoes/    # Lista por destinatário, idempotente por evento
 │   │   │   └── leads/           # Captação e catálogos de leads
 │   │   ├── infra/               # Rate limiter (SlowAPI), e-mail e métricas
 │   │   ├── config.py            # Pydantic Settings e validações de produção
@@ -66,6 +67,7 @@ companion/                       # Platform Companion (Rust + Tauri 2)
 | Social | Publicações do feed, comentários (um nível de resposta), curtidas e salvamentos. Distingue conteúdo escrito por usuários de atividades geradas pela plataforma, com vínculo opcional a projeto e referência ao evento de origem. |
 | Dashboard | Read model dos indicadores do Dashboard, agregado em consulta sobre Boards, Companion, Badges e Social a cada leitura. Não tem tabela própria, migration de dados nem escrita; é exposto por uma única rota autenticada `GET /api/v1/dashboard`, sem identificador de usuário por parâmetro e com os limites `recent_limit` e `badges_limit` validados. Ver [ADR 0004](adr/0004-dashboard-indicadores.md). |
 | Configurações | Preferências por conta — tema e grupos de notificação — em tabela um para um com o usuário. A ausência de linha significa preferências padrão. Ver [ADR 0007](adr/0007-configuracoes-preferencias.md). |
+| Notificações | Lista persistida por **destinatário**, gerada na transação do evento de origem (comentário, resposta, curtida, conquista, tarefa atribuída e tarefa concluída), com idempotência por evento e curtidas agregadas. A leitura recalcula o acesso ao quadro e a visibilidade da publicação. Ver [ADR 0006](adr/0006-notificacoes.md). |
 
 O Companion reutiliza a hierarquia de permissões de Boards e calcula a duração no servidor. A consolidação soma as sessões **encerradas** por usuário e projeto (`GET /api/v1/companion/hours`). Owner e admin do quadro também veem o total por membro e o total do projeto (`GET /api/v1/companion/boards/{board_id}/hours`); member, viewer e não membros recebem 403. O web é somente leitura: iniciar e encerrar horas é exclusivo do Companion. Ver [ADR 0002](adr/0002-companion-fonte-unica-de-horas.md).
 
@@ -143,6 +145,10 @@ GET    /api/v1/badges/me                # Conquistas do usuário autenticado
 POST   /api/v1/badges/{id}/conceder     # Concede a conquista a um usuário (moderador)
 GET    /api/v1/badges/{id}/concedidas   # Quem conquistou, com moderador e justificativa
 GET    /api/v1/dashboard                # Indicadores, gráfico semanal e listas recentes do usuário
+GET    /api/v1/notificacoes             # Notificações visíveis do destinatário, por cursor
+GET    /api/v1/notificacoes/contagem    # Total de notificações não lidas visíveis
+POST   /api/v1/notificacoes/lidas       # Marca todas as notificações visíveis como lidas
+PATCH  /api/v1/notificacoes/{id}/lida   # Marca uma notificação do destinatário como lida
 GET    /api/v1/ponto/ativo              # Registro de ponto em aberto do usuário
 POST   /api/v1/ponto/iniciar            # Abre o registro de ponto em um projeto
 POST   /api/v1/ponto/encerrar           # Encerra o registro ativo e calcula a duração
