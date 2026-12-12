@@ -17,7 +17,7 @@
 
 	let { perfil, form }: { perfil: Perfil; form: PerfilFormState } = $props();
 
-	// O formulário é remontado a cada resposta da action; estes são os valores iniciais.
+	// Os valores iniciais vêm do resultado da action ou do Perfil carregado no SSR.
 	const iniciais: PerfilFormValues = untrack(
 		() =>
 			form?.values ?? {
@@ -32,12 +32,21 @@
 	let valores = $state<PerfilFormValues>({ ...iniciais });
 	let erros = $state<PerfilErros>(untrack(() => form?.erros ?? {}));
 	let enviando = $state(false);
+	let ultimoForm = untrack(() => form);
 	const campos: Record<keyof PerfilErros, string> = {
 		nome: 'perfil-nome',
 		curso: 'perfil-curso',
 		semestre: 'perfil-semestre',
 		bio: 'perfil-bio'
 	};
+
+	$effect(() => {
+		if (form === ultimoForm) return;
+		ultimoForm = form;
+		if (!form) return;
+		if (form.values) valores = { ...form.values };
+		erros = form.erros ?? {};
+	});
 
 	const enviar: SubmitFunction = async ({ formData, cancel }) => {
 		const lidos = lerValoresPerfil(formData);

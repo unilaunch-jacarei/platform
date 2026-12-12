@@ -4,11 +4,19 @@
 	import { page } from '$app/state';
 	import { badgeProgress, formatBadgeDate } from '#lib/badges.ts';
 	import { formatHours, formatarDataHora, PERIODOS, type PeriodoPreset, type SessionHistory } from '#lib/hours.ts';
+	import type { PerfilErros, PerfilFormValues } from '#lib/perfil.ts';
 	import { authorDisplayName, authorInitial } from '#lib/social.ts';
 	import type { ActionData, PageData } from './$types';
 	import PerfilForm from './PerfilForm.svelte';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
+
+	type ResultadoSalvar = {
+		values?: PerfilFormValues;
+		erros?: PerfilErros;
+		erro?: string;
+		sucesso?: string;
+	};
 
 	let sessoesExtras = $state<SessionHistory[]>([]);
 	let proximoCursorExtra = $state<string | null>(null);
@@ -39,6 +47,13 @@
 	);
 	const totalNoPeriodo = $derived(data.resumo?.total_duration_seconds ?? 0);
 	const temHoras = $derived(Boolean(data.resumo) && totalNoPeriodo > 0);
+	const resultadoSalvar = $derived.by<ResultadoSalvar | null>(() => {
+		const resultado = form as Record<string, unknown> | null | undefined;
+		if (!resultado || typeof resultado !== 'object') return null;
+		return 'values' in resultado || 'erros' in resultado || 'sucesso' in resultado
+			? (resultado as ResultadoSalvar)
+			: null;
+	});
 
 	afterNavigate(() => {
 		sessoesExtras = [];
@@ -134,9 +149,7 @@
 				</a>
 			</section>
 		{:else}
-			{#key form}
-				<PerfilForm perfil={data.perfil} {form} />
-			{/key}
+			<PerfilForm perfil={data.perfil} form={resultadoSalvar} />
 		{/if}
 
 		<section class="rounded-2xl border border-border bg-card/80 p-5 sm:p-7" aria-labelledby="horas-titulo">

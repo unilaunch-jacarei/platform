@@ -125,7 +125,10 @@ export const actions: Actions = {
 					erro: await mensagemDoBackend(resposta, 'Não foi possível salvar seu Perfil.')
 				});
 			}
-			return { sucesso: 'Perfil atualizado.' };
+			return {
+				sucesso: 'Perfil atualizado.',
+				values: { ...values, nome: values.nome.trim(), bio: values.bio.trim() }
+			};
 		} catch {
 			return fail(503, {
 				values,
