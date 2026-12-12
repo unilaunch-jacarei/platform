@@ -60,6 +60,9 @@
         Comunidade
       </a>
       <a href="/perfil" class:active={page.url.pathname.startsWith("/perfil")}> Perfil </a>
+      <a href="/configuracoes" class:active={page.url.pathname.startsWith("/configuracoes")}>
+        Configurações
+      </a>
     </nav>
     <strong class="topbar-title">
       {titulo}
@@ -104,11 +107,12 @@
   }
 
   .primary-nav {
-    position: absolute;
-    left: 9.5rem;
     display: flex;
+    min-width: 0;
+    flex-wrap: wrap;
     align-items: center;
     gap: 0.4rem;
+    margin-left: 1.2rem;
   }
 
   .primary-nav a {
@@ -127,18 +131,27 @@
   }
 
   .topbar-title {
-    position: absolute;
-    left: 50%;
-    transform: translateX(-50%);
+    margin-left: auto;
+    margin-right: 0.85rem;
+    padding-left: 0.75rem;
     color: #f2f3fb;
     font-family: var(--app-font-display);
     font-size: 0.95rem;
+    white-space: nowrap;
   }
 
   .profile-area { display: flex; align-items: center; gap: 0.65rem; }
-  @media (max-width: 900px) {
+  @media (max-width: 1100px) {
     .topbar-title { display: none; }
-    .primary-nav { position: static; margin-left: auto; margin-right: 1rem; }
+  }
+
+  @media (max-width: 1000px) {
+    .primary-nav { gap: 0.15rem; }
+    .primary-nav a { padding-inline: 0.45rem; }
+  }
+
+  @media (max-width: 900px) {
+    .primary-nav { margin-left: auto; margin-right: 1rem; }
   }
 
   @media (max-width: 620px) {
