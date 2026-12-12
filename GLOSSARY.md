@@ -121,3 +121,15 @@ _Avoid_: opção, configuração individual, settings.
 Aparência visual escolhida em **Configuração**: `light`, `dark` ou `system`. O servidor aplica o **tema** antes do primeiro desenho; `system` segue a preferência do dispositivo sem forçar paleta.
 
 _Avoid_: modo escuro, dark mode, color scheme, aparência.
+
+## Perfil
+
+Área do usuário autenticado que reúne a identidade exibida, os **dados acadêmicos** e, ao longo da Sprint 5, as horas trabalhadas e as conquistas. Existe somente para a própria pessoa: a rota de leitura não recebe identificador de usuário e não há Perfil de terceiros.
+
+_Avoid_: conta, meu perfil, página do usuário.
+
+## dados acadêmicos
+
+Curso do catálogo aprovado, semestre entre 1 e 12 e bio de até 500 caracteres, todos opcionais na conta. Aparecem apenas no **Perfil** do próprio usuário autenticado e são editáveis somente por ele.
+
+_Avoid_: dados escolares, formação, currículo.

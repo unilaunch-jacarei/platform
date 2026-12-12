@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime
 
 from fastapi_users import schemas
-from pydantic import ConfigDict, EmailStr
+from pydantic import BaseModel, ConfigDict, EmailStr
 
 
 class UserRead(schemas.BaseUser[uuid.UUID]):
@@ -21,3 +21,28 @@ class UserCreate(schemas.BaseUserCreate):
 
 class UserUpdate(schemas.BaseUserUpdate):
     nome: str | None = None
+
+
+class PerfilCursoRead(BaseModel):
+    id: uuid.UUID
+    nome: str
+
+
+class PerfilRead(BaseModel):
+    id: uuid.UUID
+    nome: str
+    email: str
+    curso: PerfilCursoRead | None = None
+    semestre: int | None = None
+    bio: str | None = None
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
+
+
+class PerfilUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    nome: str | None = None
+    curso_id: uuid.UUID | None = None
+    semestre: int | None = None
+    bio: str | None = None

@@ -18,7 +18,7 @@ from backend.domains.companion.routes import companion_router, screenshots_route
 from backend.domains.leads.routes import leads_router, public_leads_router
 from backend.domains.ponto.routes import ponto_router
 from backend.domains.social.routes import comments_router, posts_router
-from backend.domains.usuarios.routes import auth_router, users_router
+from backend.domains.usuarios.routes import auth_router, perfil_router, users_router
 from backend.error import register_exception_handlers
 from backend.infra.limiter import limiter
 from backend.infra.metrics import http_request_duration, http_request_errors, http_requests
@@ -117,6 +117,7 @@ def create_app() -> FastAPI:
     # Include Routers with /api/v1 prefix
     app.include_router(auth_router, prefix="/api/v1")
     app.include_router(users_router, prefix="/api/v1")
+    app.include_router(perfil_router, prefix="/api/v1")
     app.include_router(public_leads_router, prefix="/api/v1")
     app.include_router(leads_router, prefix="/api/v1")
     app.include_router(boards_router, prefix="/api/v1")
