@@ -45,6 +45,8 @@ bash .agents/skills/verify-formal-work-sessions/run.sh
 
 O script baixa `tla2tools.jar` 1.8.0 na primeira execução (SHA-256 fixo no script), copia a spec para `.runtime/formal/last-run/` e roda o TLC uma vez por invariante. Requer `java` e `curl`. Depois do primeiro download, leva cerca de três segundos. Código de saída `0` quando as três invariantes passam; `1` quando alguma falha, com o trace em `.runtime/formal/last-run/<invariante>.log`.
 
+O CI roda o mesmo comando quando o código coberto muda. Ele declara `VERIFY_ALLOW_FINDINGS` com as invariantes do achado aberto: falha tolerada sai com `0`, mas qualquer invariante fora dessa lista continua bloqueando. Ao corrigir o achado, apague a variável do workflow para a checagem virar estrita.
+
 O jar e os traces ficam em `.runtime/`, que é ignorado pelo git. Nada é escrito dentro da skill.
 
 ## Como ler um contraexemplo

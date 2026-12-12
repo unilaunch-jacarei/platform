@@ -25,7 +25,7 @@ mkdir -p "$work/spec" "$work/metadir"
 
 cp "$here/spec/WorkSessions.tla" "$work/spec/"
 
-failed=0
+failed=()
 for invariant in "${invariants[@]}"; do
   awk -v inv="$invariant" '
     /^INVARIANTS$/ { print; print "  " inv; skip = 1; next }
@@ -41,15 +41,32 @@ for invariant in "${invariants[@]}"; do
     echo "PASSOU $invariant"
   else
     echo "FALHOU $invariant -> $work/$invariant.log"
-    failed=$((failed + 1))
+    failed+=("$invariant")
   fi
 done
 
 echo
-if [ "$failed" -eq 0 ]; then
+if [ "${#failed[@]}" -eq 0 ]; then
   echo "modelo satisfaz as ${#invariants[@]} invariantes."
   exit 0
 fi
 
-echo "modelo viola $failed de ${#invariants[@]} invariantes. Traces em $work."
+# Achados já rastreados numa issue que o CI tolera até a correção. Qualquer outra falha bloqueia.
+allowed="${VERIFY_ALLOW_FINDINGS:-}"
+unexpected=()
+for invariant in "${failed[@]}"; do
+  case " $allowed " in
+    *" $invariant "*) ;;
+    *) unexpected+=("$invariant") ;;
+  esac
+done
+
+if [ "${#unexpected[@]}" -eq 0 ]; then
+  echo "modelo viola ${#failed[@]} invariante(s), todas achados conhecidos: ${failed[*]}."
+  echo "Trace em $work."
+  exit 0
+fi
+
+echo "modelo viola ${#unexpected[@]} invariante(s) inesperada(s): ${unexpected[*]}."
+echo "Trace em $work."
 exit 1

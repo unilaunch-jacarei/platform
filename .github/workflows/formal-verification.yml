@@ -1,0 +1,38 @@
+name: Verificação formal
+
+on:
+  pull_request:
+    paths:
+      - 'backend/src/backend/domains/companion/manager.py'
+      - 'backend/src/backend/domains/companion/models.py'
+      - 'backend/src/backend/durations.py'
+      - '.agents/skills/verify-formal-work-sessions/**'
+      - '.github/workflows/formal-verification.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  work-sessions:
+    name: Sessões de trabalho do Companion
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Restaurar o tla2tools.jar
+        uses: actions/cache@v4
+        with:
+          path: .runtime/formal/tla2tools-1.8.0.jar
+          key: tla2tools-1.8.0-f2f243b0a8207e164e7291ef14d0c1fae7be9c7ff00f3b613a72fc407ac4e22a
+
+      - name: Rodar o TLC
+        env:
+          # Só os achados rastreados na #142 são tolerados. Ao corrigi-la, apague esta linha
+          # para as duas invariantes virarem obrigatórias.
+          VERIFY_ALLOW_FINDINGS: EndedAfterLastSignal DurationMatchesSpan
+        run: bash .agents/skills/verify-formal-work-sessions/run.sh
