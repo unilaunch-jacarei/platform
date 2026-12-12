@@ -1,3 +1,5 @@
+import { asRecord } from './json.ts';
+
 export type BadgeTier = 'common' | 'rare' | 'legendary';
 
 export type Badge = {
@@ -23,13 +25,7 @@ export type BadgeOverview = {
 	can_create_global: boolean;
 };
 
-type BackendRecord = Record<string, unknown>;
-
 const TIERS: readonly BadgeTier[] = ['common', 'rare', 'legendary'];
-
-function asRecord(value: unknown): BackendRecord | null {
-	return value && typeof value === 'object' ? (value as BackendRecord) : null;
-}
 
 function asSeconds(value: unknown): number | null {
 	return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null;

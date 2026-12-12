@@ -1,3 +1,5 @@
+import { asCount, asRecord } from './json.ts';
+
 export type NotificacaoTipo =
 	| 'badge'
 	| 'comment'
@@ -54,12 +56,6 @@ const ROTULO_POR_CAMINHO: Record<string, string> = {
 	'/': 'Abrir Kanban'
 };
 
-type BackendRecord = Record<string, unknown>;
-
-function asRecord(value: unknown): BackendRecord | null {
-	return value && typeof value === 'object' ? (value as BackendRecord) : null;
-}
-
 function parseTipo(value: unknown): NotificacaoTipo | null {
 	return NOTIFICACAO_TIPOS.includes(value as NotificacaoTipo) ? (value as NotificacaoTipo) : null;
 }
@@ -72,11 +68,6 @@ function parseActor(value: unknown): NotificacaoActor | null {
 		nome: typeof actor.nome === 'string' ? actor.nome : '',
 		email: typeof actor.email === 'string' ? actor.email : ''
 	};
-}
-
-function asCount(value: unknown): number {
-	if (typeof value !== 'number' || !Number.isFinite(value)) return 0;
-	return Math.max(0, Math.trunc(value));
 }
 
 export function parseNotificacao(value: unknown): Notificacao | null {
