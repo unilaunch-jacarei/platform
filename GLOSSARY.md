@@ -80,6 +80,30 @@ Booleano calculado pelo servidor a partir da sessão. É `true` apenas quando o 
 
 _Avoid_: próprio, mine, is_mine, é_meu.
 
+## Dashboard
+
+Página que reúne, para o **usuário autenticado**, os **indicadores**, a atividade semanal, as atividades recentes e as últimas conquistas. É um read model: o servidor agrega Boards, Companion, Badges e Comunidade a cada leitura, sem tabela própria, sem escrita e sem cache. Fica em `/dashboard`; o Kanban continua na raiz.
+
+_Avoid_: home, painel inicial, tela inicial, dashboard de equipe.
+
+## indicador
+
+Número agregado exibido no **Dashboard**: horas da semana e totais, **projetos ativos** e **projetos concluídos**, tarefas concluídas, conquistas e progresso médio. É calculado no servidor a partir dos dados do **usuário autenticado**; o cliente apenas formata segundos, percentuais e datas.
+
+_Avoid_: métrica, KPI, estatística, cartão.
+
+## projeto ativo
+
+Quadro acessível ao **usuário autenticado** que não está concluído. Quadro sem tarefas conta como **projeto ativo**.
+
+_Avoid_: projeto em andamento, board ativo, projeto aberto.
+
+## projeto concluído
+
+Quadro acessível ao **usuário autenticado** com pelo menos uma tarefa e todas as tarefas em coluna com status `done`. Quadro sem tarefas nunca é **projeto concluído**.
+
+_Avoid_: projeto finalizado, projeto fechado, board concluído.
+
 ## Notificação
 
 Item persistido na lista de um **destinatário** quando um evento relevante acontece com ele. Tem tipo (`badge`, `comment`, `reply`, `like`, `task_assigned` ou `task_completed`), instante, estado de leitura, **autor da ação** quando houver, contagem de eventos agregados e referências ao evento, ao quadro e à publicação de origem.
