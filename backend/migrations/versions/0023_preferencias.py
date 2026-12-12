@@ -1,6 +1,6 @@
 """configurações: preferências por usuário
 
-Revision ID: 0025_preferencias
+Revision ID: 0023_preferencias
 Revises: 0022_dashboard_indicators
 Create Date: 2026-12-12 00:00:00.000000
 
@@ -15,7 +15,7 @@ import fastapi_users_db_sqlalchemy.generics
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "0025_preferencias"
+revision: str = "0023_preferencias"
 down_revision: str | Sequence[str] | None = "0022_dashboard_indicators"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None

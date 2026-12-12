@@ -24,7 +24,9 @@ worker ou processo em background. Três decisões não são óbvias:
    `(recipient_id, type, event_type, event_id)`, ignorando `event_id` nulo,
    é o backstop contra duplicidade. A inserção usa savepoint, como a publicação
    automática do feed (ADR 0003, decisão 2), para que uma colisão não derrube a
-   transação de origem.
+   transação de origem. A conclusão de tarefa usa a própria tarefa como evento,
+   qualquer que seja o caminho: `PATCH` da tarefa, mudança de status da coluna
+   ou criação direta numa coluna `done`.
 2. **Curtida agrega por destinatário e publicação.** A notificação de curtida
    usa `event_type = 'post'` e `event_id = post.id`, de modo que a chave é o
    destinatário e a publicação, não a curtida individual. Uma curtida nova
@@ -40,10 +42,11 @@ worker ou processo em background. Três decisões não são óbvias:
 
 ## Consequências
 
-- A migração `0024_notificacoes` cria a tabela, o índice único parcial de evento
+- A migração `0025_notificacoes` cria a tabela, o índice único parcial de evento
   e os índices de listagem e de não lidas por destinatário.
 - Como o evento é a tarefa, atribuir ou concluir a mesma tarefa de novo não cria
-  outra notificação do mesmo tipo para o mesmo destinatário.
+  outra notificação do mesmo tipo para o mesmo destinatário, mesmo alternando a
+  coluna entre `done` e outro status.
 - Curtidas de pessoas diferentes na mesma publicação aparecem como um único
   item, com a contagem e o autor da ação mais recente.
 - Apagar o quadro, a publicação ou o autor da ação não remove a notificação;

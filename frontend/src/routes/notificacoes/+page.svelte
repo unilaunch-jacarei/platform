@@ -275,10 +275,8 @@
 		min-height: calc(100vh - 4.4rem);
 		box-sizing: border-box;
 		padding: 2.5rem clamp(1rem, 5vw, 5rem) 5rem;
-		background:
-			radial-gradient(circle at 20% 0, #182150 0, transparent 30%),
-			#080a18;
-		color: #edf0fa;
+		background: var(--background);
+		color: var(--foreground);
 	}
 
 	.hero,
@@ -301,7 +299,7 @@
 
 	.eyebrow {
 		margin: 0 0 0.3rem;
-		color: #9880ff;
+		color: var(--accent);
 		font-size: 0.68rem;
 		font-weight: 800;
 		letter-spacing: 0.15em;
@@ -316,17 +314,17 @@
 
 	.hero p:not(.eyebrow) {
 		margin: 0.5rem 0 0;
-		color: #8e99b7;
+		color: var(--muted-foreground);
 		line-height: 1.55;
 	}
 
 	.mark-all button,
 	.more-form button {
-		border: 1px solid #3a2f72;
+		border: 1px solid var(--border-strong);
 		border-radius: 0.8rem;
 		padding: 0.7rem 1.1rem;
-		background: #171436;
-		color: #d9d2ff;
+		background: var(--secondary);
+		color: var(--secondary-foreground);
 		cursor: pointer;
 		font: 750 0.8rem var(--app-font-display);
 		white-space: nowrap;
@@ -334,8 +332,8 @@
 
 	.mark-all button:hover:not(:disabled),
 	.more-form button:hover:not(:disabled) {
-		border-color: #7859ff;
-		background: #211b4d;
+		border-color: var(--accent);
+		background: var(--accent-soft);
 	}
 
 	.mark-all button:disabled,
@@ -364,15 +362,15 @@
 		display: flex;
 		align-items: flex-start;
 		gap: 0.85rem;
-		border: 1px solid #293052;
+		border: 1px solid var(--border);
 		border-radius: 0.9rem;
 		padding: 1rem 1.1rem;
-		background: #11152b;
+		background: var(--card);
 	}
 
 	.item.nao-lida {
-		border-color: #4b3d9b;
-		background: #151a38;
+		border-color: var(--primary);
+		background: var(--accent-soft);
 	}
 
 	.avatar {
@@ -382,14 +380,14 @@
 		flex: 0 0 auto;
 		place-items: center;
 		border-radius: 50%;
-		background: #7351ed;
-		color: #fff;
+		background: var(--primary);
+		color: var(--primary-foreground);
 		font: 800 0.9rem var(--app-font-display);
 	}
 
 	.avatar.sistema {
-		background: #2b3158;
-		color: #b9c2db;
+		background: var(--secondary);
+		color: var(--secondary-foreground);
 	}
 
 	.conteudo {
@@ -414,8 +412,8 @@
 	.marcador {
 		border-radius: 999px;
 		padding: 0.15rem 0.5rem;
-		background: #2a2058;
-		color: #c9bbff;
+		background: var(--accent-soft);
+		color: var(--primary);
 		font-size: 0.66rem;
 		font-weight: 800;
 		letter-spacing: 0.03em;
@@ -424,24 +422,24 @@
 
 	.descricao {
 		margin: 0;
-		color: #d7dcf0;
+		color: var(--card-foreground);
 		line-height: 1.5;
 	}
 
 	.curtidas {
 		margin: 0;
-		color: #9880ff;
+		color: var(--accent);
 		font-size: 0.74rem;
 		font-weight: 750;
 	}
 
 	.rodape time {
-		color: #8490ad;
+		color: var(--muted-foreground);
 		font-size: 0.74rem;
 	}
 
 	.modulo {
-		color: #b5a5ff;
+		color: var(--primary);
 		font-size: 0.74rem;
 		font-weight: 750;
 		text-decoration: none;
@@ -456,18 +454,18 @@
 	}
 
 	.marcar {
-		border: 1px solid #3a2f72;
+		border: 1px solid var(--border-strong);
 		border-radius: 0.6rem;
 		padding: 0.38rem 0.7rem;
 		background: transparent;
-		color: #c9bbff;
+		color: var(--primary);
 		cursor: pointer;
 		font: 700 0.72rem var(--app-font-body);
 	}
 
 	.marcar:hover:not(:disabled) {
-		border-color: #7859ff;
-		background: #211b4d;
+		border-color: var(--accent);
+		background: var(--accent-soft);
 	}
 
 	.marcar:disabled {
@@ -479,10 +477,10 @@
 		display: grid;
 		gap: 0.5rem;
 		justify-items: start;
-		border: 1px solid #293052;
+		border: 1px solid var(--border);
 		border-radius: 0.9rem;
 		padding: 1.5rem;
-		background: #11152b;
+		background: var(--card);
 	}
 
 	.state h2 {
@@ -492,7 +490,7 @@
 
 	.state p {
 		margin: 0;
-		color: #8490ad;
+		color: var(--muted-foreground);
 		line-height: 1.55;
 	}
 
@@ -500,8 +498,8 @@
 		margin-top: 0.4rem;
 		border-radius: 0.7rem;
 		padding: 0.55rem 0.9rem;
-		background: linear-gradient(135deg, #8164ff, #6642de);
-		color: #fff;
+		background: var(--primary);
+		color: var(--primary-foreground);
 		font-size: 0.8rem;
 		font-weight: 750;
 		text-decoration: none;
@@ -516,7 +514,7 @@
 	.inline-error,
 	.alert {
 		margin-top: 1rem;
-		color: #ff9cae;
+		color: var(--destructive);
 		font-size: 0.82rem;
 	}
 

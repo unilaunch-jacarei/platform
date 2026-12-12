@@ -1,4 +1,6 @@
 import type { BadgeTier } from './badges.ts';
+import { formatarDataHoraSaoPaulo, partesDaDuracao } from './formato.ts';
+import { asCount, asRecord } from './json.ts';
 
 export type DashboardSummary = {
 	hours_total_seconds: number;
@@ -46,18 +48,6 @@ export type Dashboard = {
 
 const ACTIVITY_KINDS: readonly RecentActivityKind[] = ['task', 'badge', 'publication'];
 const BADGE_TIERS: readonly BadgeTier[] = ['common', 'rare', 'legendary'];
-
-type BackendRecord = Record<string, unknown>;
-
-function asRecord(value: unknown): BackendRecord | null {
-	return value && typeof value === 'object' && !Array.isArray(value)
-		? (value as BackendRecord)
-		: null;
-}
-
-function asCount(value: unknown): number {
-	return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? Math.floor(value) : 0;
-}
 
 function asText(value: unknown): string | null {
 	return typeof value === 'string' && value.trim() !== '' ? value : null;
@@ -177,27 +167,13 @@ export function isNewUserDashboard(dashboard: Dashboard): boolean {
 }
 
 export function formatChartHours(totalSeconds: number): string {
-	const safe = Math.max(0, Math.floor(totalSeconds));
-	const hours = Math.floor(safe / 3600);
-	const minutes = Math.floor((safe % 3600) / 60);
-	if (hours === 0) return `${minutes}min`;
-	return minutes === 0 ? `${hours}h` : `${hours}h${String(minutes).padStart(2, '0')}`;
+	const { horas, minutos } = partesDaDuracao(totalSeconds);
+	if (horas === 0) return `${minutos}min`;
+	return minutos === 0 ? `${horas}h` : `${horas}h${String(minutos).padStart(2, '0')}`;
 }
 
-const ACTIVITY_DATE_FORMAT = new Intl.DateTimeFormat('pt-BR', {
-	timeZone: 'America/Sao_Paulo',
-	day: '2-digit',
-	month: '2-digit',
-	year: 'numeric',
-	hour: '2-digit',
-	minute: '2-digit',
-	hourCycle: 'h23'
-});
-
 export function formatActivityDate(value: string): string {
-	const date = new Date(value);
-	if (Number.isNaN(date.getTime())) return '';
-	return ACTIVITY_DATE_FORMAT.format(date).replace(', ', ' às ');
+	return formatarDataHoraSaoPaulo(value, ' às ');
 }
 
 function weekday(value: string, style: 'short' | 'long'): string {

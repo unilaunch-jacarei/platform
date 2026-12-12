@@ -1,7 +1,7 @@
 """notificações: tabela, unicidade por evento e índices de leitura
 
-Revision ID: 0024_notificacoes
-Revises: 0022_dashboard_indicators
+Revision ID: 0025_notificacoes
+Revises: 0024_perfil_academico
 Create Date: 2026-12-12 00:00:00.000000
 
 Cada notificação pertence ao destinatário e guarda o tipo, o instante, o estado
@@ -20,8 +20,8 @@ import fastapi_users_db_sqlalchemy.generics
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "0024_notificacoes"
-down_revision: str | Sequence[str] | None = "0023_perfil_academico"
+revision: str = "0025_notificacoes"
+down_revision: str | Sequence[str] | None = "0024_perfil_academico"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

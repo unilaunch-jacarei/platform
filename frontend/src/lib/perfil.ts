@@ -1,3 +1,5 @@
+import { asRecord } from './json.ts';
+
 export type PerfilCurso = {
 	id: string;
 	nome: string;
@@ -24,12 +26,6 @@ export type PerfilErros = Partial<Record<'nome' | 'curso' | 'semestre' | 'bio', 
 
 export const MAX_NOME = 255;
 export const MAX_BIO = 500;
-
-type BackendRecord = Record<string, unknown>;
-
-function asRecord(value: unknown): BackendRecord | null {
-	return value && typeof value === 'object' ? (value as BackendRecord) : null;
-}
 
 function parseCurso(value: unknown): PerfilCurso | null {
 	const curso = asRecord(value);

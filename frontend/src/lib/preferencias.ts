@@ -1,3 +1,5 @@
+import { asRecord } from './json.ts';
+
 export type Tema = 'light' | 'dark' | 'system';
 
 export type Preferencias = {
@@ -10,8 +12,6 @@ export type Preferencias = {
 export const TEMA_PADRAO: Tema = 'dark';
 
 const TEMAS: readonly Tema[] = ['light', 'dark', 'system'];
-
-type BackendRecord = Record<string, unknown>;
 
 export function normalizarTema(valor: unknown): Tema {
 	return TEMAS.includes(valor as Tema) ? (valor as Tema) : TEMA_PADRAO;
@@ -26,13 +26,7 @@ export function preferenciasPadrao(): Preferencias {
 	};
 }
 
-function asRecord(value: unknown): BackendRecord | null {
-	return value && typeof value === 'object' && !Array.isArray(value)
-		? (value as BackendRecord)
-		: null;
-}
-
-function avisoLigado(valor: unknown): boolean {
+function notificacaoLigada(valor: unknown): boolean {
 	return typeof valor === 'boolean' ? valor : true;
 }
 
@@ -42,9 +36,9 @@ export function parsePreferencias(payload: unknown): Preferencias | null {
 
 	return {
 		tema: normalizarTema(registro.tema),
-		notificar_interacoes: avisoLigado(registro.notificar_interacoes),
-		notificar_badges: avisoLigado(registro.notificar_badges),
-		notificar_tarefas: avisoLigado(registro.notificar_tarefas)
+		notificar_interacoes: notificacaoLigada(registro.notificar_interacoes),
+		notificar_badges: notificacaoLigada(registro.notificar_badges),
+		notificar_tarefas: notificacaoLigada(registro.notificar_tarefas)
 	};
 }
 

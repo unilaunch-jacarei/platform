@@ -23,7 +23,7 @@
 		{ valor: 'system', rotulo: 'Sistema', descricao: 'Segue a preferência do seu dispositivo.' }
 	];
 
-	const AVISOS: { campo: 'notificar_interacoes' | 'notificar_badges' | 'notificar_tarefas'; rotulo: string; descricao: string }[] = [
+	const NOTIFICACOES: { campo: 'notificar_interacoes' | 'notificar_badges' | 'notificar_tarefas'; rotulo: string; descricao: string }[] = [
 		{
 			campo: 'notificar_interacoes',
 			rotulo: 'Interações',
@@ -105,7 +105,7 @@
 	<title>Configurações | UniLaunch</title>
 	<meta
 		name="description"
-		content="Ajuste a aparência, escolha os avisos que recebe, troque a senha e consulte o e-mail da conta."
+		content="Ajuste a aparência, escolha as notificações que recebe, troque a senha e consulte o e-mail da conta."
 	/>
 </svelte:head>
 
@@ -115,7 +115,7 @@
 			<p class="text-[0.7rem] font-bold uppercase tracking-[0.2em] text-accent">Conta</p>
 			<h1 class="mt-1 text-3xl font-extrabold tracking-tight sm:text-4xl">Configurações</h1>
 			<p class="mt-2 max-w-2xl text-sm text-muted-foreground">
-				Ajuste a aparência, escolha quais avisos receber, troque sua senha e consulte o e-mail
+				Ajuste a aparência, escolha quais notificações receber, troque sua senha e consulte o e-mail
 				da conta.
 			</p>
 		</header>
@@ -198,7 +198,7 @@
 				<p class="text-[0.7rem] font-bold uppercase tracking-[0.18em] text-accent">
 					Notificações
 				</p>
-				<h2 id="notificacoes-titulo" class="mt-1 text-xl font-bold">Quais avisos receber</h2>
+				<h2 id="notificacoes-titulo" class="mt-1 text-xl font-bold">Quais notificações receber</h2>
 				<p class="mt-1 text-sm text-muted-foreground">
 					A escolha vale para novas notificações. As que já existem continuam na sua lista até
 					serem lidas ou removidas.
@@ -214,16 +214,16 @@
 
 					<fieldset class="flex flex-col gap-3">
 						<legend class="sr-only">Grupos de notificação</legend>
-						{#each AVISOS as aviso (aviso.campo)}
+						{#each NOTIFICACOES as notificacao (notificacao.campo)}
 							<div class="rounded-xl border border-border bg-input-background p-4">
 								<FormCheckbox
-									id={`aviso-${aviso.campo}`}
-									name={aviso.campo}
-									checked={preferencias[aviso.campo]}
+									id={`notificacao-${notificacao.campo}`}
+									name={notificacao.campo}
+									checked={preferencias[notificacao.campo]}
 								>
-									<span class="block text-sm font-bold text-foreground">{aviso.rotulo}</span>
+									<span class="block text-sm font-bold text-foreground">{notificacao.rotulo}</span>
 									<span class="block text-xs font-normal text-muted-foreground">
-										{aviso.descricao}
+										{notificacao.descricao}
 									</span>
 								</FormCheckbox>
 							</div>

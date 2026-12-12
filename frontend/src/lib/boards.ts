@@ -1,3 +1,5 @@
+import { asRecord } from './json.ts';
+
 export type HomePriority = 'low' | 'medium' | 'high' | 'urgent';
 export type HomeColumnStatus = 'backlog' | 'in_progress' | 'review' | 'done';
 
@@ -57,12 +59,6 @@ function inferColumnStatus(name: string): HomeColumnStatus {
 		return 'in_progress';
 	}
 	return 'backlog';
-}
-
-type BackendRecord = Record<string, unknown>;
-
-function asRecord(value: unknown): BackendRecord | null {
-	return value && typeof value === 'object' ? (value as BackendRecord) : null;
 }
 
 function parseTask(payload: unknown): HomeTask | null {

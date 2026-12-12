@@ -29,6 +29,8 @@ A assinatura é `HMAC-SHA256(INTERNAL_SECRET, client_ip)`. O backend ([`backend/
 
 Senhas são armazenadas apenas como hash Argon2id (via fastapi-users/pwdlib). O valor puro nunca é logado, retornado ou salvo no banco. A troca de senha usa `PUT /api/v1/usuarios/me/senha`, exige a senha atual, recusa nova senha com menos de 8 caracteres ou igual à atual e não altera permissões.
 
+A própria conta só altera nome e dados do Perfil por `PATCH /api/v1/usuarios/me/perfil` ou `PATCH /api/v1/usuarios/me`. Essas rotas recusam `email` e `password` com `422`; o e-mail é somente leitura e a senha só muda pela rota dedicada. Editar outra conta, incluindo e-mail e senha, continua restrito a superusuário em `PATCH /api/v1/usuarios/{id}`.
+
 ## Sessões
 
 - JWT com validade de 7 dias (`JWT_LIFETIME_SECONDS`), emitido pelo backend.

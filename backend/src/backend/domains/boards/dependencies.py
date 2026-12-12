@@ -32,6 +32,22 @@ def accessible_board_ids(user: User) -> Select:
     )
 
 
+def visible_board_ids(user: User) -> Select:
+    """Subquery dos quadros visíveis: todos para superusuário, os acessíveis para os demais."""
+    if user.is_superuser:
+        return select(Board.id)
+    return accessible_board_ids(user)
+
+
+async def can_view_board(session: AsyncSession, user: User, board_id: uuid.UUID) -> bool:
+    """Indica se o quadro existe e está visível, sem revelar qual condição falhou."""
+    return (
+        await session.scalar(
+            select(Board.id).where(Board.id == board_id, Board.id.in_(visible_board_ids(user)))
+        )
+    ) is not None
+
+
 async def get_user_board_role(
     session: AsyncSession,
     board_id: uuid.UUID,

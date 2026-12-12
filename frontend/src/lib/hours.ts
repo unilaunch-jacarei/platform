@@ -1,3 +1,6 @@
+import { formatarDataHoraSaoPaulo, partesDaDuracao } from './formato.ts';
+import { asRecord } from './json.ts';
+
 export type HourTotal = {
 	board_id: string;
 	board_title: string;
@@ -63,12 +66,6 @@ export const PERIODOS = [
 export type PeriodoPreset = (typeof PERIODOS)[number]['value'];
 
 const SAO_PAULO = 'America/Sao_Paulo';
-
-type BackendRecord = Record<string, unknown>;
-
-function asRecord(value: unknown): BackendRecord | null {
-	return value && typeof value === 'object' ? (value as BackendRecord) : null;
-}
 
 function isNonNegativeNumber(value: unknown): value is number {
 	return typeof value === 'number' && Number.isFinite(value) && value >= 0;
@@ -147,10 +144,8 @@ export function parseBoardHours(payload: unknown): BoardHours | null {
 }
 
 export function formatHours(totalSeconds: number): string {
-	const safe = Math.max(0, Math.floor(totalSeconds));
-	const hours = Math.floor(safe / 3600);
-	const minutes = Math.floor((safe % 3600) / 60);
-	return hours > 0 ? `${hours}h ${String(minutes).padStart(2, '0')}min` : `${minutes}min`;
+	const { horas, minutos } = partesDaDuracao(totalSeconds);
+	return horas > 0 ? `${horas}h ${String(minutos).padStart(2, '0')}min` : `${minutos}min`;
 }
 
 function isTimestamp(value: unknown): value is string {
@@ -306,20 +301,5 @@ export function intervaloDoPeriodo(
 }
 
 export function formatarDataHora(value: string): string {
-	const data = new Date(value);
-	if (Number.isNaN(data.getTime())) return '';
-
-	const partes = new Intl.DateTimeFormat('en-GB', {
-		timeZone: SAO_PAULO,
-		day: '2-digit',
-		month: '2-digit',
-		year: 'numeric',
-		hour: '2-digit',
-		minute: '2-digit',
-		hourCycle: 'h23'
-	}).formatToParts(data);
-	const valor = (tipo: Intl.DateTimeFormatPartTypes) =>
-		partes.find((parte) => parte.type === tipo)?.value ?? '';
-
-	return `${valor('day')}/${valor('month')}/${valor('year')} ${valor('hour')}:${valor('minute')}`;
+	return formatarDataHoraSaoPaulo(value);
 }

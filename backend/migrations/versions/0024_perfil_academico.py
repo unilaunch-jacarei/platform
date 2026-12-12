@@ -1,7 +1,7 @@
 """perfil: curso, semestre e bio da conta
 
-Revision ID: 0023_perfil_academico
-Revises: 0025_preferencias
+Revision ID: 0024_perfil_academico
+Revises: 0023_preferencias
 Create Date: 2026-12-12 00:00:00.000000
 
 A conta ganha os dados acadêmicos do Perfil, todos opcionais e sem backfill. O
@@ -16,8 +16,8 @@ import sqlalchemy as sa
 from alembic import op
 from fastapi_users_db_sqlalchemy.generics import GUID
 
-revision: str = "0023_perfil_academico"
-down_revision: str | Sequence[str] | None = "0025_preferencias"
+revision: str = "0024_perfil_academico"
+down_revision: str | Sequence[str] | None = "0023_preferencias"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

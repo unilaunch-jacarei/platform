@@ -132,7 +132,7 @@ POST   /api/v1/auth/register            # Cadastro de novo usuário
 POST   /api/v1/auth/forgot-password     # Solicitação de recuperação de senha
 POST   /api/v1/auth/reset-password      # Redefinição de senha com token
 GET    /api/v1/usuarios/me              # Perfil do usuário atual autenticado
-PATCH  /api/v1/usuarios/me              # Atualização de perfil
+PATCH  /api/v1/usuarios/me              # Atualiza só nome e dados do Perfil; recusa e-mail e senha
 GET    /api/v1/usuarios/me/perfil       # Perfil próprio: identidade e dados acadêmicos
 PATCH  /api/v1/usuarios/me/perfil       # Atualiza nome, curso, semestre e bio do próprio Perfil
 GET    /api/v1/usuarios/me/preferencias # Preferências da conta, com os padrões quando nunca houve escrita

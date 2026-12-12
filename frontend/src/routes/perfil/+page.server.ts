@@ -12,6 +12,7 @@ import {
 } from '#lib/hours.ts';
 import { lerValoresPerfil, parsePerfil, payloadPerfil, validarPerfil } from '#lib/perfil.ts';
 import { backendFetch } from '#lib/server/backend.ts';
+import { mensagemDoBackend } from '#lib/server/mensagem.ts';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const LIMITE_SESSOES = 20;
@@ -45,27 +46,6 @@ async function jsonOuNulo(path: string, token: string): Promise<unknown | null> 
 	} catch {
 		return null;
 	}
-}
-
-async function mensagemDoBackend(resposta: Response, fallback: string): Promise<string> {
-	try {
-		const corpo = (await resposta.json()) as { error?: unknown; detail?: unknown };
-		if (typeof corpo.error === 'string') return corpo.error;
-		if (typeof corpo.detail === 'string') return corpo.detail;
-		if (Array.isArray(corpo.detail)) {
-			const mensagens = corpo.detail.flatMap((item) => {
-				if (item && typeof item === 'object' && 'msg' in item) {
-					const msg = (item as { msg?: unknown }).msg;
-					return typeof msg === 'string' ? [msg] : [];
-				}
-				return [];
-			});
-			if (mensagens.length) return mensagens.join(' ');
-		}
-	} catch {
-		/* A resposta pode não conter JSON. */
-	}
-	return fallback;
 }
 
 export const load: PageServerLoad = async ({ locals, url }) => {

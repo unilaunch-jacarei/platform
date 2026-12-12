@@ -135,7 +135,11 @@ class BoardManager:
         return reloaded
 
     async def update_column(
-        self, session: AsyncSession, column_id: uuid.UUID, data: BoardColumnUpdate
+        self,
+        session: AsyncSession,
+        column_id: uuid.UUID,
+        data: BoardColumnUpdate,
+        user_id: uuid.UUID | None = None,
     ) -> BoardColumn:
         """Atualiza as propriedades de uma coluna existente."""
         column = await session.scalar(
@@ -152,8 +156,10 @@ class BoardManager:
             setattr(column, key, value)
 
         new_status = update_data.get("status")
+        concluidas: list[uuid.UUID] = []
         if new_status is not None and new_status != previous_status:
             if new_status == BoardColumnStatus.DONE:
+                concluidas = [task.id for task in column.tasks if task.completed_at is None]
                 await session.execute(
                     update(Task)
                     .where(Task.column_id == column.id, Task.completed_at.is_(None))
@@ -162,6 +168,17 @@ class BoardManager:
             else:
                 await session.execute(
                     update(Task).where(Task.column_id == column.id).values(completed_at=None)
+                )
+
+        if user_id is not None and concluidas:
+            recipients = await self._board_owners_and_admins(session, column.board_id)
+            for task_id in concluidas:
+                await notificar_tarefa_concluida(
+                    session,
+                    task_id=task_id,
+                    board_id=column.board_id,
+                    recipients=recipients,
+                    actor_id=user_id,
                 )
 
         await session.commit()
@@ -214,6 +231,15 @@ class BoardManager:
                 task_id=task.id,
                 board_id=column.board_id,
                 recipient_id=task.assignee_id,
+                actor_id=user_id,
+            )
+
+        if column.status == BoardColumnStatus.DONE:
+            await notificar_tarefa_concluida(
+                session,
+                task_id=task.id,
+                board_id=column.board_id,
+                recipients=await self._board_owners_and_admins(session, column.board_id),
                 actor_id=user_id,
             )
 

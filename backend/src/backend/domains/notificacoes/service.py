@@ -1,9 +1,4 @@
-"""Geração de notificações dentro da transação do evento de origem.
-
-As funções não fazem commit: o chamador commita junto da operação que gerou o
-evento, como a publicação automática do feed faz. A inserção usa savepoint para
-que uma colisão de chave não derrube a transação de origem.
-"""
+"""Geração de notificações na transação do evento de origem, sem commit próprio."""
 
 from __future__ import annotations
 
@@ -20,14 +15,12 @@ from backend.domains.notificacoes.models import (
     NotificacaoEvento,
     NotificacaoTipo,
 )
+from backend.domains.notificacoes.tipos import DEFINICOES
 
-_GRUPO_DE_PREFERENCIA = {
-    NotificacaoTipo.BADGE: "notificar_badges",
-    NotificacaoTipo.COMMENT: "notificar_interacoes",
-    NotificacaoTipo.REPLY: "notificar_interacoes",
-    NotificacaoTipo.LIKE: "notificar_interacoes",
-    NotificacaoTipo.TASK_ASSIGNED: "notificar_tarefas",
-    NotificacaoTipo.TASK_COMPLETED: "notificar_tarefas",
+_PREFERENCIA_ATIVA = {
+    "interacoes": lambda preferencias: preferencias.notificar_interacoes,
+    "badges": lambda preferencias: preferencias.notificar_badges,
+    "tarefas": lambda preferencias: preferencias.notificar_tarefas,
 }
 
 
@@ -47,7 +40,7 @@ async def _criar(
         return None
 
     preferencias = await preferencias_manager.ler(session, recipient_id)
-    if not getattr(preferencias, _GRUPO_DE_PREFERENCIA[tipo]):
+    if not _PREFERENCIA_ATIVA[DEFINICOES[tipo].grupo](preferencias):
         return None
 
     existente = await session.scalar(
