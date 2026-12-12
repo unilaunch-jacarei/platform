@@ -139,3 +139,21 @@ _Avoid_: dados escolares, formação, currículo.
 Lista paginada, restrita ao **usuário autenticado**, das sessões de trabalho **encerradas** do Companion, com início, fim, duração, tarefa e projeto. O recorte opcional por período usa o fuso `America/Sao_Paulo` e considera o fim da sessão; sessões abertas ficam fora do histórico e do resumo, e a sessão ativa continua disponível pelo contrato próprio.
 
 _Avoid_: histórico de sessões, relatório de horas, timesheet, extrato de horas.
+
+## Notificação
+
+Item persistido na lista de um **destinatário** quando um evento relevante acontece com ele. Tem tipo (`badge`, `comment`, `reply`, `like`, `task_assigned` ou `task_completed`), instante, estado de leitura, **autor da ação** quando houver, contagem de eventos agregados e referências ao evento, ao quadro e à publicação de origem.
+
+_Avoid_: alerta, aviso, sino, notification.
+
+## destinatário
+
+**usuário autenticado** dono da lista de **Notificações** e a única pessoa que pode lê-la, contá-la ou marcá-la como lida. Não é o **autor da ação**.
+
+_Avoid_: dono da notificação, usuário notificado, receptor.
+
+## autor da ação
+
+Usuário que produziu o evento registrado em uma **Notificação**. Pode faltar quando a conta dele é apagada; não é o **destinatário** nem o **Autor** exibido em uma **Publicação**, **Comentário** ou **Resposta**.
+
+_Avoid_: ator, responsável pelo evento, quem curtiu.
