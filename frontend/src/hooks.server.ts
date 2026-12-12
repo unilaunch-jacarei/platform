@@ -3,6 +3,8 @@ import type { Handle } from '@sveltejs/kit/hooks';
 import { backendFetch } from '#lib/server/backend.ts';
 import type { User } from './app';
 import { resolveSession } from '#lib/server/resolve-session.ts';
+import { temaDoDocumentoDaConta } from '#lib/server/tema.ts';
+import { TEMA_PADRAO } from '#lib/preferencias.ts';
 
 export const handle: Handle = async ({ event, resolve }) => {
 	const pathname = event.url.pathname;
@@ -52,7 +54,14 @@ export const handle: Handle = async ({ event, resolve }) => {
 		throw redirect(303, `/login?next=${encodeURIComponent(next)}`);
 	}
 
-	const response = await resolve(event);
+	const tema =
+		!isApiRoute && !event.isDataRequest && event.request.method === 'GET' && event.locals.user
+			? await temaDoDocumentoDaConta(event.locals.token)
+			: TEMA_PADRAO;
+
+	const response = await resolve(event, {
+		transformPageChunk: ({ html }) => html.replace('%unilaunch.tema%', tema)
+	});
 
 	// Injeção de cabeçalhos de segurança (OWASP Security Headers)
 	response.headers.set('X-Frame-Options', 'DENY');
