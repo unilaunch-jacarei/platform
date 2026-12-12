@@ -11,6 +11,23 @@
 
   // Tipagem recomendada no Svelte 5 usando Snippet
   let { children, data }: { children: Snippet; data: LayoutData } = $props();
+
+  type NavItem = { href: string; label: string; exact?: boolean };
+  const NAV_ITEMS: readonly NavItem[] = [
+    { href: "/", label: "Kanban", exact: true },
+    { href: "/dashboard", label: "Dashboard" },
+    { href: "/acompanhamento", label: "Acompanhamento" },
+    { href: "/conquistas", label: "Conquistas" },
+    { href: "/comunidade", label: "Comunidade" }
+  ];
+
+  function isActive(item: NavItem, pathname: string): boolean {
+    return item.exact ? pathname === item.href : pathname.startsWith(item.href);
+  }
+
+  let topbarTitle = $derived(
+    NAV_ITEMS.find((item) => isActive(item, page.url.pathname))?.label ?? "Kanban"
+  );
 </script>
 
 <svelte:head>
@@ -31,24 +48,11 @@
   <header class="topbar">
     <a class="logo" href="/">UniLaunch</a>
     <nav class="primary-nav" aria-label="Navegação principal">
-      <a href="/" class:active={page.url.pathname === "/"}>Kanban</a>
-      <a href="/acompanhamento" class:active={page.url.pathname.startsWith("/acompanhamento")}>
-        Acompanhamento
-      </a>
-      <a href="/conquistas" class:active={page.url.pathname.startsWith("/conquistas")}>
-        Conquistas
-      </a>
-      <a href="/comunidade" class:active={page.url.pathname.startsWith("/comunidade")}>
-        Comunidade
-      </a>
+      {#each NAV_ITEMS as item (item.href)}
+        <a href={item.href} class:active={isActive(item, page.url.pathname)}>{item.label}</a>
+      {/each}
     </nav>
-    <strong class="topbar-title">
-      {page.url.pathname.startsWith("/acompanhamento")
-        ? "Acompanhamento"
-        : page.url.pathname.startsWith("/conquistas")
-          ? "Conquistas"
-          : page.url.pathname.startsWith("/comunidade") ? "Comunidade" : "Kanban"}
-    </strong>
+    <strong class="topbar-title">{topbarTitle}</strong>
     <div class="profile-area">
       <form method="POST" action="/logout">
         <button type="submit" class="avatar" aria-label="Sair da conta" title="Sair">L</button>
