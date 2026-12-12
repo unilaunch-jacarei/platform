@@ -152,7 +152,7 @@
 							<a
 								href={hrefPeriodo(periodo.value)}
 								class="rounded-md border px-3 py-1.5 text-xs font-bold transition-colors focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 {data.filtros.periodo === periodo.value ? 'border-border-strong bg-primary/20 text-foreground' : 'border-border text-muted-foreground hover:bg-surface-soft'}"
-								aria-current={data.filtros.periodo === periodo.value ? 'true' : undefined}
+								aria-current={data.filtros.periodo === periodo.value ? 'page' : undefined}
 							>
 								{periodo.label}
 							</a>
