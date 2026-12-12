@@ -29,6 +29,26 @@ from backend.durations import as_utc
 
 SAO_PAULO = ZoneInfo("America/Sao_Paulo")
 
+DESCRIPTION_LIMIT = 120
+
+TASK_ACTION_LABELS: dict[str, str] = {
+    "CREATED": "Criou a tarefa",
+    "UPDATED": "Atualizou a tarefa",
+    "DELETED": "Removeu a tarefa",
+}
+
+
+def _shorten(content: str) -> str:
+    text = " ".join(content.split())
+    if len(text) <= DESCRIPTION_LIMIT:
+        return text
+    return f"{text[: DESCRIPTION_LIMIT - 1].rstrip()}…"
+
+
+def _task_description(audit: TaskAuditLog) -> str:
+    label = TASK_ACTION_LABELS.get(audit.action, "Alterou a tarefa")
+    return f"{label} “{audit.task_title or 'sem título'}”."
+
 
 def _week_bounds(now: datetime) -> tuple[datetime, datetime]:
     local = as_utc(now).astimezone(SAO_PAULO)
@@ -202,40 +222,50 @@ class DashboardManager:
         items: list[RecentActivityItem] = []
         accessible_boards = self._accessible_board_ids(user)
 
-        audits = await session.scalars(
-            select(TaskAuditLog)
-            .join(Task, Task.id == TaskAuditLog.task_id)
-            .join(BoardColumn, BoardColumn.id == Task.column_id)
+        audits = await session.execute(
+            select(TaskAuditLog, Board.id, Board.title)
+            .outerjoin(Task, Task.id == TaskAuditLog.task_id)
+            .outerjoin(BoardColumn, BoardColumn.id == Task.column_id)
+            .outerjoin(Board, Board.id == BoardColumn.board_id)
             .where(
                 TaskAuditLog.user_id == user.id,
-                BoardColumn.board_id.in_(accessible_boards),
+                or_(
+                    TaskAuditLog.task_id.is_(None),
+                    BoardColumn.board_id.in_(accessible_boards),
+                ),
             )
             .order_by(TaskAuditLog.created_at.desc())
             .limit(limit)
         )
-        for audit in audits:
+        for audit, board_id, board_title in audits:
             items.append(
                 RecentActivityItem(
                     kind=RecentActivityKind.TASK,
-                    description=audit.changes or f"{audit.task_title or 'Tarefa'}: {audit.action}",
+                    description=_task_description(audit),
                     occurred_at=audit.created_at,
+                    board_id=board_id,
+                    board_title=board_title,
                 )
             )
 
+        accessible_ids = set((await session.scalars(accessible_boards)).all())
         awards = await session.execute(
-            select(UserBadge, Badge)
+            select(UserBadge, Badge, Board.title)
             .join(Badge, Badge.id == UserBadge.badge_id)
+            .outerjoin(Board, Board.id == Badge.board_id)
             .where(UserBadge.user_id == user.id)
             .order_by(UserBadge.awarded_at.desc())
             .limit(limit)
         )
-        for award, badge in awards:
+        for award, badge, board_title in awards:
+            board_id = badge.board_id if badge.board_id in accessible_ids else None
             items.append(
                 RecentActivityItem(
                     kind=RecentActivityKind.BADGE,
                     description=f"Conquistou a badge “{badge.name}”.",
                     occurred_at=award.awarded_at,
-                    board_id=badge.board_id,
+                    board_id=board_id,
+                    board_title=board_title if board_id else None,
                 )
             )
 
@@ -253,13 +283,12 @@ class DashboardManager:
             .order_by(Post.created_at.desc())
             .limit(limit)
         )
-        accessible_ids = set((await session.scalars(accessible_boards)).all())
         for publication, board_title in publications:
             board_id = publication.project_id if publication.project_id in accessible_ids else None
             items.append(
                 RecentActivityItem(
                     kind=RecentActivityKind.PUBLICATION,
-                    description=publication.content,
+                    description=_shorten(publication.content),
                     occurred_at=publication.created_at,
                     board_id=board_id,
                     board_title=board_title if board_id else None,

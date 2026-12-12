@@ -463,6 +463,143 @@ async def test_summary_is_zeroed_for_user_without_activity(
 
 
 @pytest.mark.asyncio
+async def test_recent_activity_describes_task_without_raw_audit_changes(
+    dashboard_session: AsyncSession, dashboard_user: User
+):
+    board = Board(title="Projeto", owner_id=dashboard_user.id)
+    dashboard_session.add(board)
+    await dashboard_session.flush()
+    column = BoardColumn(
+        board_id=board.id,
+        name="A Fazer",
+        status=BoardColumnStatus.BACKLOG,
+        position=0,
+    )
+    dashboard_session.add(column)
+    await dashboard_session.flush()
+    task = Task(
+        column_id=column.id,
+        title="Ajustar login",
+        assignee_id=dashboard_user.id,
+        priority=TaskPriority.MEDIUM,
+        position=0,
+    )
+    dashboard_session.add(task)
+    await dashboard_session.flush()
+    dashboard_session.add(
+        TaskAuditLog(
+            task_id=task.id,
+            task_title="Ajustar login",
+            user_id=dashboard_user.id,
+            action="UPDATED",
+            changes="Alterado priority de 'medium' para 'high'",
+            created_at=NOW,
+        )
+    )
+    await dashboard_session.commit()
+
+    items = await dashboard_manager.recent_activity(dashboard_session, dashboard_user, limit=10)
+
+    assert [item.kind for item in items] == ["task"]
+    assert items[0].description == "Atualizou a tarefa “Ajustar login”."
+    assert "priority" not in items[0].description
+
+
+@pytest.mark.asyncio
+async def test_recent_activity_shortens_long_publication_content(
+    dashboard_session: AsyncSession, dashboard_user: User
+):
+    dashboard_session.add(
+        Post(
+            user_id=dashboard_user.id,
+            author_type=PostAuthorType.USER,
+            post_type=PostType.STATUS,
+            content="Primeira linha\n" + "palavra " * 40,
+            visibility=PostVisibility.PUBLIC,
+            created_at=NOW,
+        )
+    )
+    await dashboard_session.commit()
+
+    items = await dashboard_manager.recent_activity(dashboard_session, dashboard_user, limit=10)
+
+    assert [item.kind for item in items] == ["publication"]
+    assert len(items[0].description) <= 120
+    assert "\n" not in items[0].description
+    assert items[0].description.endswith("…")
+
+
+@pytest.mark.asyncio
+async def test_recent_activity_reports_board_of_task_and_project_badge(
+    dashboard_session: AsyncSession, dashboard_user: User
+):
+    board = Board(title="Projeto Visível", owner_id=dashboard_user.id)
+    dashboard_session.add(board)
+    await dashboard_session.flush()
+    column = BoardColumn(
+        board_id=board.id,
+        name="A Fazer",
+        status=BoardColumnStatus.BACKLOG,
+        position=0,
+    )
+    dashboard_session.add(column)
+    await dashboard_session.flush()
+    task = Task(
+        column_id=column.id,
+        title="Tarefa do projeto",
+        assignee_id=dashboard_user.id,
+        priority=TaskPriority.MEDIUM,
+        position=0,
+    )
+    badge = Badge(name="Do projeto", grant_type=BadgeGrantType.MERIT, board_id=board.id)
+    dashboard_session.add_all([task, badge])
+    await dashboard_session.flush()
+    dashboard_session.add_all(
+        [
+            TaskAuditLog(
+                task_id=task.id,
+                task_title="Tarefa do projeto",
+                user_id=dashboard_user.id,
+                action="CREATED",
+                created_at=NOW,
+            ),
+            UserBadge(user_id=dashboard_user.id, badge_id=badge.id, awarded_at=NOW),
+        ]
+    )
+    await dashboard_session.commit()
+
+    items = await dashboard_manager.recent_activity(dashboard_session, dashboard_user, limit=10)
+
+    assert [item.kind for item in items] == ["task", "badge"]
+    assert all(item.board_id == board.id for item in items)
+    assert all(item.board_title == "Projeto Visível" for item in items)
+
+
+@pytest.mark.asyncio
+async def test_recent_activity_keeps_audit_of_deleted_task_without_board(
+    dashboard_session: AsyncSession, dashboard_user: User
+):
+    dashboard_session.add(
+        TaskAuditLog(
+            task_id=None,
+            task_title="Tarefa removida",
+            user_id=dashboard_user.id,
+            action="DELETED",
+            changes="Tarefa 'Tarefa removida' removida",
+            created_at=NOW,
+        )
+    )
+    await dashboard_session.commit()
+
+    items = await dashboard_manager.recent_activity(dashboard_session, dashboard_user, limit=10)
+
+    assert [item.kind for item in items] == ["task"]
+    assert items[0].description == "Removeu a tarefa “Tarefa removida”."
+    assert items[0].board_id is None
+    assert items[0].board_title is None
+
+
+@pytest.mark.asyncio
 async def test_recent_activity_merges_tasks_badges_and_own_posts(
     dashboard_session: AsyncSession, seeded_dashboard: User
 ):
@@ -517,7 +654,7 @@ async def test_recent_activity_merges_tasks_badges_and_own_posts(
     assert [item.kind for item in items] == ["publication", "task", "badge", "badge"]
     assert items[0].description == "Escrevi no feed"
     assert items[0].board_id == board_id
-    assert items[1].description == "Moveu a tarefa para Concluído"
+    assert items[1].description == "Atualizou a tarefa “Tarefa antiga”."
     assert items[2].description == "Conquistou a badge “Fundador”."
     assert items[3].description == "Conquistou a badge “Colaborador”."
     assert all(item.description != "Concluiu uma tarefa" for item in items)
