@@ -1,10 +1,12 @@
 import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from backend.config import Settings, get_settings
 from backend.database import Base, get_db
+from backend.domains.usuarios.models import User
 from backend.main import create_app
 
 TEST_DATABASE_URL = "sqlite+aiosqlite:///:memory:"
@@ -149,10 +151,6 @@ async def test_patch_me_recusa_email_e_senha(client: AsyncClient, test_session_f
 
 @pytest.mark.asyncio
 async def test_superusuario_ainda_edita_outra_conta(client: AsyncClient, test_session_factory):
-    from sqlalchemy import select
-
-    from backend.domains.usuarios.models import User
-
     senha = "SenhaSegura12345"
     await client.post(
         "/api/v1/auth/register",
