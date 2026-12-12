@@ -424,6 +424,15 @@ class TestListagem:
         primeiro = await register(client, "primeiro@example.com")
         segundo = await register(client, "segundo@example.com")
         post = await create_post(client, autor)
+        outro_post = await create_post(client, autor, content="Outra publicação")
+        await configure(client, "autor@example.com", notificar_interacoes=False)
+
+        await client.post(f"/api/v1/posts/{outro_post['id']}/like", headers=auth(primeiro))
+        assert (await list_notificacoes(client, autor))["items"] == [], (
+            "interações desligadas não criam notificação de curtida"
+        )
+
+        await configure(client, "autor@example.com", notificar_interacoes=True)
         await client.post(f"/api/v1/posts/{post['id']}/like", headers=auth(primeiro))
         item = (await list_notificacoes(client, autor))["items"][0]
         await mark_read(client, autor, item["id"])
@@ -433,7 +442,7 @@ class TestListagem:
 
         atualizado = (await list_notificacoes(client, autor))["items"][0]
         assert atualizado["count"] == 1
-        assert atualizado["is_read"] is True
+        assert atualizado["is_read"] is True, "interações desligadas não reabrem a notificação"
 
 
 class TestConquistas:
@@ -575,6 +584,87 @@ class TestTarefas:
         assert [item["type"] for item in (await list_notificacoes(client, admins))["items"]] == [
             "task_completed"
         ]
+
+    async def test_tarefa_criada_na_coluna_concluida_notifica_proprietario_e_administradores(
+        self, notificacao_client
+    ):
+        client = notificacao_client
+        dono = await register(client, "dono@example.com")
+        admin = await register(client, "admin@example.com")
+        admin_id = await user_id_for(client, "admin@example.com")
+        membro = await register(client, "membro@example.com")
+        membro_id = await user_id_for(client, "membro@example.com")
+        board = await create_board(client, dono)
+        await add_member(client, dono, board["id"], admin_id, role="admin")
+        await add_member(client, dono, board["id"], membro_id)
+        colunas = await board_columns(client, dono, board["id"])
+
+        await create_task(
+            client,
+            membro,
+            colunas["done"]["id"],
+            title="Entrega direta",
+            assignee_id=membro_id,
+        )
+
+        for token in (dono, admin):
+            page = await list_notificacoes(client, token)
+            assert [item["type"] for item in page["items"]] == ["task_completed"]
+            assert page["items"][0]["description"] == "Concluiu a tarefa “Entrega direta”."
+            assert page["items"][0]["actor"]["email"] == "membro@example.com"
+        assert (await list_notificacoes(client, membro))["items"] == []
+
+    async def test_mudar_coluna_para_concluida_notifica_proprietario_e_administradores(
+        self, notificacao_client
+    ):
+        client = notificacao_client
+        moderador = await register(client, "moderador@example.com", superuser=True)
+        dono = await register(client, "dono@example.com")
+        admin = await register(client, "admin@example.com")
+        admin_id = await user_id_for(client, "admin@example.com")
+        membro = await register(client, "membro@example.com")
+        membro_id = await user_id_for(client, "membro@example.com")
+        board = await create_board(client, dono)
+        await add_member(client, dono, board["id"], admin_id, role="admin")
+        await add_member(client, dono, board["id"], membro_id)
+        colunas = await board_columns(client, dono, board["id"])
+        await create_task(
+            client,
+            dono,
+            colunas["in_progress"]["id"],
+            title="Mover junto",
+            assignee_id=membro_id,
+        )
+
+        resposta = await client.patch(
+            f"/api/v1/boards/columns/{colunas['in_progress']['id']}",
+            headers=auth(moderador),
+            json={"status": "done"},
+        )
+        assert resposta.status_code == 200, resposta.text
+
+        for token in (dono, admin):
+            page = await list_notificacoes(client, token)
+            assert [item["type"] for item in page["items"]] == ["task_completed"]
+            assert page["items"][0]["description"] == "Concluiu a tarefa “Mover junto”."
+            assert page["items"][0]["actor"]["email"] == "moderador@example.com"
+        assert [item["type"] for item in (await list_notificacoes(client, membro))["items"]] == [
+            "task_assigned"
+        ], "quem só recebeu a atribuição não recebe a conclusão da coluna"
+
+        await client.patch(
+            f"/api/v1/boards/columns/{colunas['in_progress']['id']}",
+            headers=auth(moderador),
+            json={"status": "in_progress"},
+        )
+        await client.patch(
+            f"/api/v1/boards/columns/{colunas['in_progress']['id']}",
+            headers=auth(moderador),
+            json={"status": "done"},
+        )
+
+        for token in (dono, admin):
+            assert len((await list_notificacoes(client, token))["items"]) == 1
 
     async def test_repetir_atribuicao_nao_duplica(self, notificacao_client):
         client = notificacao_client

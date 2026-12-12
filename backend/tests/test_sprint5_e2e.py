@@ -356,6 +356,38 @@ async def test_fluxo_completo_da_sprint5(sprint5_client: AsyncClient) -> None:
     assert sessao_do_historico["board_title"] == "Projeto Sprint 5"
     assert sessao_do_historico["duration_seconds"] == approx(3600, abs=10)
 
+    # Outra pessoa com sessão encerrada no mesmo intervalo não entra no recorte.
+    agora = datetime.now(UTC)
+    async with client.session_factory() as session:
+        session.add(
+            WorkSession(
+                board_id=uuid.UUID(board["id"]),
+                user_id=uuid.UUID(c_id),
+                task_title="Sessão da Carla",
+                started_at=agora - timedelta(seconds=1800),
+                last_heartbeat_at=agora,
+                ended_at=agora,
+                duration_seconds=1800,
+            )
+        )
+        await session.commit()
+
+    resumo_isolado = await client.get("/api/v1/companion/hours/resumo", headers=auth(token_b))
+    assert resumo_isolado.json()["total_duration_seconds"] == approx(3600, abs=10), (
+        "o resumo de B ignora a sessão encerrada de C no mesmo intervalo"
+    )
+    assert resumo_isolado.json()["sessions_count"] == 1
+    historico_isolado = await client.get("/api/v1/companion/sessions", headers=auth(token_b))
+    assert [item["task_title"] for item in historico_isolado.json()["items"]] == [
+        "Trabalho cronometrado"
+    ], "o histórico de B ignora a sessão encerrada de C no mesmo intervalo"
+
+    horas_da_carla = await client.get("/api/v1/companion/hours/resumo", headers=auth(token_c))
+    assert horas_da_carla.status_code == 200, horas_da_carla.text
+    assert horas_da_carla.json()["total_duration_seconds"] == 1800, (
+        "C enxerga apenas a própria sessão"
+    )
+
     com_horas = await dashboard(client, token_b)
     assert com_horas["summary"]["hours_total_seconds"] == approx(3600, abs=10)
     assert com_horas["summary"]["hours_week_seconds"] == approx(3600, abs=10)
