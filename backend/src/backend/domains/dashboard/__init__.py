@@ -1,5 +1,6 @@
 from backend.domains.dashboard.manager import DashboardManager, dashboard_manager
 from backend.domains.dashboard.schemas import (
+    DashboardRead,
     DashboardSummary,
     RecentActivityItem,
     RecentActivityKind,
@@ -9,6 +10,7 @@ from backend.domains.dashboard.schemas import (
 
 __all__ = [
     "DashboardManager",
+    "DashboardRead",
     "DashboardSummary",
     "RecentActivityItem",
     "RecentActivityKind",

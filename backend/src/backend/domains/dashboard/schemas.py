@@ -56,3 +56,12 @@ class RecentBadge(BaseModel):
     awarded_at: datetime
 
     _normalize_awarded_at = field_validator("awarded_at")(as_utc)
+
+
+class DashboardRead(BaseModel):
+    """Envelope com os indicadores, o gráfico e as listas recentes do Dashboard."""
+
+    summary: DashboardSummary
+    weekly_activity: list[WeeklyActivityPoint]
+    recent_activity: list[RecentActivityItem]
+    recent_badges: list[RecentBadge]
