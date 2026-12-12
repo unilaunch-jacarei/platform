@@ -27,6 +27,10 @@ from backend.domains.boards.schemas import (
     TaskCreate,
     TaskUpdate,
 )
+from backend.domains.notificacoes.service import (
+    notificar_tarefa_atribuida,
+    notificar_tarefa_concluida,
+)
 from backend.domains.social.models import PostEventType
 from backend.domains.social.service import create_activity_post
 from backend.domains.usuarios.models import User
@@ -204,6 +208,15 @@ class BoardManager:
         )
         session.add(audit)
 
+        if task.assignee_id is not None:
+            await notificar_tarefa_atribuida(
+                session,
+                task_id=task.id,
+                board_id=column.board_id,
+                recipient_id=task.assignee_id,
+                actor_id=user_id,
+            )
+
         await session.commit()
         await session.refresh(task)
         return task
@@ -216,6 +229,10 @@ class BoardManager:
         if task is None:
             raise NotFoundError("Tarefa não encontrada")
 
+        board_id = await session.scalar(
+            select(BoardColumn.board_id).where(BoardColumn.id == task.column_id)
+        )
+        previous_assignee_id = task.assignee_id
         update_data = data.model_dump(exclude_unset=True)
         changes_list = []
         completed_board_id: uuid.UUID | None = None
@@ -274,10 +291,49 @@ class BoardManager:
                 content=f"Concluiu a tarefa “{task.title}”.",
                 project_id=completed_board_id,
             )
+            await notificar_tarefa_concluida(
+                session,
+                task_id=task.id,
+                board_id=completed_board_id,
+                recipients=await self._board_owners_and_admins(session, completed_board_id),
+                actor_id=user_id,
+            )
+
+        new_assignee_id = update_data.get("assignee_id")
+        if (
+            new_assignee_id is not None
+            and new_assignee_id != previous_assignee_id
+            and board_id is not None
+        ):
+            await notificar_tarefa_atribuida(
+                session,
+                task_id=task.id,
+                board_id=board_id,
+                recipient_id=new_assignee_id,
+                actor_id=user_id,
+            )
 
         await session.commit()
         await session.refresh(task)
         return task
+
+    @staticmethod
+    async def _board_owners_and_admins(
+        session: AsyncSession, board_id: uuid.UUID
+    ) -> set[uuid.UUID]:
+        """Destinatários da conclusão de tarefa: dono e administradores do quadro."""
+        owner_id = await session.scalar(select(Board.owner_id).where(Board.id == board_id))
+        recipients = set(
+            await session.scalars(
+                select(BoardMember.user_id).where(
+                    BoardMember.board_id == board_id,
+                    BoardMember.role.in_((BoardRole.OWNER, BoardRole.ADMIN)),
+                )
+            )
+        )
+        if owner_id is not None:
+            recipients.add(owner_id)
+        return recipients
 
     async def delete_task(
         self, session: AsyncSession, task_id: uuid.UUID, user_id: uuid.UUID
