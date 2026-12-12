@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import base64
-import json
 import uuid
 from datetime import UTC, datetime
 
@@ -12,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from backend.domains.badges.models import Badge, UserBadge
-from backend.domains.boards.dependencies import accessible_board_ids
+from backend.domains.boards.dependencies import accessible_board_ids, visible_board_ids
 from backend.domains.boards.models import Task
 from backend.domains.notificacoes.models import Notificacao, NotificacaoTipo
 from backend.domains.notificacoes.schemas import (
@@ -20,18 +18,11 @@ from backend.domains.notificacoes.schemas import (
     NotificacaoPage,
     NotificacaoRead,
 )
+from backend.domains.notificacoes.tipos import DEFINICOES
 from backend.domains.social.models import Post, PostVisibility
 from backend.domains.usuarios.models import User
-from backend.error import NotFoundError, UnprocessableEntityError
-
-_CAMINHO_POR_TIPO = {
-    NotificacaoTipo.BADGE: "/conquistas",
-    NotificacaoTipo.COMMENT: "/comunidade",
-    NotificacaoTipo.REPLY: "/comunidade",
-    NotificacaoTipo.LIKE: "/comunidade",
-    NotificacaoTipo.TASK_ASSIGNED: "/",
-    NotificacaoTipo.TASK_COMPLETED: "/",
-}
+from backend.error import NotFoundError
+from backend.pagination import decode_cursor, encode_cursor
 
 _TIPOS_DE_PUBLICACAO = (
     NotificacaoTipo.COMMENT,
@@ -40,23 +31,6 @@ _TIPOS_DE_PUBLICACAO = (
 )
 
 _TIPOS_DE_QUADRO = (NotificacaoTipo.TASK_ASSIGNED, NotificacaoTipo.TASK_COMPLETED)
-
-
-def _encode_cursor(created_at: datetime, notificacao_id: uuid.UUID) -> str:
-    """Serializa a posição (created_at, id) da última notificação da página."""
-    payload = json.dumps(
-        {"c": created_at.isoformat(), "i": str(notificacao_id)}, separators=(",", ":")
-    )
-    return base64.urlsafe_b64encode(payload.encode()).decode()
-
-
-def _decode_cursor(cursor: str) -> tuple[datetime, uuid.UUID]:
-    """Recupera a posição da página anterior a partir do cursor opaco."""
-    try:
-        payload = json.loads(base64.b64decode(cursor.encode(), altchars=b"-_", validate=True))
-        return datetime.fromisoformat(payload["c"]), uuid.UUID(payload["i"])
-    except (ValueError, KeyError, TypeError):
-        raise UnprocessableEntityError("Cursor de paginação inválido") from None
 
 
 class NotificacaoManager:
@@ -77,7 +51,7 @@ class NotificacaoManager:
             .where(Notificacao.recipient_id == user.id, self._visibilidade(user))
         )
         if cursor is not None:
-            cursor_created_at, cursor_id = _decode_cursor(cursor)
+            cursor_created_at, cursor_id = decode_cursor(cursor)
             statement = statement.where(
                 tuple_(Notificacao.created_at, Notificacao.id) < (cursor_created_at, cursor_id)
             )
@@ -92,7 +66,7 @@ class NotificacaoManager:
         next_cursor = None
         if has_more and page:
             last = page[-1]
-            next_cursor = _encode_cursor(last.created_at, last.id)
+            next_cursor = encode_cursor(last.created_at, last.id)
 
         return NotificacaoPage(
             items=await self._to_reads(session, page),
@@ -162,12 +136,10 @@ class NotificacaoManager:
             )
 
         tarefa_visivel = select(Task.id).where(Task.id == Notificacao.event_id)
-        condicao_do_quadro = Notificacao.board_id.is_not(None)
-        if not user.is_superuser:
-            condicao_do_quadro = and_(
-                condicao_do_quadro,
-                Notificacao.board_id.in_(accessible_board_ids(user)),
-            )
+        condicao_do_quadro = and_(
+            Notificacao.board_id.is_not(None),
+            Notificacao.board_id.in_(visible_board_ids(user)),
+        )
 
         conquista_visivel = select(UserBadge.id).where(UserBadge.id == Notificacao.event_id)
 
@@ -229,7 +201,7 @@ class NotificacaoManager:
                 else None
             ),
             count=notificacao.count,
-            path=_CAMINHO_POR_TIPO[tipo],
+            path=DEFINICOES[tipo].caminho,
             is_read=notificacao.read_at is not None,
             created_at=notificacao.created_at,
             read_at=notificacao.read_at,

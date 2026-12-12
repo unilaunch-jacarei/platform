@@ -1,9 +1,7 @@
 from __future__ import annotations
 
 import hashlib
-import json
 import uuid
-from base64 import urlsafe_b64decode, urlsafe_b64encode
 from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -13,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from backend.config import Settings
-from backend.domains.boards.dependencies import get_user_board_role, has_board_role
+from backend.domains.boards.dependencies import can_view_board, get_user_board_role, has_board_role
 from backend.domains.boards.models import (
     Board,
     BoardColumn,
@@ -48,8 +46,8 @@ from backend.error import (
     ForbiddenError,
     NotFoundError,
     PayloadTooLargeError,
-    UnprocessableEntityError,
 )
+from backend.pagination import decode_cursor, encode_cursor
 
 _CAPTURE_CLOCK_TOLERANCE = timedelta(minutes=1)
 SAO_PAULO = ZoneInfo("America/Sao_Paulo")
@@ -62,25 +60,6 @@ def _sao_paulo_bound(value: datetime | None) -> datetime | None:
     if value.tzinfo is None:
         return value.replace(tzinfo=SAO_PAULO).astimezone(UTC)
     return value.astimezone(UTC)
-
-
-def _encode_session_cursor(ended_at: datetime, session_id: uuid.UUID) -> str:
-    """Serializa a posição (fim, id) da última sessão da página em UTC."""
-    normalized = as_utc(ended_at)
-    assert normalized is not None
-    payload = json.dumps({"e": normalized.isoformat(), "i": str(session_id)}, separators=(",", ":"))
-    return urlsafe_b64encode(payload.encode()).decode()
-
-
-def _decode_session_cursor(cursor: str) -> tuple[datetime, uuid.UUID]:
-    """Recupera a posição da página anterior a partir do cursor opaco."""
-    try:
-        payload = json.loads(urlsafe_b64decode(cursor.encode()))
-        ended_at = as_utc(datetime.fromisoformat(payload["e"]))
-        assert ended_at is not None
-        return ended_at, uuid.UUID(payload["i"])
-    except (ValueError, KeyError, TypeError):
-        raise UnprocessableEntityError("Cursor de paginação inválido") from None
 
 
 class CompanionManager:
@@ -390,7 +369,7 @@ class CompanionManager:
         if board_id is not None:
             statement = statement.where(WorkSession.board_id == board_id)
         if cursor is not None:
-            cursor_ended_at, cursor_id = _decode_session_cursor(cursor)
+            cursor_ended_at, cursor_id = decode_cursor(cursor)
             statement = statement.where(
                 tuple_(WorkSession.ended_at, WorkSession.id) < (cursor_ended_at, cursor_id)
             )
@@ -414,7 +393,7 @@ class CompanionManager:
         next_cursor = None
         if has_more and page_rows:
             last_session = page_rows[-1][0]
-            next_cursor = _encode_session_cursor(last_session.ended_at, last_session.id)
+            next_cursor = encode_cursor(last_session.ended_at, last_session.id)
 
         return WorkSessionPage(items=items, next_cursor=next_cursor, has_more=has_more)
 
@@ -677,24 +656,7 @@ class CompanionManager:
             await session.commit()
 
     async def _can_view_board(self, session: AsyncSession, user: User, board_id: uuid.UUID) -> bool:
-        """Indica se o quadro existe e é acessível, sem revelar qual falhou."""
-        if user.is_superuser:
-            return True
-        member_exists = (
-            select(BoardMember.id)
-            .where(
-                BoardMember.board_id == Board.id,
-                BoardMember.user_id == user.id,
-            )
-            .exists()
-        )
-        accessible = await session.scalar(
-            select(Board.id).where(
-                Board.id == board_id,
-                or_(Board.owner_id == user.id, member_exists),
-            )
-        )
-        return accessible is not None
+        return await can_view_board(session, user, board_id)
 
     async def _get_active_session(
         self, session: AsyncSession, user_id: uuid.UUID

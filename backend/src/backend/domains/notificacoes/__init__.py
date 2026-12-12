@@ -1,8 +1,4 @@
-"""Domínio de Notificações.
-
-Os models ficam disponíveis na importação do pacote; o manager e as rotas são
-importados diretamente pelos seus módulos para não fechar ciclos entre domínios.
-"""
+"""Domínio de Notificações; os models ficam disponíveis na importação do pacote."""
 
 from backend.domains.notificacoes.models import (
     Notificacao,
