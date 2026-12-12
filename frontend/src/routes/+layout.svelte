@@ -2,6 +2,7 @@
   import type { Snippet } from "svelte";
   import { page } from "$app/state";
   import favicon from "#lib/assets/favicon.svg";
+  import NotificationBell from "#lib/components/molecules/NotificationBell/NotificationBell.svelte";
   import { authorInitial } from "#lib/social.ts";
   import type { LayoutData } from "./$types";
   import "@unilaunch/ui/styles/themes.css";
@@ -23,6 +24,7 @@
     if (pathname.startsWith("/acompanhamento")) return "Acompanhamento";
     if (pathname.startsWith("/conquistas")) return "Conquistas";
     if (pathname.startsWith("/comunidade")) return "Comunidade";
+    if (pathname.startsWith("/notificacoes")) return "Notificações";
     if (pathname.startsWith("/perfil")) return "Perfil";
     if (pathname.startsWith("/dashboard")) return "Dashboard";
     if (pathname.startsWith("/configuracoes")) return "Configurações";
@@ -65,6 +67,10 @@
       {titulo}
     </strong>
     <div class="profile-area">
+      <NotificationBell
+        unread={data.notificacoesNaoLidas}
+        active={page.url.pathname.startsWith("/notificacoes")}
+      />
       <a
         class="avatar"
         href="/perfil"
