@@ -15,6 +15,7 @@ from backend.database import close_db
 from backend.domains.badges.routes import badges_router
 from backend.domains.boards.routes import boards_router
 from backend.domains.companion.routes import companion_router, screenshots_router
+from backend.domains.dashboard.routes import dashboard_router
 from backend.domains.leads.routes import leads_router, public_leads_router
 from backend.domains.ponto.routes import ponto_router
 from backend.domains.social.routes import comments_router, posts_router
@@ -126,6 +127,7 @@ def create_app() -> FastAPI:
     app.include_router(posts_router, prefix="/api/v1")
     app.include_router(comments_router, prefix="/api/v1")
     app.include_router(companion_router, prefix="/api/v1")
+    app.include_router(dashboard_router, prefix="/api/v1")
     app.include_router(screenshots_router, prefix="/api/v1")
 
     return app
