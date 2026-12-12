@@ -18,6 +18,13 @@ Remova a worktree com `git worktree remove .worktrees/<branch>`.
 
 Uma issue em refinamento usa a branch da issue e abre o pull request só na implementação, como "A branch da issue" em `docs/agents/refinement-flow.md` descreve.
 
+## Verificação
+
+Prove a mudança no app, não só nos testes. Antes de abrir o pull request:
+
+- Mudança de comportamento visível no web app: rode a skill `verify-platform` nas features que a mudança toca e leve o `shot` e o `snapshot` da prova para o corpo do pull request. As evidências ficam em `.runtime/verify/evidence/<id>/` e não são versionadas.
+- Sessões do Companion, heartbeat ou horas trabalhadas: rode a skill `verify-formal-work-sessions` até sair com código `0`. O CI roda a mesma checagem quando esses arquivos mudam.
+
 ## Fluxo de refinamento
 
 Uma feature passa por `/grill-with-docs` → `/to-spec` → `/to-tickets` → `/implement-spec`, e o usuário invoca cada etapa. Ao terminar uma etapa, responda com o link do que ela publicou e o nome da próxima skill, e pare. Leia `docs/agents/refinement-flow.md` antes de rodar qualquer uma delas.
