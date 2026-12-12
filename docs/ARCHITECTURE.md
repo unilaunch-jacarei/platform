@@ -133,6 +133,9 @@ GET    /api/v1/usuarios/me              # Perfil do usuário atual autenticado
 PATCH  /api/v1/usuarios/me              # Atualização de perfil
 GET    /api/v1/usuarios/me/perfil       # Perfil próprio: identidade e dados acadêmicos
 PATCH  /api/v1/usuarios/me/perfil       # Atualiza nome, curso, semestre e bio do próprio Perfil
+GET    /api/v1/usuarios/me/preferencias # Preferências da conta, com os padrões quando nunca houve escrita
+PUT    /api/v1/usuarios/me/preferencias # Substitui tema e grupos de notificação da conta
+PUT    /api/v1/usuarios/me/senha        # Troca a senha exigindo a atual (5/minuto por conta)
 GET    /api/v1/boards                   # Quadros acessíveis
 PATCH  /api/v1/boards/tasks/{id}        # Inclui responsável e coluna (status)
 GET    /api/v1/badges                   # Catálogo de conquistas
