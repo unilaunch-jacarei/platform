@@ -8,8 +8,8 @@ from pathlib import Path
 import pytest
 
 BACKEND_ROOT = Path(__file__).parents[1]
-REVISAO_ANTERIOR = "0022_dashboard_indicators"
-REVISAO_NOTIFICACOES = "0024_notificacoes"
+REVISAO_ANTERIOR = "0024_perfil_academico"
+REVISAO_NOTIFICACOES = "0025_notificacoes"
 
 DESTINATARIO = "11111111-1111-1111-1111-111111111111"
 ATOR = "22222222-2222-2222-2222-222222222222"

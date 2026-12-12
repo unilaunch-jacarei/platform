@@ -8,7 +8,7 @@ import pytest
 
 BACKEND_ROOT = Path(__file__).parents[1]
 REVISAO_ANTERIOR = "0022_dashboard_indicators"
-REVISAO = "0025_preferencias"
+REVISAO = "0023_preferencias"
 USUARIO = "11111111-1111-1111-1111-111111111111"
 
 

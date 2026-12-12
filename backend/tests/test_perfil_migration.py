@@ -86,7 +86,7 @@ def test_perfil_migration_adds_academic_columns_and_symmetric_downgrade(
     assert "semestre" not in before
     assert "bio" not in before
 
-    run_alembic(database, "upgrade", "0023_perfil_academico")
+    run_alembic(database, "upgrade", "0024_perfil_academico")
 
     after = columns(database, "usuarios")
     assert after["curso_id"][3] == 0  # nullable
@@ -127,7 +127,7 @@ def test_perfil_migration_adds_academic_columns_and_symmetric_downgrade(
 
 def test_perfil_migration_enforces_limits_in_database(tmp_path: Path) -> None:
     database = tmp_path / "perfil-limites.db"
-    run_alembic(database, "upgrade", "0023_perfil_academico")
+    run_alembic(database, "upgrade", "0024_perfil_academico")
     insert_user(database)
     insert_course(database)
 
