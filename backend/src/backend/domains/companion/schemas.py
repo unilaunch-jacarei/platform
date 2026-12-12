@@ -67,6 +67,34 @@ class WorkSessionRead(BaseModel):
         return _ensure_utc(value)
 
 
+class WorkSessionHistoryRead(BaseModel):
+    """Sessão encerrada exibida no histórico de horas do usuário."""
+
+    id: uuid.UUID
+    task_id: uuid.UUID | None
+    task_title: str | None
+    board_id: uuid.UUID
+    board_title: str
+    started_at: datetime
+    ended_at: datetime
+    duration_seconds: int
+
+    @field_validator("started_at", "ended_at")
+    @classmethod
+    def normalize_datetime(cls, value: datetime) -> datetime:
+        normalized = _ensure_utc(value)
+        assert normalized is not None
+        return normalized
+
+
+class WorkSessionPage(BaseModel):
+    """Página do histórico de horas com cursor para continuar a navegação."""
+
+    items: list[WorkSessionHistoryRead] = Field(default_factory=list)
+    next_cursor: str | None = None
+    has_more: bool = False
+
+
 class WorkHourTotalRead(BaseModel):
     """Total de horas encerradas de um usuário em um projeto."""
 
@@ -80,6 +108,14 @@ class WorkHourTotalRead(BaseModel):
     @classmethod
     def normalize_datetime(cls, value: datetime | None) -> datetime | None:
         return _ensure_utc(value)
+
+
+class WorkHoursSummaryRead(BaseModel):
+    """Resumo das horas encerradas do usuário, por projeto."""
+
+    total_duration_seconds: int
+    sessions_count: int
+    projects: list[WorkHourTotalRead] = Field(default_factory=list)
 
 
 class BoardMemberHoursRead(BaseModel):
