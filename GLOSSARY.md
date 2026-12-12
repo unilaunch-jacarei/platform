@@ -103,3 +103,21 @@ _Avoid_: projeto em andamento, board ativo, projeto aberto.
 Quadro acessível ao **usuário autenticado** com pelo menos uma tarefa e todas as tarefas em coluna com status `done`. Quadro sem tarefas nunca é **projeto concluído**.
 
 _Avoid_: projeto finalizado, projeto fechado, board concluído.
+
+## Configuração
+
+Página `/configuracoes` onde o membro ajusta aparência, notificações, segurança e dados da própria conta. Reúne a **preferência** de **tema** e de notificações, a troca de senha e o e-mail somente leitura. Não é o Perfil.
+
+_Avoid_: ajustes, settings, opções, preferências (para a página).
+
+## preferência
+
+Escolha persistida por conta que muda o comportamento da plataforma, guardada na linha única de `usuario_preferencias`. A ausência de linha significa preferências padrão: **tema** escuro e os três grupos de notificação ligados. Só o próprio usuário lê e altera as suas.
+
+_Avoid_: opção, configuração individual, settings.
+
+## tema
+
+Aparência visual escolhida em **Configuração**: `light`, `dark` ou `system`. O servidor aplica o **tema** antes do primeiro desenho; `system` segue a preferência do dispositivo sem forçar paleta.
+
+_Avoid_: modo escuro, dark mode, color scheme, aparência.
