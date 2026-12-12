@@ -11,7 +11,7 @@
 </script>
 
 <a
-  class="sino"
+  class="indicador-de-notificacoes"
   href="/notificacoes"
   aria-label={rotulo}
   aria-current={active ? 'page' : undefined}
@@ -24,7 +24,7 @@
 </a>
 
 <style>
-  .sino {
+  .indicador-de-notificacoes {
     position: relative;
     display: grid;
     width: 2.5rem;
@@ -35,14 +35,14 @@
     color: #9aa6c2;
   }
 
-  .sino:hover,
-  .sino[aria-current="page"] {
+  .indicador-de-notificacoes:hover,
+  .indicador-de-notificacoes[aria-current="page"] {
     border-color: #2b3158;
     background: #141a35;
     color: #e7eaf6;
   }
 
-  .sino:focus-visible {
+  .indicador-de-notificacoes:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
   }

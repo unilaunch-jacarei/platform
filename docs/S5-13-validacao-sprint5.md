@@ -52,7 +52,7 @@ não alcança.
    capturas antes/depois.
 4. **Horas e histórico**: encerre a sessão de horas do pré-requisito e recarregue.
    Esperado: “Horas na semana” e “Horas no total” somam a duração encerrada; a
-   barra do dia correspondente deixa de ser vazia. Evidência: captura do cartão
+   barra do dia correspondente deixa de ser vazia. Evidência: captura dos indicadores
    e do gráfico.
 5. **Indisponibilidade**: pare o backend (`Ctrl+C` ou `docker compose stop
    backend`) e recarregue `/dashboard`. Esperado: seção `role="alert"` “Não foi
@@ -96,8 +96,8 @@ não alcança.
 
 ### 3. Notificações
 
-1. **Sino e contador**: como A, receba um comentário, uma curtida e uma conclusão
-   de tarefa. Esperado: o sino da barra superior anuncia “Notificações, 3 não
+1. **Indicador e contador de Notificações**: como A, receba um comentário, uma curtida e uma conclusão
+   de tarefa. Esperado: o indicador de Notificações da barra superior anuncia “Notificações, 3 não
    lidas” e mostra o número no contador. Evidência: captura e `aria-label` no
    DevTools.
 2. **Lista**: abra `/notificacoes`. Esperado: itens com autor, descrição, data,
@@ -105,11 +105,11 @@ não alcança.
    contador do servidor. Evidência: captura e `GET /api/v1/notificacoes`.
 3. **Marcar como lida**: clique em “Marcar como lida” em um item. Esperado: o
    selo desaparece, a mensagem “Notificação marcada como lida.” é anunciada
-   (`role="status"`) e o contador do sino diminui. Evidência: captura e `PATCH
+   (`role="status"`) e o contador do indicador diminui. Evidência: captura e `PATCH
    /api/v1/notificacoes/{id}/lida`.
 4. **Marcar todas**: use “Marcar todas como lidas”. Esperado: nenhum item fica
    com selo, o botão some, a mensagem “Todas as notificações foram marcadas como
-   lidas.” é anunciada e o sino anuncia “Notificações, nenhuma não lida”.
+   lidas.” é anunciada e o indicador de Notificações anuncia “Notificações, nenhuma não lida”.
    Evidência: captura e `POST /api/v1/notificacoes/lidas`.
 5. **Quadro inacessível**: remova C do projeto de A e entre como C. Esperado:
    a notificação daquele quadro não aparece, o contador cai para zero e abrir o
