@@ -1,7 +1,7 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Response, status
+from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.database import get_db
@@ -24,6 +24,8 @@ from backend.domains.boards.schemas import (
     BoardMemberUpdate,
     BoardRead,
     BoardUpdate,
+    TaskActivityItemRead,
+    TaskActivityPage,
     TaskAuditLogResponse,
     TaskCommentCreate,
     TaskCommentRead,
@@ -317,6 +319,30 @@ async def list_task_audit_logs(
     )
     logs = await board_manager.list_task_audit_logs(session, task_id)
     return [TaskAuditLogResponse.model_validate(log) for log in logs]
+
+
+@boards_router.get("/tasks/{task_id}/activity", response_model=TaskActivityPage)
+async def list_task_activity(
+    task_id: uuid.UUID,
+    current_user: Annotated[User, Depends(current_active_user)],
+    session: Annotated[AsyncSession, Depends(get_db)],
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    cursor: str | None = None,
+) -> TaskActivityPage:
+    """Lê a Atividade da tarefa unindo auditoria e Comentários, do mais recente ao mais antigo."""
+    board_id = await get_task_board_id(session, task_id)
+    await require_user_board_role(
+        session,
+        board_id,
+        current_user,
+        [BoardRole.VIEWER, BoardRole.MEMBER, BoardRole.ADMIN, BoardRole.OWNER],
+    )
+    activity = await board_manager.list_task_activity(session, task_id, limit=limit, cursor=cursor)
+    return TaskActivityPage(
+        items=[TaskActivityItemRead.model_validate(item) for item in activity.items],
+        next_cursor=activity.next_cursor,
+        has_more=activity.has_more,
+    )
 
 
 # --- Operações de Comentários de Tarefa ---
