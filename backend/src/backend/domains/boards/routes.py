@@ -262,7 +262,7 @@ async def get_task(
         [BoardRole.VIEWER, BoardRole.MEMBER, BoardRole.ADMIN, BoardRole.OWNER],
     )
     task = await board_manager.get_task(session, task_id)
-    return TaskDetailRead.model_validate(task)
+    return TaskDetailRead.from_task(task)
 
 
 @boards_router.patch("/tasks/{task_id}", response_model=TaskRead)

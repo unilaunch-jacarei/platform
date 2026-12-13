@@ -21,6 +21,8 @@ dependencies = [
     "sqlalchemy>=2.0.30",
     "uvicorn[standard]>=0.30.0",
     "pillow>=13.0.0",
+    "markdown-it-py>=4.3.0",
+    "nh3>=0.3.8",
 ]
 
 [project.scripts]

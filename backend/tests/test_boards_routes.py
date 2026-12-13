@@ -829,3 +829,140 @@ async def login_token(client: AsyncClient, email: str) -> str:
         data={"username": email, "password": password},
     )
     return login.json()["access_token"]
+
+
+def test_task_description_normalizer_preserves_line_breaks():
+    created = TaskCreate(
+        column_id=uuid.uuid4(),
+        title="  Tarefa   com   espaços  ",
+        description="\n\nPrimeira linha\n\n- item 1\n- item 2\n\n",
+    )
+    assert created.title == "Tarefa com espaços"
+    assert created.description == "Primeira linha\n\n- item 1\n- item 2"
+
+    updated = TaskUpdate(description="  citação\n\n> combinado  ")
+    assert updated.description == "citação\n\n> combinado"
+
+    assert TaskUpdate.normalize_description(None) is None
+    assert TaskUpdate.normalize_description(42) == 42
+    assert TaskCreate.normalize_description("   ") == ""
+
+
+@pytest.mark.asyncio
+async def test_task_description_route_preserves_markdown_and_renders_safely(
+    board_client: AsyncClient,
+):
+    token = await register_user_token(board_client, "markdown-owner@example.com")
+    headers = {"Authorization": f"Bearer {token}"}
+
+    board = await board_client.post(
+        "/api/v1/boards", headers=headers, json={"title": "Markdown na tarefa"}
+    )
+    assert board.status_code == 201
+    column_id = board.json()["columns"][0]["id"]
+
+    description = (
+        "  **Contexto** com *ênfase*\n\n"
+        "- item 1\n"
+        "- item 2\n\n"
+        "`código` e [documentação](https://example.com/docs)\n\n"
+        "> combinado\n\n"
+        "<script>alert('xss')</script>"
+    )
+    created = await board_client.post(
+        "/api/v1/boards/tasks",
+        headers=headers,
+        json={"column_id": column_id, "title": "Com markdown", "description": description},
+    )
+    assert created.status_code == 201, created.text
+
+    detail = await board_client.get(f"/api/v1/boards/tasks/{created.json()['id']}", headers=headers)
+    assert detail.status_code == 200
+    detail_body = detail.json()
+    assert detail_body["description"] == description.strip()
+
+    rendered = detail_body["description_html"]
+    assert "<strong>Contexto</strong>" in rendered
+    assert "<ul>" in rendered
+    assert "<code>código</code>" in rendered
+    assert "<blockquote>" in rendered
+    assert '<a href="https://example.com/docs"' in rendered
+    assert 'rel="nofollow noopener noreferrer"' in rendered
+    assert "<script" not in rendered
+    assert "&lt;script&gt;" in rendered
+
+    edited = await board_client.patch(
+        f"/api/v1/boards/tasks/{created.json()['id']}",
+        headers=headers,
+        json={"description": "linha 1\nlinha 2"},
+    )
+    assert edited.status_code == 200, edited.text
+    assert edited.json()["description"] == "linha 1\nlinha 2"
+
+
+@pytest.mark.asyncio
+async def test_task_description_refuses_more_than_20000_characters(board_client: AsyncClient):
+    token = await register_user_token(board_client, "limit-owner@example.com")
+    headers = {"Authorization": f"Bearer {token}"}
+
+    board = await board_client.post(
+        "/api/v1/boards", headers=headers, json={"title": "Limite da descrição"}
+    )
+    assert board.status_code == 201
+    column_id = board.json()["columns"][0]["id"]
+
+    accepted = await board_client.post(
+        "/api/v1/boards/tasks",
+        headers=headers,
+        json={"column_id": column_id, "title": "No limite", "description": "a" * 20_000},
+    )
+    assert accepted.status_code == 201, accepted.text
+    task_url = f"/api/v1/boards/tasks/{accepted.json()['id']}"
+
+    rejected = await board_client.post(
+        "/api/v1/boards/tasks",
+        headers=headers,
+        json={"column_id": column_id, "title": "Acima do limite", "description": "a" * 20_001},
+    )
+    assert rejected.status_code == 422, rejected.text
+    assert "20.000 caracteres" in rejected.text
+
+    rejected_patch = await board_client.patch(
+        task_url, headers=headers, json={"description": "a" * 20_001}
+    )
+    assert rejected_patch.status_code == 422, rejected_patch.text
+    assert "20.000 caracteres" in rejected_patch.text
+
+
+@pytest.mark.asyncio
+async def test_markdown_preview_route_renders_sanitized_html(board_client: AsyncClient):
+    assert (
+        await board_client.post("/api/v1/markdown/preview", json={"text": "**oi**"})
+    ).status_code == 401
+
+    token = await register_user_token(board_client, "preview-user@example.com")
+    headers = {"Authorization": f"Bearer {token}"}
+
+    preview = await board_client.post(
+        "/api/v1/markdown/preview",
+        headers=headers,
+        json={"text": "**negrito**\n\n- item\n\n<img src=x onerror=alert(1)>"},
+    )
+    assert preview.status_code == 200, preview.text
+    html = preview.json()["html"]
+    assert "<strong>negrito</strong>" in html
+    assert "<li>item</li>" in html
+    assert "<img" not in html
+    assert "&lt;img" in html
+
+    empty = await board_client.post(
+        "/api/v1/markdown/preview", headers=headers, json={"text": "   "}
+    )
+    assert empty.status_code == 200
+    assert empty.json()["html"] is None
+
+    too_long = await board_client.post(
+        "/api/v1/markdown/preview", headers=headers, json={"text": "a" * 20_001}
+    )
+    assert too_long.status_code == 422, too_long.text
+    assert "20.000 caracteres" in too_long.text
