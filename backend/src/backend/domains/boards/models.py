@@ -211,6 +211,47 @@ class Task(Base):
     assignee: Mapped["User | None"] = relationship(lazy="raise")
 
 
+class TaskComment(Base):
+    """Comentário de tarefa: markdown cru, renderizado e sanitizado na leitura."""
+
+    __tablename__ = "task_comments"
+    __table_args__ = (Index("ix_task_comments_task_created", "task_id", "created_at"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(GUID(), primary_key=True, default=uuid.uuid4)
+    task_id: Mapped[uuid.UUID] = mapped_column(
+        GUID(),
+        ForeignKey("tasks.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    author_id: Mapped[uuid.UUID] = mapped_column(
+        GUID(),
+        ForeignKey("usuarios.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    parent_id: Mapped[uuid.UUID | None] = mapped_column(
+        GUID(),
+        ForeignKey("task_comments.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
+    )
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=datetime.now, server_default=func.now(), nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=datetime.now,
+        server_default=func.now(),
+        onupdate=func.now(),
+        nullable=False,
+    )
+
+    task: Mapped[Task] = relationship(lazy="raise")
+    author: Mapped["User"] = relationship(lazy="raise")
+
+
 class TaskAuditLog(Base):
     __tablename__ = "task_audit_logs"
     __table_args__ = (Index("ix_task_audit_logs_user_created", "user_id", "created_at"),)

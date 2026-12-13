@@ -3,11 +3,11 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, datetime
 
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from backend.domains.boards.dependencies import accessible_board_ids
+from backend.domains.boards.dependencies import accessible_board_ids, has_board_role
 from backend.domains.boards.models import (
     Board,
     BoardColumn,
@@ -16,6 +16,7 @@ from backend.domains.boards.models import (
     BoardRole,
     Task,
     TaskAuditLog,
+    TaskComment,
     TaskPriority,
 )
 from backend.domains.boards.schemas import (
@@ -25,6 +26,8 @@ from backend.domains.boards.schemas import (
     BoardMemberCreate,
     BoardMemberUpdate,
     BoardUpdate,
+    TaskCommentCreate,
+    TaskCommentUpdate,
     TaskCreate,
     TaskUpdate,
 )
@@ -35,7 +38,7 @@ from backend.domains.notificacoes.service import (
 from backend.domains.social.models import PostEventType
 from backend.domains.social.service import create_activity_post
 from backend.domains.usuarios.models import User
-from backend.error import ConflictError, NotFoundError
+from backend.error import ConflictError, ForbiddenError, NotFoundError, UnprocessableEntityError
 
 DEFAULT_BOARD_COLUMNS = [
     ("A Fazer", BoardColumnStatus.BACKLOG, 0),
@@ -427,6 +430,7 @@ class BoardManager:
         await session.execute(
             update(TaskAuditLog).where(TaskAuditLog.task_id == task.id).values(task_id=None)
         )
+        await session.execute(delete(TaskComment).where(TaskComment.task_id == task.id))
 
         audit = TaskAuditLog(
             task_id=None,
@@ -464,6 +468,103 @@ class BoardManager:
         )
         result = await session.scalars(stmt)
         return list(result)
+
+    # --- Comentários de Tarefa ---
+
+    async def list_task_comments(
+        self, session: AsyncSession, task_id: uuid.UUID
+    ) -> list[TaskComment]:
+        """Lista os comentários da tarefa em ordem cronológica, com o Autor."""
+        stmt = (
+            select(TaskComment)
+            .where(TaskComment.task_id == task_id)
+            .options(selectinload(TaskComment.author))
+            .order_by(TaskComment.created_at.asc(), TaskComment.id.asc())
+        )
+        result = await session.scalars(stmt)
+        return list(result)
+
+    async def get_task_comment(
+        self, session: AsyncSession, task_id: uuid.UUID, comment_id: uuid.UUID
+    ) -> TaskComment:
+        """Carrega um comentário da tarefa já com o Autor resolvido."""
+        comment = await session.scalar(
+            select(TaskComment)
+            .where(TaskComment.id == comment_id, TaskComment.task_id == task_id)
+            .options(selectinload(TaskComment.author))
+        )
+        if comment is None:
+            raise NotFoundError("Comentário não encontrado")
+        return comment
+
+    async def create_task_comment(
+        self,
+        session: AsyncSession,
+        task_id: uuid.UUID,
+        data: TaskCommentCreate,
+        author_id: uuid.UUID,
+    ) -> TaskComment:
+        """Cria um comentário de topo ou uma resposta de um nível."""
+        task_exists = await session.scalar(select(Task.id).where(Task.id == task_id))
+        if task_exists is None:
+            raise NotFoundError("Tarefa não encontrada")
+
+        if data.parent_id is not None:
+            parent = await session.scalar(
+                select(TaskComment).where(
+                    TaskComment.id == data.parent_id, TaskComment.task_id == task_id
+                )
+            )
+            if parent is None:
+                raise NotFoundError("Comentário não encontrado")
+            if parent.parent_id is not None:
+                raise UnprocessableEntityError("Não é possível responder a uma resposta")
+
+        comment = TaskComment(task_id=task_id, author_id=author_id, **data.model_dump())
+        session.add(comment)
+        await session.commit()
+        return await self.get_task_comment(session, task_id, comment.id)
+
+    async def update_task_comment(
+        self,
+        session: AsyncSession,
+        task_id: uuid.UUID,
+        comment_id: uuid.UUID,
+        data: TaskCommentUpdate,
+        user_id: uuid.UUID,
+    ) -> TaskComment:
+        """Edita o comentário do próprio Autor e registra o instante da edição."""
+        comment = await self.get_task_comment(session, task_id, comment_id)
+        if comment.author_id != user_id:
+            raise ForbiddenError("Só o autor pode editar este comentário")
+
+        comment.content = data.content
+        comment.edited_at = datetime.now(UTC)
+        await session.commit()
+        session.expire(comment)
+        return await self.get_task_comment(session, task_id, comment_id)
+
+    async def delete_task_comment(
+        self,
+        session: AsyncSession,
+        task_id: uuid.UUID,
+        comment_id: uuid.UUID,
+        user_id: uuid.UUID,
+        role: BoardRole,
+    ) -> None:
+        """Apaga o comentário do próprio Autor, ou qualquer um para `admin/owner`."""
+        comment = await session.scalar(
+            select(TaskComment).where(TaskComment.id == comment_id, TaskComment.task_id == task_id)
+        )
+        if comment is None:
+            raise NotFoundError("Comentário não encontrado")
+        if comment.author_id != user_id and not has_board_role(role, BoardRole.ADMIN):
+            raise ForbiddenError("Você só pode apagar os seus comentários")
+
+        # As respostas saem aqui porque o SQLite não aplica a FK em cascata.
+        await session.execute(delete(TaskComment).where(TaskComment.parent_id == comment.id))
+        await session.delete(comment)
+        await session.commit()
 
     # --- Operações de Membros ---
 
