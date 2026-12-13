@@ -31,19 +31,19 @@
     height: 2.5rem;
     place-items: center;
     border: 1px solid transparent;
-    border-radius: 0.65rem;
-    color: #9aa6c2;
+    border-radius: 0.5rem;
+    color: var(--muted-foreground);
   }
 
   .indicador-de-notificacoes:hover,
   .indicador-de-notificacoes[aria-current="page"] {
-    border-color: #2b3158;
-    background: #141a35;
-    color: #e7eaf6;
+    border-color: var(--primary);
+    background: var(--accent-soft);
+    color: var(--foreground);
   }
 
   .indicador-de-notificacoes:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--primary);
     outline-offset: 2px;
   }
 
@@ -58,8 +58,8 @@
     place-items: center;
     border-radius: 999px;
     padding: 0 0.25rem;
-    background: #8164ff;
-    color: #fff;
-    font: 800 0.62rem/1 var(--app-font-body);
+    background: var(--primary);
+    color: var(--primary-foreground);
+    font: 600 0.62rem/1 var(--app-font-body);
   }
 </style>

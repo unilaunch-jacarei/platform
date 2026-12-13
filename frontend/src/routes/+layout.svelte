@@ -18,18 +18,6 @@
     data.user ? { id: data.user.id, nome: data.user.nome, email: data.user.email } : null,
   );
   let inicial = $derived(identidade ? authorInitial(identidade) : "?");
-  let titulo = $derived(tituloDaRota(page.url.pathname));
-
-  function tituloDaRota(pathname: string) {
-    if (pathname.startsWith("/acompanhamento")) return "Acompanhamento";
-    if (pathname.startsWith("/conquistas")) return "Conquistas";
-    if (pathname.startsWith("/comunidade")) return "Comunidade";
-    if (pathname.startsWith("/notificacoes")) return "Notificações";
-    if (pathname.startsWith("/perfil")) return "Perfil";
-    if (pathname.startsWith("/dashboard")) return "Dashboard";
-    if (pathname.startsWith("/configuracoes")) return "Configurações";
-    return "Kanban";
-  }
 </script>
 
 <svelte:head>
@@ -66,9 +54,6 @@
         Configurações
       </a>
     </nav>
-    <strong class="topbar-title">
-      {titulo}
-    </strong>
     <div class="profile-area">
       <NotificationBell
         unread={data.notificacoesNaoLidas}
@@ -96,111 +81,111 @@
     position: relative;
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    min-height: 4.4rem;
+    gap: 1rem;
+    min-height: 4rem;
     box-sizing: border-box;
-    padding: 0.85rem 1.85rem;
-    background: #090b1d;
+    padding: 0 1.5rem;
+    background: var(--topbar-bg);
     color: var(--foreground);
     border-bottom: 1px solid var(--border);
+    backdrop-filter: blur(12px);
   }
 
   .logo {
-    color: #dfe4f3;
+    color: var(--foreground);
     font-family: var(--app-font-display);
+    font-size: 1rem;
     font-weight: 800;
+    letter-spacing: -0.03em;
     text-decoration: none;
+    white-space: nowrap;
   }
 
   .primary-nav {
     display: flex;
     min-width: 0;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.4rem;
-    margin-left: 1.2rem;
+    flex: 1;
+    align-items: stretch;
+    gap: 0.1rem;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .primary-nav::-webkit-scrollbar {
+    display: none;
   }
 
   .primary-nav a {
-    border-radius: 0.55rem;
-    padding: 0.4rem 0.65rem;
-    color: #7785a3;
+    display: flex;
+    align-items: center;
+    border-bottom: 2px solid transparent;
+    padding: 0.35rem 0.6rem;
+    color: var(--muted-foreground);
     font-size: 0.78rem;
-    font-weight: 700;
+    font-weight: 600;
     text-decoration: none;
-  }
-
-  .primary-nav a:hover,
-  .primary-nav a.active {
-    background: #141a35;
-    color: #e7eaf6;
-  }
-
-  .topbar-title {
-    margin-left: auto;
-    margin-right: 0.85rem;
-    padding-left: 0.75rem;
-    color: #f2f3fb;
-    font-family: var(--app-font-display);
-    font-size: 0.95rem;
     white-space: nowrap;
   }
 
-  .profile-area { display: flex; align-items: center; gap: 0.65rem; }
-  @media (max-width: 1100px) {
-    .topbar-title { display: none; }
+  .primary-nav a:hover {
+    color: var(--foreground);
   }
 
-  @media (max-width: 1000px) {
-    .primary-nav { gap: 0.15rem; }
-    .primary-nav a { padding-inline: 0.45rem; }
+  .primary-nav a.active {
+    border-bottom-color: var(--primary);
+    color: var(--foreground);
   }
 
-  @media (max-width: 900px) {
-    .primary-nav { margin-left: auto; margin-right: 1rem; }
-  }
-
-  @media (max-width: 620px) {
-    .topbar { flex-wrap: wrap; gap: .65rem; padding-inline: 1rem; }
-    .primary-nav { order: 1; flex-basis: 100%; flex-wrap: wrap; margin: 0; }
+  .profile-area {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    margin-left: auto;
   }
 
   .avatar {
     display: grid;
-    width: 2.5rem;
-    height: 2.5rem;
+    width: 2.25rem;
+    height: 2.25rem;
     place-items: center;
-    border: 0;
     border-radius: 50%;
-    background: #7351ed;
-    color: #fff;
+    background: var(--primary);
+    color: var(--primary-foreground);
     text-decoration: none;
-    font: 800 .9rem var(--app-font-display);
-  }
-
-  .avatar:hover,
-  .avatar[aria-current="page"] {
-    box-shadow: var(--glow-primary);
+    font: 800 0.85rem var(--app-font-display);
   }
 
   .sair {
-    border: 1px solid var(--border);
-    border-radius: 0.55rem;
-    padding: 0.4rem 0.65rem;
+    border: 0;
+    padding: 0.35rem 0;
     background: transparent;
-    color: #9aa6c2;
+    color: var(--muted-foreground);
     cursor: pointer;
-    font: 700 0.78rem var(--app-font-body);
+    font: 600 0.76rem var(--app-font-body);
   }
 
   .sair:hover {
-    background: #141a35;
-    color: #e7eaf6;
+    color: var(--foreground);
   }
 
   .avatar:focus-visible,
-  .sair:focus-visible {
-    outline: 2px solid var(--accent);
+  .sair:focus-visible,
+  .primary-nav a:focus-visible,
+  .logo:focus-visible {
+    outline: 2px solid var(--primary);
     outline-offset: 2px;
+  }
+
+  @media (max-width: 900px) {
+    .topbar {
+      flex-wrap: wrap;
+      gap: 0.5rem 1rem;
+      padding-block: 0.65rem;
+    }
+
+    .primary-nav {
+      order: 2;
+      flex-basis: 100%;
+    }
   }
 </style>
