@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
 	import Markdown from '#lib/components/atoms/Markdown/Markdown.svelte';
+	import TaskActivity from '#lib/components/organisms/TaskActivity/TaskActivity.svelte';
 	import TaskConversation from '#lib/components/organisms/TaskConversation/TaskConversation.svelte';
 	import type { HomeColumn, HomeMember, HomePriority } from '#lib/boards.ts';
 	import { fetchMarkdownPreview } from '#lib/markdown.ts';
@@ -474,6 +475,7 @@
 					</footer>
 
 					<TaskConversation taskId={detail.id} canWrite={canEdit} {canModerate} />
+					<TaskActivity taskId={detail.id} />
 				{/if}
 			{/if}
 		</div>
