@@ -237,7 +237,7 @@
 						<tbody>
 							{#each boardHours.members as member (member.user.id)}
 								<tr>
-									<td>{member.user.nome ?? member.user.email}</td>
+									<td>{authorDisplayName(member.user)}</td>
 									<td>{formatHours(member.total_duration_seconds)}</td>
 									<td>{member.sessions_count}</td>
 								</tr>
