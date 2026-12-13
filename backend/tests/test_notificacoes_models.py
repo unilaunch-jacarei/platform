@@ -34,6 +34,7 @@ def test_modelo_registra_tabela_e_relacoes() -> None:
     assert Notificacao.recipient.property.mapper.class_.__name__ == "User"
     assert Notificacao.actor.property.mapper.class_.__name__ == "User"
     assert Notificacao.board.property.mapper.class_.__name__ == "Board"
+    assert Notificacao.task.property.mapper.class_.__name__ == "Task"
     assert Notificacao.post.property.mapper.class_.__name__ == "Post"
 
 
@@ -45,6 +46,9 @@ def test_enums_dos_tipos_e_dos_eventos() -> None:
         "like",
         "task_assigned",
         "task_completed",
+        "task_comment",
+        "task_reply",
+        "task_mention",
     ]
     assert [item.value for item in NotificacaoEvento] == [
         "post",
@@ -67,6 +71,7 @@ def test_colunas_do_destinatario_do_evento_e_da_leitura() -> None:
     assert tabela.columns["event_type"].nullable is True
     assert tabela.columns["event_id"].nullable is True
     assert tabela.columns["board_id"].nullable is True
+    assert tabela.columns["task_id"].nullable is True
     assert tabela.columns["post_id"].nullable is True
     assert tabela.columns["actor_id"].nullable is True
 
@@ -106,6 +111,7 @@ def test_exclusoes_preservam_o_historico_e_removem_com_o_destinatario() -> None:
         "recipient_id": ("usuarios.id", "CASCADE"),
         "actor_id": ("usuarios.id", "SET NULL"),
         "board_id": ("boards.id", "SET NULL"),
+        "task_id": ("tasks.id", "SET NULL"),
         "post_id": ("posts.id", "SET NULL"),
     }
     for coluna, (alvo, ondelete) in esperado.items():

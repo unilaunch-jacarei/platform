@@ -19,7 +19,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from backend.database import Base
 
 if TYPE_CHECKING:
-    from backend.domains.boards.models import Board
+    from backend.domains.boards.models import Board, Task
     from backend.domains.social.models import Post
     from backend.domains.usuarios.models import User
 
@@ -37,6 +37,9 @@ class NotificacaoTipo(StrEnum):
     LIKE = "like"
     TASK_ASSIGNED = "task_assigned"
     TASK_COMPLETED = "task_completed"
+    TASK_COMMENT = "task_comment"
+    TASK_REPLY = "task_reply"
+    TASK_MENTION = "task_mention"
 
 
 class NotificacaoEvento(StrEnum):
@@ -56,14 +59,16 @@ class Notificacao(Base):
     ``event_type``/``event_id`` identificam o evento de origem e formam, com
     destinatário e tipo, a chave que impede notificação duplicada; a curtida
     agregada usa a publicação como evento e incrementa ``count``.
-    ``board_id`` e ``post_id`` permitem recalcular a visibilidade na leitura e
-    sobrevivem ao alvo apagado, para esconder o item sem perder o histórico.
+    ``board_id``, ``task_id`` e ``post_id`` permitem recalcular a visibilidade
+    na leitura e sobrevivem ao alvo apagado, para esconder o item sem perder o
+    histórico.
     """
 
     __tablename__ = "notificacoes"
     __table_args__ = (
         CheckConstraint(
-            "type IN ('badge', 'comment', 'reply', 'like', 'task_assigned', 'task_completed')",
+            "type IN ('badge', 'comment', 'reply', 'like', 'task_assigned', "
+            "'task_completed', 'task_comment', 'task_reply', 'task_mention')",
             name="ck_notificacoes_type",
         ),
         CheckConstraint("count >= 1", name="ck_notificacoes_count"),
@@ -118,6 +123,12 @@ class Notificacao(Base):
         nullable=True,
         index=True,
     )
+    task_id: Mapped[uuid.UUID | None] = mapped_column(
+        GUID(),
+        ForeignKey("tasks.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
     post_id: Mapped[uuid.UUID | None] = mapped_column(
         GUID(),
         ForeignKey("posts.id", ondelete="SET NULL"),
@@ -142,4 +153,5 @@ class Notificacao(Base):
     recipient: Mapped["User"] = relationship(foreign_keys=[recipient_id], lazy="raise")
     actor: Mapped["User | None"] = relationship(foreign_keys=[actor_id], lazy="raise")
     board: Mapped["Board | None"] = relationship(lazy="raise")
+    task: Mapped["Task | None"] = relationship(lazy="raise")
     post: Mapped["Post | None"] = relationship(lazy="raise")

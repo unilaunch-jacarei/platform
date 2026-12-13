@@ -38,7 +38,11 @@ from backend.domains.boards.schemas import (
     TaskCreate,
     TaskUpdate,
 )
+from backend.domains.notificacoes.models import NotificacaoTipo
 from backend.domains.notificacoes.service import (
+    notificar_comentario_de_tarefa,
+    notificar_mencao_de_tarefa,
+    notificar_resposta_de_tarefa,
     notificar_tarefa_atribuida,
     notificar_tarefa_concluida,
 )
@@ -664,7 +668,8 @@ class BoardManager:
         comment = TaskComment(task_id=task_id, author_id=author_id, **data.model_dump())
         session.add(comment)
         await session.flush()
-        await self._sync_mentions(session, comment, board_id)
+        mentioned = await self._sync_mentions(session, comment, board_id)
+        await self._notificar_conversa(session, comment, board_id, mentioned)
         await session.commit()
         return await self.get_task_comment(session, task_id, comment.id)
 
@@ -729,7 +734,7 @@ class BoardManager:
 
     async def _sync_mentions(
         self, session: AsyncSession, comment: TaskComment, board_id: uuid.UUID
-    ) -> None:
+    ) -> list[uuid.UUID]:
         """Regrava os vínculos de menção a partir do texto atual do comentário."""
         candidates = await self.mention_candidates(session, board_id)
         mentioned = find_mentions(comment.content, candidates)
@@ -739,6 +744,61 @@ class BoardManager:
         session.add_all(
             TaskCommentMention(comment_id=comment.id, user_id=user_id) for user_id in mentioned
         )
+        return mentioned
+
+    async def _notificar_conversa(
+        self,
+        session: AsyncSession,
+        comment: TaskComment,
+        board_id: uuid.UUID,
+        mentioned: list[uuid.UUID],
+    ) -> None:
+        """Notifica cada destinatário uma vez: menção vence resposta, que vence comentário."""
+        destinatarios: dict[uuid.UUID, NotificacaoTipo] = {
+            user_id: NotificacaoTipo.TASK_MENTION for user_id in mentioned
+        }
+
+        if comment.parent_id is not None:
+            parent_author_id = await session.scalar(
+                select(TaskComment.author_id).where(TaskComment.id == comment.parent_id)
+            )
+            if parent_author_id is not None:
+                destinatarios.setdefault(parent_author_id, NotificacaoTipo.TASK_REPLY)
+        else:
+            assignee_id = await session.scalar(
+                select(Task.assignee_id).where(Task.id == comment.task_id)
+            )
+            creator_id = await session.scalar(
+                select(TaskAuditLog.user_id)
+                .where(
+                    TaskAuditLog.task_id == comment.task_id,
+                    TaskAuditLog.action == "CREATED",
+                )
+                .order_by(TaskAuditLog.created_at.asc())
+                .limit(1)
+            )
+            for user_id in (assignee_id, creator_id):
+                if user_id is not None:
+                    destinatarios.setdefault(user_id, NotificacaoTipo.TASK_COMMENT)
+
+        por_tipo: dict[NotificacaoTipo, list[uuid.UUID]] = {}
+        for user_id, tipo in destinatarios.items():
+            por_tipo.setdefault(tipo, []).append(user_id)
+
+        envios = {
+            NotificacaoTipo.TASK_MENTION: notificar_mencao_de_tarefa,
+            NotificacaoTipo.TASK_REPLY: notificar_resposta_de_tarefa,
+            NotificacaoTipo.TASK_COMMENT: notificar_comentario_de_tarefa,
+        }
+        for tipo, recipients in por_tipo.items():
+            await envios[tipo](
+                session,
+                task_id=comment.task_id,
+                board_id=board_id,
+                comment_id=comment.id,
+                recipients=recipients,
+                actor_id=comment.author_id,
+            )
 
     # --- Operações de Membros ---
 
