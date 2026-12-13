@@ -562,6 +562,7 @@ async def test_task_detail_route_returns_column_assignee_and_completion(
         "id": str(member.id),
         "nome": "detail-member",
         "email": "detail-member@example.com",
+        "imagem": None,
     }
     assert detail["priority"] == "urgent"
     assert detail["due_date"].startswith("2026-12-20")

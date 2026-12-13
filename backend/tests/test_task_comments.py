@@ -130,6 +130,7 @@ async def test_member_cria_comentario_e_viewer_le_em_ordem_cronologica(
         "id": str(member.id),
         "email": "membro@example.com",
         "nome": "Membro",
+        "imagem": None,
     }
     assert first["is_own"] is True
     assert first["is_edited"] is False
