@@ -44,8 +44,15 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 			hourTotals = parseHourTotals(await hoursResponse.json().catch(() => null));
 		}
 
+		function prioridade(item: (typeof boards)[number]): number {
+			if (item.owner_id === userId) return 0;
+			const papel = item.members.find((member) => member.user_id === userId)?.role;
+			return papel === 'admin' ? 1 : papel === 'member' ? 2 : 3;
+		}
+
 		const requested = url.searchParams.get('board');
-		const board = boards.find((item) => item.id === requested) ?? boards[0] ?? null;
+		const ordenados = [...boards].sort((a, b) => prioridade(a) - prioridade(b));
+		const board = boards.find((item) => item.id === requested) ?? ordenados[0] ?? null;
 		let boardHours: BoardHours | null = null;
 		if (board && userId) {
 			const isAdmin =

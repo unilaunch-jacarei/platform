@@ -9,6 +9,18 @@
 		new Map((data.hourTotals ?? []).map((total) => [total.board_id, total]))
 	);
 
+	function prioridade(board: HomeBoard): number {
+		if (board.owner_id === data.userId) return 0;
+		const papel = board.members.find((item) => item.user_id === data.userId)?.role;
+		return papel === 'admin' ? 1 : papel === 'member' ? 2 : 3;
+	}
+
+	const projetos = $derived(
+		[...data.boards].sort(
+			(a, b) => prioridade(a) - prioridade(b) || a.title.localeCompare(b.title, 'pt-BR')
+		)
+	);
+
 	function totalDeTarefas(board: HomeBoard): number {
 		return board.columns.reduce((total, column) => total + column.tasks.length, 0);
 	}
@@ -59,7 +71,7 @@
 		</section>
 	{:else}
 		<ul class="projetos" aria-label="Seus projetos">
-			{#each data.boards as board (board.id)}
+			{#each projetos as board (board.id)}
 				{@const progresso = boardProgress(board.columns)}
 				{@const total = totalDeTarefas(board)}
 				{@const concluidas = tarefasConcluidas(board)}
