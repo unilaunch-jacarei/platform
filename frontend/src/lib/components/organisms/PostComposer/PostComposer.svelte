@@ -1,9 +1,15 @@
 <script lang="ts">
 	import { enhance, type SubmitFunction } from '$app/forms';
-	import { authorInitial, MAX_POST_CONTENT, postContentError } from '#lib/social.ts';
+	import ImagemDePerfil from '#lib/components/molecules/ImagemDePerfil/ImagemDePerfil.svelte';
+	import { MAX_POST_CONTENT, postContentError } from '#lib/social.ts';
 
 	type ProjectOption = { id: string; title: string };
-	type ComposerUser = { id: string; nome: string; email: string };
+	type ComposerUser = {
+		id: string;
+		nome: string;
+		email: string;
+		imagem?: { versao: string } | null;
+	};
 
 	let {
 		user,
@@ -51,7 +57,15 @@
 
 <section class="composer" aria-label="Nova publicação">
 	<header class="composer-head">
-		<span class="avatar" aria-hidden="true">{authorInitial(user)}</span>
+		<span class="avatar">
+			<ImagemDePerfil
+				nome={user.nome}
+				email={user.email}
+				imagem={user.imagem ?? null}
+				tamanho={64}
+				classe="h-full w-full"
+			/>
+		</span>
 		<div class="identity">
 			<strong>{authorName}</strong>
 			<span>Compartilhe com a comunidade</span>
@@ -120,6 +134,7 @@
 		height: 2.5rem;
 		flex: 0 0 auto;
 		place-items: center;
+		overflow: hidden;
 		border-radius: 50%;
 		background: var(--primary);
 		color: var(--primary-foreground);

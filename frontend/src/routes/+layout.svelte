@@ -3,7 +3,7 @@
   import { page } from "$app/state";
   import favicon from "#lib/assets/favicon.svg";
   import NotificationBell from "#lib/components/molecules/NotificationBell/NotificationBell.svelte";
-  import { authorInitial } from "#lib/social.ts";
+  import ImagemDePerfil from "#lib/components/molecules/ImagemDePerfil/ImagemDePerfil.svelte";
   import type { LayoutData } from "./$types";
   import "@unilaunch/ui/styles/themes.css";
   import "@unilaunch/ui/styles/typography.css";
@@ -15,9 +15,15 @@
   let { children, data }: { children: Snippet; data: LayoutData } = $props();
 
   let identidade = $derived(
-    data.user ? { id: data.user.id, nome: data.user.nome, email: data.user.email } : null,
+    data.user
+      ? {
+          id: data.user.id,
+          nome: data.user.nome,
+          email: data.user.email,
+          imagem: data.user.imagem ?? null,
+        }
+      : null,
   );
-  let inicial = $derived(identidade ? authorInitial(identidade) : "?");
 </script>
 
 <svelte:head>
@@ -66,7 +72,17 @@
         aria-label="Abrir meu Perfil"
         aria-current={page.url.pathname.startsWith("/perfil") ? "page" : undefined}
       >
-        <span aria-hidden="true">{inicial}</span>
+        {#if identidade}
+          <ImagemDePerfil
+            nome={identidade.nome}
+            email={identidade.email}
+            imagem={identidade.imagem}
+            tamanho={64}
+            classe="h-full w-full"
+          />
+        {:else}
+          <span aria-hidden="true">?</span>
+        {/if}
       </a>
       <form method="POST" action="/logout">
         <button type="submit" class="sair" aria-label="Sair da conta" title="Sair">Sair</button>
@@ -149,6 +165,7 @@
     width: 2.25rem;
     height: 2.25rem;
     place-items: center;
+    overflow: hidden;
     border-radius: 50%;
     background: var(--primary);
     color: var(--primary-foreground);

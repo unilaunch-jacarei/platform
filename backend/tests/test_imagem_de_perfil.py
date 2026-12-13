@@ -274,3 +274,15 @@ async def test_imagem_fica_vinculada_a_conta(cliente: AsyncClient) -> None:
         assert usuario is not None
         assert usuario.imagem_id is not None
         assert isinstance(uuid.UUID(str(usuario.imagem_id)), uuid.UUID)
+
+
+async def test_sessao_expoe_a_versao_da_imagem(cliente: AsyncClient) -> None:
+    token = await registrar(cliente, "sessao-imagem@example.com")
+
+    upload = await enviar(cliente, token, foto())
+    assert upload.status_code == 200, upload.text
+    versao = upload.json()["imagem"]["versao"]
+
+    sessao = await cliente.get("/api/v1/usuarios/me", headers=auth(token))
+    assert sessao.status_code == 200, sessao.text
+    assert sessao.json()["imagem"]["versao"] == versao

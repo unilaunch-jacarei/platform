@@ -699,9 +699,9 @@
 	.preview-heading {
 		margin: 0;
 		color: var(--muted-foreground);
-		font: 700 0.68rem var(--app-font-display);
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
+		font: 600 0.78rem var(--app-font-body);
+		letter-spacing: 0;
+		text-transform: none;
 	}
 
 	.preview-empty {

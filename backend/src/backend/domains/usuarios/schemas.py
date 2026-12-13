@@ -13,8 +13,27 @@ class UserRead(schemas.BaseUser[uuid.UUID]):
     nome: str
     created_at: datetime | None = None
     updated_at: datetime | None = None
+    imagem: ImagemDePerfilRead | None = None
 
     model_config = ConfigDict(from_attributes=True)
+
+    @model_validator(mode="before")
+    @classmethod
+    def ler_imagem_do_usuario(cls, value: object) -> object:
+        """Expõe a versão da imagem de perfil também na sessão da barra superior."""
+        if isinstance(value, User):
+            return {
+                "id": value.id,
+                "email": value.email,
+                "is_active": value.is_active,
+                "is_superuser": value.is_superuser,
+                "is_verified": value.is_verified,
+                "nome": value.nome,
+                "created_at": value.created_at,
+                "updated_at": value.updated_at,
+                "imagem": imagem_de_perfil_do_usuario(value),
+            }
+        return value
 
 
 class UserCreate(schemas.BaseUserCreate):

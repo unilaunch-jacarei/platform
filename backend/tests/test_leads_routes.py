@@ -33,6 +33,7 @@ async def lead_client():
     settings = Settings(
         DATABASE_URL="sqlite+aiosqlite:///:memory:",
         JWT_SECRET="test-jwt-secret-key-minimum-32-chars-long!",
+        INTERNAL_SECRET="change-me-in-production",
     )
     engine = create_async_engine(settings.async_database_url)
     async with engine.begin() as connection:

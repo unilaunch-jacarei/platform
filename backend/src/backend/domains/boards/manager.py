@@ -115,6 +115,24 @@ def _activity_excerpt(content: str) -> str:
     return f"{cut[: cut.rfind(' ') + 1].rstrip()}…" if " " in cut else f"{cut}…"
 
 
+def _readable_activity(changes: str | None) -> str:
+    """Remove da Atividade os trechos técnicos gravados por versões antigas da auditoria."""
+    if not changes:
+        return "Tarefa alterada"
+    raw_prefixes = (
+        "Alterado column_id ",
+        "Alterado assignee_id ",
+        "Alterado due_date ",
+        "Alterado priority ",
+        "Alterado position ",
+        "Alterado title ",
+        "Alterado description ",
+    )
+    parts = [part.strip() for part in changes.split(";") if part.strip()]
+    visible = [part for part in parts if not part.startswith(raw_prefixes)]
+    return "; ".join(visible) or "Tarefa alterada"
+
+
 def _format_audit_value(field: str, value: object, assignee_names: dict[uuid.UUID, str]) -> str:
     """Descreve um valor de campo para o texto da auditoria."""
     if value is None:
@@ -566,7 +584,7 @@ class BoardManager:
                 id=log.id,
                 kind="change",
                 created_at=log.created_at,
-                description=log.changes or "Tarefa alterada",
+                description=_readable_activity(log.changes),
                 actor=log.user,
                 action=log.action,
             )

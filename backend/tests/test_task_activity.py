@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 
 from backend.config import Settings, get_settings
 from backend.database import Base, get_db
+from backend.domains.boards.models import TaskAuditLog
 from backend.domains.usuarios.models import User
 from backend.infra.limiter import limiter
 from backend.main import create_app
@@ -260,3 +261,34 @@ async def test_trecho_do_comentario_na_atividade_e_curto_e_sem_markdown_quebrado
     assert "\n" not in description
     assert description.endswith("…")
     assert len(description) <= 180
+
+
+@pytest.mark.asyncio
+async def test_atividade_omite_trechos_tecnicos_de_auditoria_antiga(activity_client: AsyncClient):
+    owner_token, owner = await register_user(activity_client, "atividade-legado@example.com", "Eva")
+    owner_headers = headers(owner_token)
+    _board_id, _column_id, task_id = await create_board_with_task(
+        activity_client, owner_headers, title="Legado"
+    )
+    task_url = f"/api/v1/boards/tasks/{task_id}"
+
+    async with activity_client.activity_session_factory() as session:
+        session.add(
+            TaskAuditLog(
+                task_id=uuid.UUID(task_id),
+                task_title="Tarefa da atividade",
+                user_id=owner.id,
+                action="UPDATED",
+                changes=(
+                    "Movida para coluna A Fazer; Alterado column_id de "
+                    "'e7a1c3b0-0000-4000-8000-000000000001' para "
+                    "'e7a1c3b0-0000-4000-8000-000000000002'"
+                ),
+            )
+        )
+        await session.commit()
+
+    response = await activity_client.get(f"{task_url}/activity", headers=owner_headers)
+    assert response.status_code == 200, response.text
+    changed = next(item for item in response.json()["items"] if item["action"] == "UPDATED")
+    assert changed["description"] == "Movida para coluna A Fazer"

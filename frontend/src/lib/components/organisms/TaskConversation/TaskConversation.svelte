@@ -315,7 +315,7 @@
 					oninput={() => (editError = '')}
 				></textarea>
 				<div class="field-hint" id={`task-comment-edit-hint-${comment.id}`}>
-					<span>Markdown: negrito, itálico, listas, código e links.</span>
+					<span>Markdown: negrito, itálico, listas, código, links e @menção.</span>
 					<span class="counter">{editDraft.length}/{MAX_TASK_COMMENT}</span>
 				</div>
 				{#if editError}
@@ -549,7 +549,7 @@
 				{/if}
 			</div>
 			<div class="field-hint" id="task-comment-hint">
-				<span>**negrito**, *itálico*, listas, `código`, links e @menção.</span>
+				<span>Markdown: negrito, itálico, listas, código, links e @menção.</span>
 				<span class="counter">{draft.length}/{MAX_TASK_COMMENT}</span>
 			</div>
 			{#if composeError}
