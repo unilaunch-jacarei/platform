@@ -7,10 +7,13 @@ const ROUTES = [
 	'api/posts/[id]/comments/+server.ts',
 	'api/posts/[id]/comments/[commentId]/reply/+server.ts',
 	'api/comments/[id]/like/+server.ts',
+	'api/boards/tasks/[id]/+server.ts',
+	'api/boards/tasks/[id]/comments/+server.ts',
+	'api/boards/tasks/[id]/comments/[commentId]/+server.ts',
 	'comunidade/+page.server.ts'
 ];
 
-describe('rotas sociais', () => {
+describe('rotas autenticadas do BFF', () => {
 	test('todas encaminham o IP assinado do cliente', () => {
 		for (const route of ROUTES) {
 			const source = readFileSync(new URL(`../../routes/${route}`, import.meta.url), 'utf8');

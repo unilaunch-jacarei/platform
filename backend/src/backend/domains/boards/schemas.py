@@ -9,10 +9,20 @@ from pydantic import (
     field_validator,
 )
 
-from backend.domains.boards.models import BoardColumnStatus, BoardRole, Task, TaskPriority
+from backend.domains.boards.models import (
+    BoardColumnStatus,
+    BoardRole,
+    Task,
+    TaskComment,
+    TaskPriority,
+)
 from backend.markdown import MAX_MARKDOWN_LENGTH, render_markdown
 
 TASK_DESCRIPTION_TOO_LONG = "A descrição pode ter no máximo 20.000 caracteres."
+
+MAX_TASK_COMMENT_LENGTH = 5_000
+TASK_COMMENT_TOO_LONG = "O comentário pode ter no máximo 5.000 caracteres."
+TASK_COMMENT_EMPTY = "Escreva um comentário."
 
 TASK_REQUIRED_FIELD_MESSAGES = {
     "title": "O título da tarefa não pode ser removido.",
@@ -177,6 +187,63 @@ class TaskDetailRead(TaskRead):
         detail = cls.model_validate(task)
         detail.description_html = render_markdown(task.description)
         return detail
+
+
+class TaskCommentWrite(BaseModel):
+    """Corpo do **Comentário de tarefa**: markdown aparado, quebras de linha preservadas."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    content: str
+
+    @field_validator("content", mode="before")
+    @classmethod
+    def normalize_content(cls, value: str | None) -> str | None:
+        if value is None or not isinstance(value, str):
+            return value
+        return value.strip()
+
+    @field_validator("content", mode="after")
+    @classmethod
+    def validate_content(cls, value: str) -> str:
+        if not value:
+            raise ValueError(TASK_COMMENT_EMPTY)
+        if len(value) > MAX_TASK_COMMENT_LENGTH:
+            raise ValueError(TASK_COMMENT_TOO_LONG)
+        return value
+
+
+class TaskCommentCreate(TaskCommentWrite):
+    parent_id: uuid.UUID | None = None
+
+
+class TaskCommentUpdate(TaskCommentWrite):
+    pass
+
+
+class TaskCommentRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    task_id: uuid.UUID
+    parent_id: uuid.UUID | None
+    content: str
+    content_html: str | None = None
+    author: BoardMemberUserRead | None = None
+    is_own: bool = False
+    is_edited: bool = False
+    edited_at: datetime | None
+    created_at: datetime
+    updated_at: datetime
+
+    @classmethod
+    def from_comment(cls, comment: TaskComment, viewer_id: uuid.UUID) -> "TaskCommentRead":
+        """Renderiza o markdown sanitizado e calcula `is_own` pela sessão."""
+        read = cls.model_validate(comment)
+        read.content_html = render_markdown(comment.content)
+        read.is_own = comment.author_id == viewer_id
+        read.is_edited = comment.edited_at is not None
+        return read
 
 
 # --- Column Schemas ---

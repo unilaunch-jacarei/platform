@@ -25,6 +25,9 @@ from backend.domains.boards.schemas import (
     BoardRead,
     BoardUpdate,
     TaskAuditLogResponse,
+    TaskCommentCreate,
+    TaskCommentRead,
+    TaskCommentUpdate,
     TaskCreate,
     TaskDetailRead,
     TaskRead,
@@ -314,3 +317,89 @@ async def list_task_audit_logs(
     )
     logs = await board_manager.list_task_audit_logs(session, task_id)
     return [TaskAuditLogResponse.model_validate(log) for log in logs]
+
+
+# --- Operações de Comentários de Tarefa ---
+
+
+@boards_router.get("/tasks/{task_id}/comments", response_model=list[TaskCommentRead])
+async def list_task_comments(
+    task_id: uuid.UUID,
+    current_user: Annotated[User, Depends(current_active_user)],
+    session: Annotated[AsyncSession, Depends(get_db)],
+) -> list[TaskCommentRead]:
+    """Lista os comentários de uma tarefa em ordem cronológica."""
+    board_id = await get_task_board_id(session, task_id)
+    await require_user_board_role(
+        session,
+        board_id,
+        current_user,
+        [BoardRole.VIEWER, BoardRole.MEMBER, BoardRole.ADMIN, BoardRole.OWNER],
+    )
+    comments = await board_manager.list_task_comments(session, task_id)
+    return [TaskCommentRead.from_comment(comment, current_user.id) for comment in comments]
+
+
+@boards_router.post(
+    "/tasks/{task_id}/comments",
+    response_model=TaskCommentRead,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_task_comment(
+    task_id: uuid.UUID,
+    data: TaskCommentCreate,
+    current_user: Annotated[User, Depends(current_active_user)],
+    session: Annotated[AsyncSession, Depends(get_db)],
+) -> TaskCommentRead:
+    """Escreve um comentário de tarefa."""
+    board_id = await get_task_board_id(session, task_id)
+    await require_user_board_role(
+        session, board_id, current_user, [BoardRole.MEMBER, BoardRole.ADMIN, BoardRole.OWNER]
+    )
+    comment = await board_manager.create_task_comment(
+        session, task_id, data, author_id=current_user.id
+    )
+    return TaskCommentRead.from_comment(comment, current_user.id)
+
+
+@boards_router.patch(
+    "/tasks/{task_id}/comments/{comment_id}",
+    response_model=TaskCommentRead,
+)
+async def update_task_comment(
+    task_id: uuid.UUID,
+    comment_id: uuid.UUID,
+    data: TaskCommentUpdate,
+    current_user: Annotated[User, Depends(current_active_user)],
+    session: Annotated[AsyncSession, Depends(get_db)],
+) -> TaskCommentRead:
+    """Edita o comentário do próprio autor."""
+    board_id = await get_task_board_id(session, task_id)
+    await require_user_board_role(
+        session, board_id, current_user, [BoardRole.MEMBER, BoardRole.ADMIN, BoardRole.OWNER]
+    )
+    comment = await board_manager.update_task_comment(
+        session, task_id, comment_id, data, user_id=current_user.id
+    )
+    return TaskCommentRead.from_comment(comment, current_user.id)
+
+
+@boards_router.delete(
+    "/tasks/{task_id}/comments/{comment_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+async def delete_task_comment(
+    task_id: uuid.UUID,
+    comment_id: uuid.UUID,
+    current_user: Annotated[User, Depends(current_active_user)],
+    session: Annotated[AsyncSession, Depends(get_db)],
+) -> Response:
+    """Apaga um comentário: o autor apaga o próprio, `admin/owner` apaga qualquer um."""
+    board_id = await get_task_board_id(session, task_id)
+    role = await require_user_board_role(
+        session, board_id, current_user, [BoardRole.MEMBER, BoardRole.ADMIN, BoardRole.OWNER]
+    )
+    await board_manager.delete_task_comment(
+        session, task_id, comment_id, user_id=current_user.id, role=role
+    )
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
