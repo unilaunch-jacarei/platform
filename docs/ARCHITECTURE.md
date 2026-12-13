@@ -178,3 +178,12 @@ GET    /api/v1/boards/{id}/screenshots  # Painel do cliente (viewer+)
 GET    /api/v1/screenshots/{id}         # Conteúdo descriptografado e autorizado
 GET    /health                          # Endpoint de verificação de integridade
 ```
+
+O navegador nunca chama essas rotas diretamente. O BFF espelha as do Kanban em
+`/api/boards/tasks/{id}` (leitura e escrita), `/api/boards/tasks/{id}/comments`
+(leitura e escrita), `/api/boards/tasks/{id}/activity` (leitura por cursor) e
+`/api/markdown/preview`, sempre com o Bearer da sessão e o IP assinado do
+cliente. A entrega da **imagem de perfil** fica em
+`/api/perfil/imagem/{tamanho}?v={versao}`, autenticada, com cache longo e `ETag`;
+o backend expõe apenas a versão, não a URL, para não acoplar o FastAPI à origem
+pública.
