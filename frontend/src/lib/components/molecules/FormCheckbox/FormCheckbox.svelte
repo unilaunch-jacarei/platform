@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
+  import type { HTMLInputAttributes } from "svelte/elements";
   import Checkbox from "../../atoms/Checkbox/Checkbox.svelte";
   import Typography from "../../atoms/Typography/Typography.svelte";
 
@@ -12,6 +13,7 @@
     required?: boolean;
     disabled?: boolean;
     class?: string;
+    onchange?: HTMLInputAttributes["onchange"];
   };
 
   let {
@@ -23,17 +25,18 @@
     required = false,
     disabled = false,
     class: className = "",
+    onchange,
   }: FormCheckboxProps = $props();
 </script>
 
 <div class="flex items-center gap-2 {className}">
-  <Checkbox {id} {name} bind:checked {disabled} {required}>
+  <Checkbox {id} {name} bind:checked {disabled} {required} {onchange}>
     {#if children}
       {@render children()}
     {:else}
       <Typography
         variant="caption"
-        class="text-xs text-muted cursor-pointer select-none"
+        class="text-xs text-muted-foreground cursor-pointer select-none"
       >
         {label}
       </Typography>

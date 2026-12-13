@@ -27,7 +27,9 @@ A assinatura é `HMAC-SHA256(INTERNAL_SECRET, client_ip)`. O backend ([`backend/
 
 ## Senhas
 
-Senhas são armazenadas apenas como hash Argon2id (via fastapi-users/pwdlib). O valor puro nunca é logado, retornado ou salvo no banco.
+Senhas são armazenadas apenas como hash Argon2id (via fastapi-users/pwdlib). O valor puro nunca é logado, retornado ou salvo no banco. A troca de senha usa `PUT /api/v1/usuarios/me/senha`, exige a senha atual, recusa nova senha com menos de 8 caracteres ou igual à atual e não altera permissões.
+
+A própria conta só altera nome e dados do Perfil por `PATCH /api/v1/usuarios/me/perfil` ou `PATCH /api/v1/usuarios/me`. Essas rotas recusam `email` e `password` com `422`; o e-mail é somente leitura e a senha só muda pela rota dedicada. Editar outra conta, incluindo e-mail e senha, continua restrito a superusuário em `PATCH /api/v1/usuarios/{id}`.
 
 ## Sessões
 
@@ -36,6 +38,7 @@ Senhas são armazenadas apenas como hash Argon2id (via fastapi-users/pwdlib). O 
 - Cookie `Secure` fora do ambiente de desenvolvimento.
 - Logout remove o cookie no BFF e chama `POST /api/v1/auth/jwt/logout`.
 - O backend não mantém sessão em banco; a validade é a do JWT.
+- Trocar a senha não invalida tokens já emitidos: a sessão atual e as outras, inclusive a do Companion, seguem válidas até expirarem.
 
 ## SSR e segredos
 
@@ -57,6 +60,7 @@ Limites aplicados hoje (SlowAPI):
 - `POST /api/v1/posts/{id}/comments`: 20/minuto
 - `POST /api/v1/posts/{id}/comments/{comment_id}/reply`: 20/minuto
 - `POST/DELETE /api/v1/comments/{id}/like`: 30/minuto
+- `PUT /api/v1/usuarios/me/senha`: 5/minuto por conta
 - Limite global padrão: 120/minuto por IP
 
 As cotas do feed usam o `sub` do JWT (por conta); sem JWT válido, caem no IP assinado do cliente. O limite global do SlowAPI não alcança as rotas registradas via `include_router` no FastAPI atual, então login e cadastro ainda não têm limite dedicado. Em múltiplas réplicas o storage compartilhado deve usar Redis (`RATE_LIMIT_STORAGE_URI`).

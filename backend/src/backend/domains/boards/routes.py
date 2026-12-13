@@ -203,11 +203,11 @@ async def create_column(
 async def update_column(
     column_id: uuid.UUID,
     data: BoardColumnUpdate,
-    _user: Annotated[User, Depends(current_superuser)],
+    current_user: Annotated[User, Depends(current_superuser)],
     session: Annotated[AsyncSession, Depends(get_db)],
 ) -> BoardColumnRead:
     """Atualiza dados de uma coluna."""
-    column = await board_manager.update_column(session, column_id, data)
+    column = await board_manager.update_column(session, column_id, data, user_id=current_user.id)
     return BoardColumnRead.model_validate(column)
 
 

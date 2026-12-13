@@ -38,6 +38,11 @@
   const computedType = $derived(
     type === "password" ? (showPassword ? "text" : "password") : type,
   );
+
+  const errorId = $derived(error && id ? `${id}-erro` : undefined);
+  const describedBy = $derived(
+    errorId ?? (restProps as { "aria-describedby"?: string })["aria-describedby"],
+  );
 </script>
 
 <div class="flex flex-col gap-1.5 w-full {className}">
@@ -62,7 +67,7 @@
       {#if type === "password" && forgotPasswordHref}
         <a
           href={forgotPasswordHref}
-          class="text-xs font-semibold text-accent hover:underline transition-colors ml-auto"
+          class="text-xs font-semibold text-primary-text hover:underline transition-colors ml-auto"
         >
           {forgotPasswordLabel}
         </a>
@@ -80,9 +85,10 @@
         type={computedType}
         bind:value
         {required}
-        aria-invalid={!!error}
         class={type === "password" ? "pr-10" : ""}
         {...restProps}
+        aria-invalid={!!error}
+        aria-describedby={describedBy}
       />
 
       <!-- Botão de Visibilidade da Senha -->
@@ -143,6 +149,8 @@
   {#if error}
     <Typography
       variant="caption"
+      id={errorId}
+      role="alert"
       class="text-xs text-destructive flex items-center gap-1 font-medium transition-all duration-150"
     >
       <svg

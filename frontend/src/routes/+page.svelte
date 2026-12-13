@@ -160,22 +160,26 @@
 	{#if board}
 		<section class="project-overview" aria-labelledby="project-title">
 			<nav aria-label="Caminho do projeto" class="breadcrumb">
-				<span>‹</span> Projetos <b>/</b> <strong>{board.title}</strong>
+				<span>‹</span> <a href="/projetos">Projetos</a> <b>/</b> <strong>{board.title}</strong>
 			</nav>
-			<div class="project-details">
-				<div class="project-icon" aria-hidden="true">⌘</div>
-				<div>
-					<h1 id="project-title">{board.title}</h1>
-					<p>{board.description ?? 'Quadro de tarefas'}</p>
+			<div class="overview-row">
+				<div class="project-details">
+					<div class="project-icon" aria-hidden="true">⌘</div>
+					<div>
+						<h1 id="project-title">{board.title}</h1>
+						<p>{board.description ?? 'Quadro de tarefas'}</p>
+					</div>
 				</div>
-			</div>
-			<div class="project-progress" aria-label={`Progresso do projeto: ${progress}%`}>
-				<div class="progress"><i style={`width: ${progress}%`}></i></div>
-				<strong>{progress}%</strong>
-			</div>
-			<div class="work-hours">
-				<strong>{formatHours(totalOwnSeconds)}</strong>
-				<span>acumuladas via Companion</span>
+				<div class="project-meta">
+					<div class="project-progress" aria-label={`Progresso do projeto: ${progress}%`}>
+						<div class="progress"><i style={`width: ${progress}%`}></i></div>
+						<strong>{progress}%</strong>
+					</div>
+					<div class="work-hours">
+						<strong>{formatHours(totalOwnSeconds)}</strong>
+						<span>acumuladas via Companion</span>
+					</div>
+				</div>
 			</div>
 		</section>
 
@@ -407,31 +411,40 @@
 	}
 
 	.alert {
-		background: #3a1220;
-		color: #ffb3c0;
+		background: color-mix(in srgb, var(--destructive) 12%, transparent);
+		color: var(--destructive);
 	}
 
 	.notice {
-		background: #102a24;
-		color: #8fe3c8;
+		background: color-mix(in srgb, var(--green) 12%, transparent);
+		color: var(--green);
 	}
 
 	.project-overview {
 		position: relative;
 		min-height: 8.7rem;
 		box-sizing: border-box;
-		padding: 1.35rem 1.85rem 1.25rem;
+		padding: 1.5rem clamp(1rem, 5vw, 5rem) 1.25rem;
 		border-bottom: 1px solid var(--border);
-		background: #0d1026;
+		background: var(--card);
 	}
 
 	.breadcrumb {
 		display: flex;
 		align-items: center;
 		gap: 0.55rem;
-		color: #6f83a4;
-		font-size: 0.96rem;
+		color: var(--muted-foreground);
+		font-size: 0.82rem;
 		font-weight: 500;
+	}
+
+	.breadcrumb a {
+		color: var(--muted-foreground);
+		text-decoration: none;
+	}
+
+	.breadcrumb a:hover {
+		color: var(--foreground);
 	}
 
 	.breadcrumb span {
@@ -440,18 +453,27 @@
 	}
 
 	.breadcrumb b {
-		color: #536078;
+		color: var(--muted-foreground);
 	}
 
 	.breadcrumb strong {
 		color: var(--foreground);
 	}
 
+	.overview-row {
+		display: flex;
+		align-items: flex-end;
+		justify-content: space-between;
+		flex-wrap: wrap;
+		gap: 1rem 1.5rem;
+		margin-top: 1.1rem;
+	}
+
 	.project-details {
 		display: flex;
 		gap: 0.9rem;
 		align-items: center;
-		margin-top: 1.1rem;
+		min-width: 0;
 	}
 
 	.project-icon {
@@ -459,10 +481,10 @@
 		width: 2.8rem;
 		height: 2.8rem;
 		place-items: center;
-		border: 1px solid #3d3577;
+		border: 1px solid var(--border);
 		border-radius: 50%;
-		background: #201e4a;
-		color: #d6e95d;
+		background: var(--surface-soft);
+		color: var(--primary-text);
 		font-size: 1.65rem;
 		font-weight: 800;
 		transform: rotate(-14deg);
@@ -470,20 +492,24 @@
 
 	.project-details h1 {
 		margin: 0 0 0.15rem;
-		font: 800 1.15rem var(--app-font-display);
-		letter-spacing: -0.04em;
+		font: 700 clamp(1.35rem, 2.4vw, 1.6rem) var(--app-font-display);
+		letter-spacing: -0.035em;
 	}
 
 	.project-details p {
 		margin: 0;
-		color: #7085a7;
-		font-size: 0.77rem;
+		color: var(--muted-foreground);
+		font-size: 0.82rem;
+	}
+
+	.project-meta {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-end;
+		gap: 0.55rem;
 	}
 
 	.project-progress {
-		position: absolute;
-		right: 1.85rem;
-		bottom: 2.25rem;
 		display: flex;
 		align-items: center;
 		gap: 0.65rem;
@@ -494,58 +520,56 @@
 		height: 0.42rem;
 		overflow: hidden;
 		border-radius: 1rem;
-		background: #202744;
+		background: var(--surface-soft);
 	}
 
 	.progress i {
 		display: block;
 		height: 100%;
 		border-radius: inherit;
-		background: #7859ff;
+		background: var(--primary);
 		transition: width 0.2s ease;
 	}
 
 	.project-progress > strong {
-		color: #9073ff;
+		color: var(--primary-text);
 		font-size: 0.9rem;
 	}
 
 	.work-hours {
-		position: absolute;
-		bottom: 2.25rem;
-		left: 1.85rem;
 		display: grid;
 		gap: 0.1rem;
 		line-height: 1.05;
+		text-align: right;
 	}
 
 	.work-hours strong {
-		color: #fff;
-		font: 700 1rem var(--app-font-mono);
-		letter-spacing: 0.04em;
+		color: var(--foreground);
+		font: 700 0.95rem var(--app-font-display);
+		font-variant-numeric: tabular-nums;
 	}
 
 	.work-hours span {
-		color: #7085a7;
+		color: var(--muted-foreground);
 		font-size: 0.72rem;
 	}
 
 	.hours-panel {
 		display: grid;
 		gap: 0.5rem;
-		padding: 0 1.85rem 0.75rem;
+		padding: 0.9rem clamp(1rem, 5vw, 5rem) 0.75rem;
 	}
 
 	.hours-panel details {
-		border: 1px solid #232b47;
-		border-radius: 0.9rem;
-		background: #111730;
+		border: 1px solid var(--border);
+		border-radius: 0.5rem;
+		background: var(--card);
 		padding: 0.7rem 0.9rem;
 	}
 
 	.hours-panel summary {
 		cursor: pointer;
-		color: #cdd6f4;
+		color: var(--foreground);
 		font: 600 0.82rem var(--app-font-display);
 	}
 
@@ -565,17 +589,17 @@
 	}
 
 	.hours-panel li strong {
-		color: #fff;
+		color: var(--foreground);
 	}
 
 	.hours-panel li span {
-		color: #8b9bc0;
+		color: var(--muted-foreground);
 	}
 
 	.hours-panel li small,
 	.hours-empty,
 	.hours-total {
-		color: #7085a7;
+		color: var(--muted-foreground);
 		font-size: 0.75rem;
 	}
 
@@ -593,12 +617,12 @@
 	.hours-panel th,
 	.hours-panel td {
 		padding: 0.35rem 0;
-		border-bottom: 1px solid #232b47;
+		border-bottom: 1px solid var(--surface-soft);
 		text-align: left;
 	}
 
 	.hours-panel th {
-		color: #7085a7;
+		color: var(--muted-foreground);
 		font-weight: 500;
 	}
 
@@ -608,17 +632,12 @@
 
 	.board-scroll {
 		overflow-x: auto;
-		padding: 1.9rem 1.85rem;
+		padding: 1.75rem clamp(1rem, 5vw, 5rem);
 	}
 
 	.board {
 		display: grid;
 		gap: 1.25rem;
-	}
-
-	.kanban-column.in-progress {
-		border-color: #4a3d9b;
-		background: rgba(120, 89, 255, 0.06);
 	}
 
 	.sr-only {
@@ -636,38 +655,38 @@
 
 	.task-assignee select {
 		width: 100%;
-		border: 1px solid #2b3158;
+		border: 1px solid var(--border);
 		border-radius: 0.6rem;
 		padding: 0.35rem 0.5rem;
-		background: #151a35;
-		color: #b9c3dc;
+		background: var(--surface-soft);
+		color: var(--foreground);
 		font: 600 0.7rem var(--app-font-display);
 		outline: none;
 	}
 
 	.task-assignee select:focus-visible {
-		border-color: #7859ff;
+		border-color: var(--primary);
 		box-shadow: 0 0 0 2px rgba(120, 89, 255, 0.25);
 	}
 
 	.task-assignee-readonly {
 		margin: 0.2rem 0 0.5rem;
-		color: #8f9dbb;
+		color: var(--muted-foreground);
 		font-size: 0.72rem;
 	}
 
 	.kanban-column {
 		min-height: 43.8rem;
-		border: 1px solid #302766;
-		border-radius: 1.15rem;
-		background: rgba(10, 13, 32, 0.62);
+		border: 1px solid var(--border);
+		border-radius: 0.5rem;
+		background: color-mix(in srgb, var(--card) 88%, transparent);
 		transition: border-color 0.18s, background 0.18s;
 	}
 
 	.kanban-column.drop-active {
-		border-color: #7859ff;
+		border-color: var(--primary);
 		background: rgba(120, 89, 255, 0.12);
-		box-shadow: inset 0 0 0 1px #7859ff;
+		box-shadow: inset 0 0 0 1px var(--primary);
 	}
 
 	.column-heading {
@@ -688,12 +707,12 @@
 		width: 0.64rem;
 		height: 0.64rem;
 		border-radius: 50%;
-		background: #7064ff;
+		background: var(--primary);
 	}
 
 	.heading-name h2 {
 		margin: 0;
-		color: #fff;
+		color: var(--foreground);
 		font: 800 0.98rem var(--app-font-display);
 		letter-spacing: -0.02em;
 	}
@@ -704,8 +723,8 @@
 		height: 1.48rem;
 		place-items: center;
 		border-radius: 50%;
-		background: #1b2344;
-		color: #72809e;
+		background: var(--surface-soft);
+		color: var(--muted-foreground);
 		font-size: 0.73rem;
 	}
 
@@ -718,15 +737,15 @@
 		border-radius: 50%;
 		padding: 0;
 		background: transparent;
-		color: #71809d;
+		color: var(--muted-foreground);
 		cursor: pointer;
 		font-size: 1.3rem;
 		line-height: 1;
 	}
 
 	.add-card:hover {
-		color: #fff;
-		background: #1b2344;
+		color: var(--foreground);
+		background: var(--surface-soft);
 	}
 
 	.column-body {
@@ -741,9 +760,9 @@
 		box-sizing: border-box;
 		flex-direction: column;
 		padding: 1.05rem;
-		border: 1px solid #302766;
-		border-radius: 1.12rem;
-		background: #1d2342;
+		border: 1px solid var(--border);
+		border-radius: 0.5rem;
+		background: var(--card);
 		box-shadow: 0 10px 20px rgba(0, 0, 0, 0.07);
 		cursor: grab;
 		transition: opacity 0.15s, transform 0.15s;
@@ -767,7 +786,7 @@
 
 	.task-header h3 {
 		margin: 0 0 0.44rem;
-		color: #fff;
+		color: var(--foreground);
 		font: 700 0.94rem var(--app-font-display);
 		letter-spacing: -0.035em;
 	}
@@ -776,19 +795,19 @@
 		border: 0;
 		padding: 0;
 		background: transparent;
-		color: #71809d;
+		color: var(--muted-foreground);
 		cursor: pointer;
 		font-size: 1.1rem;
 		line-height: 1;
 	}
 
 	.task-delete button:hover {
-		color: #ff7b8a;
+		color: var(--destructive);
 	}
 
 	.task-description {
 		margin: 0 0 0.4rem;
-		color: #8c9ab6;
+		color: var(--muted-foreground);
 		font-size: 0.72rem;
 	}
 
@@ -797,7 +816,7 @@
 		gap: 0.68rem;
 		align-items: center;
 		margin-top: auto;
-		color: #71809d;
+		color: var(--muted-foreground);
 		font-size: 0.72rem;
 	}
 
@@ -806,25 +825,25 @@
 	}
 
 	.priority.low {
-		color: #21c99b;
+		color: var(--green);
 	}
 
 	.priority.medium {
-		color: #f3af1d;
+		color: var(--yellow);
 	}
 
 	.priority.high {
-		color: #fa535d;
+		color: var(--destructive);
 	}
 
 	.priority.urgent {
-		color: #ff7ad9;
+		color: var(--primary-text);
 	}
 
 	.column-empty {
 		margin: 0;
 		padding: 0.75rem;
-		color: #71809d;
+		color: var(--muted-foreground);
 		font-size: 0.8rem;
 	}
 
@@ -844,7 +863,7 @@
 
 	.empty-state p {
 		margin: 0;
-		color: #71809d;
+		color: var(--muted-foreground);
 	}
 
 	.modal-backdrop {
@@ -867,10 +886,10 @@
 		box-sizing: border-box;
 		overflow-y: auto;
 		transform: translate(-50%, -50%);
-		border: 1px solid #332777;
-		border-radius: 1.15rem;
+		border: 1px solid var(--border);
+		border-radius: 0.5rem;
 		padding: 1.85rem;
-		background: #10142d;
+		background: var(--card);
 		color: var(--foreground);
 		box-shadow: 0 24px 70px rgba(0, 0, 0, 0.6);
 	}
@@ -896,7 +915,7 @@
 		border: 0;
 		padding: 0;
 		background: transparent;
-		color: #71809d;
+		color: var(--muted-foreground);
 		cursor: pointer;
 		font-size: 1.55rem;
 		line-height: 1;
@@ -905,7 +924,7 @@
 	.field {
 		display: grid;
 		gap: 0.5rem;
-		color: #f3f4fb;
+		color: var(--foreground);
 		font-size: 0.78rem;
 		font-weight: 700;
 	}
@@ -915,7 +934,7 @@
 	}
 
 	.field b {
-		color: #ff5b68;
+		color: var(--destructive);
 	}
 
 	.field input,
@@ -923,10 +942,10 @@
 	.field select {
 		width: 100%;
 		box-sizing: border-box;
-		border: 1px solid #2b2660;
+		border: 1px solid var(--border);
 		border-radius: 0.95rem;
 		padding: 0.72rem 0.92rem;
-		background: #161d30;
+		background: var(--card);
 		color: var(--foreground);
 		font: 500 0.9rem var(--app-font-display);
 		outline: none;
@@ -938,7 +957,7 @@
 
 	.form-error {
 		margin: 0 0 1rem;
-		color: #ff7b8a;
+		color: var(--destructive);
 		font-size: 0.82rem;
 	}
 
@@ -957,29 +976,26 @@
 	}
 
 	.task-form .cancel {
-		background: #1b2344;
-		color: #c3cbe0;
+		background: var(--surface-soft);
+		color: var(--foreground);
 	}
 
 	.task-form .create {
-		background: #7859ff;
-		color: #fff;
+		background: var(--primary);
+		color: var(--primary-foreground);
 	}
 
 	@media (max-width: 780px) {
 		.project-overview {
-			min-height: 17rem;
 			padding: 1.15rem;
 		}
 
-		.project-progress {
-			right: 1.15rem;
-			bottom: 1.2rem;
+		.project-meta {
+			align-items: flex-start;
 		}
 
 		.work-hours {
-			position: static;
-			margin-top: 1.1rem;
+			text-align: left;
 		}
 
 		.hours-panel {

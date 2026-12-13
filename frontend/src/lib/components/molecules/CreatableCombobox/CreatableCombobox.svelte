@@ -12,7 +12,9 @@
 		initialOptions?: CatalogOption[];
 		placeholder?: string;
 		description?: string;
+		error?: string;
 		required?: boolean;
+		allowCreate?: boolean;
 	};
 
 	let {
@@ -26,7 +28,9 @@
 		initialOptions = [],
 		placeholder = '',
 		description,
-		required = false
+		error,
+		required = false,
+		allowCreate = true
 	}: Props = $props();
 
 	let searchResults = $state<CatalogOption[]>([]);
@@ -43,7 +47,9 @@
 	const hasExactOption = $derived(
 		options.some((option) => option.name.trim().toLocaleLowerCase('pt-BR') === normalizedValue)
 	);
-	const canCreate = $derived(normalizedValue.length >= 2 && !hasExactOption && !loading);
+	const canCreate = $derived(
+		allowCreate && normalizedValue.length >= 2 && !hasExactOption && !loading
+	);
 
 	$effect(() => {
 		const query = value.trim();
@@ -146,8 +152,8 @@
 		aria-expanded={open}
 		aria-controls={listboxId}
 		aria-activedescendant={open && activeIndex >= 0 ? `${id}-option-${activeIndex}` : undefined}
-		aria-describedby={description || searchError ? helpId : undefined}
-		aria-invalid={searchError ? 'true' : undefined}
+		aria-describedby={error || description || searchError ? helpId : undefined}
+		aria-invalid={error || searchError ? 'true' : undefined}
 		{placeholder}
 		{required}
 		value={value}
@@ -161,10 +167,10 @@
 		{loading ? '...' : '⌄'}
 	</span>
 
-	{#if open && (loading || options.length || canCreate || searchError)}
+	{#if open && (loading || options.length || canCreate || searchError || !allowCreate)}
 		<div id={listboxId} role="listbox" class="absolute top-full z-30 mt-1 max-h-60 w-full overflow-auto rounded-lg border border-border bg-card p-1 shadow-2xl">
 			{#if loading}
-				<p class="px-3 py-2 text-sm text-muted" role="status">Buscando...</p>
+				<p class="px-3 py-2 text-sm text-muted-foreground" role="status">Buscando...</p>
 			{:else}
 				{#each options as option, index (option.id)}
 					<button
@@ -190,16 +196,25 @@
 						class={`flex w-full flex-col rounded-md px-3 py-2 text-left text-sm text-cyan-200 transition-colors hover:bg-cyan-400/10 ${activeIndex === options.length ? '!bg-cyan-400/15' : ''}`}
 					>
 						<span>Adicionar “{value.trim()}”</span>
-						<span class="text-xs text-muted">O nome será revisado pela UniLaunch.</span>
+						<span class="text-xs text-muted-foreground">O nome será revisado pela UniLaunch.</span>
 					</button>
+				{:else if !options.length && !loading}
+					<p class="px-3 py-2 text-sm text-muted-foreground" role="status">
+						Nenhum resultado encontrado.
+					</p>
 				{/if}
 			{/if}
 		</div>
 	{/if}
 
-	{#if description || searchError}
-		<p id={helpId} class:text-destructive={searchError} class="text-xs text-muted-foreground" aria-live="polite">
-			{searchError || description}
+	{#if error || description || searchError}
+		<p
+			id={helpId}
+			class:text-destructive={Boolean(error || searchError)}
+			class="text-xs text-muted-foreground"
+			aria-live="polite"
+		>
+			{error || searchError || description}
 		</p>
 	{/if}
 </div>

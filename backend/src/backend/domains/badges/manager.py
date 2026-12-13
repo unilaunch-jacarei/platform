@@ -26,6 +26,7 @@ from backend.domains.badges.signing import BadgeSigner, canonical_payload, paylo
 from backend.domains.boards.dependencies import get_user_board_role, has_board_role
 from backend.domains.boards.models import Board, BoardMember, BoardRole
 from backend.domains.companion.manager import companion_manager
+from backend.domains.notificacoes.service import notificar_conquista
 from backend.domains.social.models import PostEventType
 from backend.domains.social.service import create_activity_post
 from backend.domains.usuarios.models import User
@@ -158,6 +159,12 @@ class BadgeManager:
                 content=f"Conquistou a badge “{badge.name}”.",
                 project_id=badge.board_id,
             )
+            await notificar_conquista(
+                session,
+                award_id=award.id,
+                recipient_id=target.id,
+                actor_id=awarded_by_id,
+            )
             await session.commit()
         except IntegrityError:
             await session.rollback()
@@ -261,6 +268,12 @@ class BadgeManager:
                         user_id=user.id,
                         content=f"Conquistou a badge “{badge.name}”.",
                         project_id=badge.board_id,
+                    )
+                    await notificar_conquista(
+                        session,
+                        award_id=award.id,
+                        recipient_id=user.id,
+                        actor_id=None,
                     )
                 await session.commit()
                 rows = (await session.execute(catalog)).all()

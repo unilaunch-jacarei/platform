@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import uuid
+from datetime import UTC, datetime
 
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -25,6 +26,10 @@ from backend.domains.boards.schemas import (
     BoardUpdate,
     TaskCreate,
     TaskUpdate,
+)
+from backend.domains.notificacoes.service import (
+    notificar_tarefa_atribuida,
+    notificar_tarefa_concluida,
 )
 from backend.domains.social.models import PostEventType
 from backend.domains.social.service import create_activity_post
@@ -130,7 +135,11 @@ class BoardManager:
         return reloaded
 
     async def update_column(
-        self, session: AsyncSession, column_id: uuid.UUID, data: BoardColumnUpdate
+        self,
+        session: AsyncSession,
+        column_id: uuid.UUID,
+        data: BoardColumnUpdate,
+        user_id: uuid.UUID | None = None,
     ) -> BoardColumn:
         """Atualiza as propriedades de uma coluna existente."""
         column = await session.scalar(
@@ -142,8 +151,35 @@ class BoardManager:
             raise NotFoundError("Coluna não encontrada")
 
         update_data = data.model_dump(exclude_unset=True)
+        previous_status = column.status
         for key, value in update_data.items():
             setattr(column, key, value)
+
+        new_status = update_data.get("status")
+        concluidas: list[uuid.UUID] = []
+        if new_status is not None and new_status != previous_status:
+            if new_status == BoardColumnStatus.DONE:
+                concluidas = [task.id for task in column.tasks if task.completed_at is None]
+                await session.execute(
+                    update(Task)
+                    .where(Task.column_id == column.id, Task.completed_at.is_(None))
+                    .values(completed_at=datetime.now(UTC))
+                )
+            else:
+                await session.execute(
+                    update(Task).where(Task.column_id == column.id).values(completed_at=None)
+                )
+
+        if user_id is not None and concluidas:
+            recipients = await self._board_owners_and_admins(session, column.board_id)
+            for task_id in concluidas:
+                await notificar_tarefa_concluida(
+                    session,
+                    task_id=task_id,
+                    board_id=column.board_id,
+                    recipients=recipients,
+                    actor_id=user_id,
+                )
 
         await session.commit()
         reloaded = await session.scalar(
@@ -174,6 +210,8 @@ class BoardManager:
             raise NotFoundError("Coluna de destino não encontrada")
 
         task = Task(**data.model_dump())
+        if column.status == BoardColumnStatus.DONE:
+            task.completed_at = datetime.now(UTC)
         session.add(task)
         await session.flush()
 
@@ -187,6 +225,24 @@ class BoardManager:
         )
         session.add(audit)
 
+        if task.assignee_id is not None:
+            await notificar_tarefa_atribuida(
+                session,
+                task_id=task.id,
+                board_id=column.board_id,
+                recipient_id=task.assignee_id,
+                actor_id=user_id,
+            )
+
+        if column.status == BoardColumnStatus.DONE:
+            await notificar_tarefa_concluida(
+                session,
+                task_id=task.id,
+                board_id=column.board_id,
+                recipients=await self._board_owners_and_admins(session, column.board_id),
+                actor_id=user_id,
+            )
+
         await session.commit()
         await session.refresh(task)
         return task
@@ -199,6 +255,10 @@ class BoardManager:
         if task is None:
             raise NotFoundError("Tarefa não encontrada")
 
+        board_id = await session.scalar(
+            select(BoardColumn.board_id).where(BoardColumn.id == task.column_id)
+        )
+        previous_assignee_id = task.assignee_id
         update_data = data.model_dump(exclude_unset=True)
         changes_list = []
         completed_board_id: uuid.UUID | None = None
@@ -223,10 +283,18 @@ class BoardManager:
                 and target_column.status == BoardColumnStatus.DONE
             ):
                 completed_board_id = target_column.board_id
+                update_data["completed_at"] = datetime.now(UTC)
+            elif (
+                source_column.status == BoardColumnStatus.DONE
+                and target_column.status != BoardColumnStatus.DONE
+            ):
+                update_data["completed_at"] = None
             changes_list.append(f"Movida para coluna {target_column.name}")
 
         for key, value in update_data.items():
-            if getattr(task, key) != value:
+            if key == "completed_at":
+                setattr(task, key, value)
+            elif getattr(task, key) != value:
                 changes_list.append(f"Alterado {key} de '{getattr(task, key)}' para '{value}'")
                 setattr(task, key, value)
 
@@ -249,10 +317,49 @@ class BoardManager:
                 content=f"Concluiu a tarefa “{task.title}”.",
                 project_id=completed_board_id,
             )
+            await notificar_tarefa_concluida(
+                session,
+                task_id=task.id,
+                board_id=completed_board_id,
+                recipients=await self._board_owners_and_admins(session, completed_board_id),
+                actor_id=user_id,
+            )
+
+        new_assignee_id = update_data.get("assignee_id")
+        if (
+            new_assignee_id is not None
+            and new_assignee_id != previous_assignee_id
+            and board_id is not None
+        ):
+            await notificar_tarefa_atribuida(
+                session,
+                task_id=task.id,
+                board_id=board_id,
+                recipient_id=new_assignee_id,
+                actor_id=user_id,
+            )
 
         await session.commit()
         await session.refresh(task)
         return task
+
+    @staticmethod
+    async def _board_owners_and_admins(
+        session: AsyncSession, board_id: uuid.UUID
+    ) -> set[uuid.UUID]:
+        """Destinatários da conclusão de tarefa: dono e administradores do quadro."""
+        owner_id = await session.scalar(select(Board.owner_id).where(Board.id == board_id))
+        recipients = set(
+            await session.scalars(
+                select(BoardMember.user_id).where(
+                    BoardMember.board_id == board_id,
+                    BoardMember.role.in_((BoardRole.OWNER, BoardRole.ADMIN)),
+                )
+            )
+        )
+        if owner_id is not None:
+            recipients.add(owner_id)
+        return recipients
 
     async def delete_task(
         self, session: AsyncSession, task_id: uuid.UUID, user_id: uuid.UUID
