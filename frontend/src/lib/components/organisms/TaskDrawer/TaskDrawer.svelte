@@ -4,7 +4,12 @@
 	import ImagemDePerfil from '#lib/components/molecules/ImagemDePerfil/ImagemDePerfil.svelte';
 	import TaskActivity from '#lib/components/organisms/TaskActivity/TaskActivity.svelte';
 	import TaskConversation from '#lib/components/organisms/TaskConversation/TaskConversation.svelte';
-	import type { HomeColumn, HomeMember, HomePriority } from '#lib/boards.ts';
+	import {
+		PRIORITY_LABELS,
+		PRIORITY_OPTIONS,
+		type HomeColumn,
+		type HomeMember
+	} from '#lib/boards.ts';
 	import { fetchMarkdownPreview } from '#lib/markdown.ts';
 	import { authorDisplayName } from '#lib/social.ts';
 	import { fetchTaskDetail, updateTask } from '#lib/task-api.ts';
@@ -44,20 +49,6 @@
 		onSaved: (task: TaskMutation) => void;
 	} = $props();
 
-	const priorityLabels: Record<HomePriority, string> = {
-		low: 'Baixa',
-		medium: 'Média',
-		high: 'Alta',
-		urgent: 'Urgente'
-	};
-
-	const priorityOptions: { value: HomePriority; label: string }[] = [
-		{ value: 'low', label: 'Baixa' },
-		{ value: 'medium', label: 'Média' },
-		{ value: 'high', label: 'Alta' },
-		{ value: 'urgent', label: 'Urgente' }
-	];
-
 	let dialog = $state<HTMLDialogElement | null>(null);
 	let status = $state<'loading' | 'ready' | 'error'>('loading');
 	let detail = $state<TaskDetail | null>(null);
@@ -72,15 +63,7 @@
 	let previewTimer: ReturnType<typeof setTimeout> | null = null;
 	let previewSequence = 0;
 
-	let assigneeName = $derived(
-		detail?.assignee
-			? authorDisplayName({
-					id: detail.assignee.id,
-					nome: detail.assignee.nome ?? '',
-					email: detail.assignee.email
-				})
-			: null
-	);
+	let assigneeName = $derived(detail?.assignee ? authorDisplayName(detail.assignee) : null);
 
 	function showModal(element: HTMLDialogElement) {
 		element.showModal();
@@ -204,10 +187,6 @@
 		editing = false;
 		saveNotice = 'Alterações salvas.';
 		onSaved(task);
-	}
-
-	function memberLabel(member: HomeMember) {
-		return member.nome || member.email;
 	}
 
 	onMount(() => {
@@ -356,7 +335,7 @@
 								<select id="task-edit-assignee" bind:value={formValues.assignee_id}>
 									<option value="">Sem responsável</option>
 									{#each members as member (member.user_id)}
-										<option value={member.user_id}>{memberLabel(member)}</option>
+										<option value={member.user_id}>{authorDisplayName(member)}</option>
 									{/each}
 								</select>
 							</div>
@@ -364,7 +343,7 @@
 							<div class="edit-field">
 								<label for="task-edit-priority">Prioridade</label>
 								<select id="task-edit-priority" bind:value={formValues.priority}>
-									{#each priorityOptions as option (option.value)}
+									{#each PRIORITY_OPTIONS as option (option.value)}
 										<option value={option.value}>{option.label}</option>
 									{/each}
 								</select>
@@ -453,7 +432,7 @@
 							<dt>Prioridade</dt>
 							<dd>
 								<span class="priority {detail.priority}">
-									⚑ {priorityLabels[detail.priority]}
+									⚑ {PRIORITY_LABELS[detail.priority]}
 								</span>
 							</dd>
 						</div>

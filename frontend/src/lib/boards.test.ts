@@ -3,9 +3,26 @@ import {
 	boardProgress,
 	canPublishInProject,
 	parseBoard,
+	PRIORITY_LABELS,
+	PRIORITY_OPTIONS,
 	resolveDeepLinkTask,
 	type HomeBoard
 } from './boards';
+
+test('expõe os rótulos de prioridade num único lugar', () => {
+	expect(PRIORITY_LABELS).toEqual({
+		low: 'Baixa',
+		medium: 'Média',
+		high: 'Alta',
+		urgent: 'Urgente'
+	});
+	expect(PRIORITY_OPTIONS).toEqual([
+		{ value: 'low', label: 'Baixa' },
+		{ value: 'medium', label: 'Média' },
+		{ value: 'high', label: 'Alta' },
+		{ value: 'urgent', label: 'Urgente' }
+	]);
+});
 
 test('calcula o progresso pelo status de todas as colunas', () => {
 	const board = parseBoard({

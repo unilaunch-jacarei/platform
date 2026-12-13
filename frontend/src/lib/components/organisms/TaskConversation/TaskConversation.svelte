@@ -66,11 +66,7 @@
 	const mentionOptions = $derived<MentionOption[]>(
 		boardMembers.map((member) => ({
 			id: member.user_id,
-			name: authorDisplayName({
-				id: member.user_id,
-				nome: member.nome ?? '',
-				email: member.email
-			})
+			name: authorDisplayName(member)
 		}))
 	);
 	const suggestions = $derived(

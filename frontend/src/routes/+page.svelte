@@ -3,32 +3,21 @@
 	import { replaceState } from '$app/navigation';
 	import {
 		boardProgress,
+		PRIORITY_LABELS,
+		PRIORITY_OPTIONS,
 		type HomeBoard,
 		type HomePriority as Priority
 	} from '#lib/boards.ts';
 	import ImagemDePerfil from '#lib/components/molecules/ImagemDePerfil/ImagemDePerfil.svelte';
 	import TaskDrawer from '#lib/components/organisms/TaskDrawer/TaskDrawer.svelte';
 	import { formatHours } from '#lib/hours.ts';
+	import { authorDisplayName } from '#lib/social.ts';
 	import { applyTaskChange } from '#lib/task-edit.ts';
 	import type { TaskMutation } from '#lib/task-detail.ts';
 	import { tick, untrack } from 'svelte';
 	import type { ActionData, PageData } from './$types';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
-
-	const priorityLabels: Record<Priority, string> = {
-		low: 'Baixa',
-		medium: 'Média',
-		high: 'Alta',
-		urgent: 'Urgente'
-	};
-
-	const priorityOptions: { value: Priority; label: string }[] = [
-		{ value: 'low', label: 'Baixa' },
-		{ value: 'medium', label: 'Média' },
-		{ value: 'high', label: 'Alta' },
-		{ value: 'urgent', label: 'Urgente' }
-	];
 
 	let board = $state<HomeBoard | null>(untrack(() => data.board));
 	$effect(() => {
@@ -95,10 +84,6 @@
 		newTaskAssignee = '';
 		newTaskPriority = 'medium';
 		isModalOpen = true;
-	}
-
-	function memberLabel(member: { email: string; nome: string | null }) {
-		return member.nome || member.email;
 	}
 
 	function memberFor(userId: string | null) {
@@ -353,7 +338,7 @@
 												>
 													<option value="">Sem responsável</option>
 													{#each members as member (member.user_id)}
-														<option value={member.user_id}>{memberLabel(member)}</option>
+														<option value={member.user_id}>{authorDisplayName(member)}</option>
 													{/each}
 												</select>
 											</label>
@@ -369,12 +354,12 @@
 													classe="h-full w-full"
 												/>
 											</span>
-											{memberLabel(responsavel)}
+											{authorDisplayName(responsavel)}
 										</p>
 									{/if}
 									<div class="task-meta">
 										<span class={`priority ${priorityClass(task.priority)}`}>
-											⚑ {priorityLabels[task.priority]}
+											⚑ {PRIORITY_LABELS[task.priority]}
 										</span>
 										{#if formatDueDate(task.due_date)}
 											<span>◷ {formatDueDate(task.due_date)}</span>
@@ -448,7 +433,7 @@
 			<label class="field full">
 				<span>Prioridade</span>
 				<select name="priority" bind:value={newTaskPriority}>
-					{#each priorityOptions as option (option.value)}
+					{#each PRIORITY_OPTIONS as option (option.value)}
 						<option value={option.value}>{option.label}</option>
 					{/each}
 				</select>
@@ -458,7 +443,7 @@
 				<select name="assignee_id" bind:value={newTaskAssignee}>
 					<option value="">Sem responsável</option>
 					{#each members as member (member.user_id)}
-						<option value={member.user_id}>{memberLabel(member)}</option>
+						<option value={member.user_id}>{authorDisplayName(member)}</option>
 					{/each}
 				</select>
 			</label>

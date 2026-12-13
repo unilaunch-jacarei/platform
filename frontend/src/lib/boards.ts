@@ -41,6 +41,20 @@ export type HomeBoard = {
 	members: HomeMember[];
 };
 
+export const PRIORITY_LABELS: Record<HomePriority, string> = {
+	low: 'Baixa',
+	medium: 'Média',
+	high: 'Alta',
+	urgent: 'Urgente'
+};
+
+export const PRIORITY_OPTIONS: readonly { value: HomePriority; label: string }[] = [
+	{ value: 'low', label: PRIORITY_LABELS.low },
+	{ value: 'medium', label: PRIORITY_LABELS.medium },
+	{ value: 'high', label: PRIORITY_LABELS.high },
+	{ value: 'urgent', label: PRIORITY_LABELS.urgent }
+];
+
 const PRIORITIES: HomePriority[] = ['low', 'medium', 'high', 'urgent'];
 const COLUMN_STATUSES: HomeColumnStatus[] = ['backlog', 'in_progress', 'review', 'done'];
 const MEMBER_ROLES = ['owner', 'admin', 'member', 'viewer'] as const;

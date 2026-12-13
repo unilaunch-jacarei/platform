@@ -11,8 +11,12 @@ export type FeedAuthor = {
 	imagem: ImagemDePerfil | null;
 };
 
-/** Identidade exibida ao lado do conteúdo; a sessão e as Notificações não carregam a foto. */
-export type AuthorIdentity = Pick<FeedAuthor, 'id' | 'nome' | 'email'>;
+/** Identidade exibida ao lado do conteúdo; o Nome é nulo para membro sem nome. */
+export type AuthorIdentity = {
+	id: string;
+	nome: string | null;
+	email: string;
+};
 
 export type FeedProject = {
 	id: string;
@@ -146,11 +150,11 @@ export function postTypeLabel(type: PostType): string {
 }
 
 export function authorDisplayName(author: AuthorIdentity): string {
-	return author.nome.trim() || author.email.trim() || 'Pessoa da comunidade';
+	return (author.nome ?? '').trim() || author.email.trim() || 'Pessoa da comunidade';
 }
 
 export function authorInitial(author: AuthorIdentity): string {
-	const source = author.nome.trim() || author.email.trim();
+	const source = (author.nome ?? '').trim() || author.email.trim();
 	return source ? source.charAt(0).toLocaleUpperCase('pt-BR') : '?';
 }
 
@@ -285,7 +289,12 @@ export function createOptimisticComment(input: OptimisticCommentInput): CommentI
 		post_id: input.postId,
 		parent_id: input.parentId,
 		content: input.content,
-		author: { ...input.author, imagem: null },
+		author: {
+			id: input.author.id,
+			nome: input.author.nome ?? '',
+			email: input.author.email,
+			imagem: null
+		},
 		likes_count: 0,
 		liked: false,
 		is_own: true,
