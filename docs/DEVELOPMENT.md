@@ -34,6 +34,9 @@ SCREENSHOT_DIR=var/screenshots
 SCREENSHOT_ENCRYPTION_KEY=dW5pbGF1bmNoLWRldi1zY3JlZW5zaG90LWtleS0zMmI=
 SCREENSHOT_MAX_BYTES=8388608
 WORK_SESSION_STALE_SECONDS=300
+
+# Variantes WebP da imagem de perfil (armazenamento local)
+PROFILE_IMAGE_DIR=var/imagens-de-perfil
 ```
 
 A chave acima é **somente para desenvolvimento**. Em staging e produção gere uma chave própria:

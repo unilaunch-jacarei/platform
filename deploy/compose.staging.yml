@@ -32,6 +32,7 @@ services:
       SCREENSHOT_DIR: /var/lib/platform/screenshots
       SCREENSHOT_ENCRYPTION_KEY: ${SCREENSHOT_ENCRYPTION_KEY:?Defina SCREENSHOT_ENCRYPTION_KEY, base64 de 32 bytes}
       SCREENSHOT_MAX_BYTES: ${SCREENSHOT_MAX_BYTES:-8388608}
+      PROFILE_IMAGE_DIR: /var/lib/platform/imagens-de-perfil
       WORK_SESSION_STALE_SECONDS: ${WORK_SESSION_STALE_SECONDS:-300}
       BIND_ADDR: 0.0.0.0:8000
       ENVIRONMENT: staging
@@ -44,6 +45,7 @@ services:
       SMTP_STARTTLS: ${SMTP_STARTTLS:-true}
     volumes:
       - staging_screenshots:/var/lib/platform/screenshots
+      - staging_profile_images:/var/lib/platform/imagens-de-perfil
     expose:
       - "8000"
     networks:
@@ -66,6 +68,7 @@ services:
       HOST: 0.0.0.0
       PORT: 3000
       NODE_ENV: production
+      BODY_SIZE_LIMIT: 3M
     ports:
       - "${STAGING_PORT:-5173}:3000"
     networks:
@@ -82,3 +85,4 @@ networks:
 
 volumes:
   staging_screenshots:
+  staging_profile_images:

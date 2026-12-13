@@ -20,6 +20,7 @@ dependencies = [
     "slowapi>=0.1.10",
     "sqlalchemy>=2.0.30",
     "uvicorn[standard]>=0.30.0",
+    "pillow>=13.0.0",
 ]
 
 [project.scripts]

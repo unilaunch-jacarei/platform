@@ -30,6 +30,10 @@ class User(SQLAlchemyBaseUserTableUUID, Base):
     )
     semestre: Mapped[int | None] = mapped_column(Integer, nullable=True)
     bio: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    imagem_id: Mapped[uuid.UUID | None] = mapped_column(GUID(), nullable=True)
+    imagem_atualizada_em: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )

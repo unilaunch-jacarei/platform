@@ -1,5 +1,15 @@
 import { expect, test } from 'bun:test';
-import { lerValoresPerfil, parsePerfil, payloadPerfil, validarPerfil } from './perfil';
+import {
+	imagemDePerfilSrcset,
+	imagemDePerfilUrl,
+	lerValoresPerfil,
+	MAX_IMAGEM_BYTES,
+	parsePerfil,
+	payloadPerfil,
+	recorteQuadrado,
+	validarImagemDePerfil,
+	validarPerfil
+} from './perfil';
 
 test('lê o Perfil completo com curso e dados acadêmicos', () => {
 	const perfil = parsePerfil({
@@ -31,7 +41,8 @@ test('trata curso nulo e campos ausentes como dados acadêmicos vazios', () => {
 		email: 'ana@example.com',
 		curso: null,
 		semestre: null,
-		bio: null
+		bio: null,
+		imagem: null
 	});
 });
 
@@ -116,4 +127,47 @@ test('aceita formulário válido e converte vazios em nulos', () => {
 	expect(
 		payloadPerfil({ nome: 'Ana', curso_id: '', curso_nome: '', semestre: '', bio: '' })
 	).toEqual({ nome: 'Ana', curso_id: null, semestre: null, bio: null });
+});
+
+test('lê a versão da imagem de perfil e ignora versão ausente ou vazia', () => {
+	expect(
+		parsePerfil({
+			id: 'u1',
+			email: 'ana@example.com',
+			imagem: { versao: 'abc-123', atualizado_em: '2026-12-13T10:00:00Z' }
+		})?.imagem
+	).toEqual({ versao: 'abc-123' });
+	expect(parsePerfil({ id: 'u1', email: 'ana@example.com', imagem: { versao: '' } })?.imagem).toBeNull();
+	expect(parsePerfil({ id: 'u1', email: 'ana@example.com', imagem: 'foto.png' })?.imagem).toBeNull();
+});
+
+test('monta a URL da variante pela versão e pelo tamanho', () => {
+	expect(imagemDePerfilUrl('abc 123', 64)).toBe('/api/perfil/imagem/64?v=abc%20123');
+	expect(imagemDePerfilUrl('abc-123', 512)).toBe('/api/perfil/imagem/512?v=abc-123');
+	expect(imagemDePerfilSrcset('abc-123')).toBe(
+		'/api/perfil/imagem/64?v=abc-123 64w, /api/perfil/imagem/128?v=abc-123 128w, /api/perfil/imagem/512?v=abc-123 512w'
+	);
+});
+
+test('valida formato e tamanho da imagem antes do envio', () => {
+	expect(validarImagemDePerfil(null)).toBe('Escolha uma imagem.');
+	expect(validarImagemDePerfil({ type: 'image/gif', size: 1024 })).toBe(
+		'Envie uma imagem JPEG, PNG ou WebP.'
+	);
+	expect(validarImagemDePerfil({ type: 'image/png', size: MAX_IMAGEM_BYTES + 1 })).toBe(
+		'A imagem deve ter no máximo 2 MB.'
+	);
+	expect(validarImagemDePerfil({ type: 'image/png', size: 0 })).toBe('O arquivo está vazio.');
+	for (const type of ['image/jpeg', 'image/png', 'image/webp', 'IMAGE/PNG']) {
+		expect(validarImagemDePerfil({ type, size: 1024 })).toBeNull();
+	}
+	expect(validarImagemDePerfil({ type: 'image/webp', size: MAX_IMAGEM_BYTES })).toBeNull();
+});
+
+test('recorta o quadrado central de uma imagem em paisagem ou retrato', () => {
+	expect(recorteQuadrado(300, 100)).toEqual({ x: 100, y: 0, lado: 100 });
+	expect(recorteQuadrado(100, 300)).toEqual({ x: 0, y: 100, lado: 100 });
+	expect(recorteQuadrado(200, 200)).toEqual({ x: 0, y: 0, lado: 200 });
+	expect(recorteQuadrado(0, 100)).toEqual({ x: 0, y: 0, lado: 0 });
+	expect(recorteQuadrado(Number.NaN, 100)).toEqual({ x: 0, y: 0, lado: 0 });
 });
