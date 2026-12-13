@@ -95,3 +95,33 @@ conversa, a variante carregada e a decoratividade.
 6. Alterne o tema e repita os passos 1–2. Esperado: a foto e a inicial recortada
    em círculo seguem legíveis, com contraste no anel e no texto. Evidência:
    capturas do card e do comentário nos dois temas.
+
+### 7. Kanban e Notificações (ticket #159)
+
+Complementa `backend/tests/test_identidade_imagem.py` e os parsers de
+`boards.test.ts`, `task-detail.test.ts`, `task-comments.test.ts` e
+`notificacoes.test.ts`: aqui ficam a foto percebida no **Cartão**, no drawer, nos
+**Comentários de tarefa** e nas **Notificações**, a variante carregada e a
+decoratividade.
+
+1. Abra um **Quadro** com um responsável que tem foto. Esperado: o **Cartão**
+   mostra a foto circular ao lado do seletor de responsável; a variante pedida é
+   a de 64 px.
+2. Abra o **Cartão** e confira o bloco “Responsável”. Esperado: foto e **Nome**
+   visíveis, variante de 128 px.
+3. Comente na **Tarefa** com duas contas que têm foto. Esperado: cada
+   **Comentário de tarefa** mostra a foto do **Autor** (128 px), com o **Nome**
+   ao lado.
+4. Traga as Notificações de alguém que tem foto e abra `/notificacoes`.
+   Esperado: o item mostra a foto do **autor da ação** na variante de 64 px; sem
+   foto, a inicial; sem **autor da ação**, o selo do sistema.
+5. Remova a foto de um dos autores e recarregue o **Quadro** e as
+   **Notificações**. Esperado: a inicial do **Nome** aparece no cartão, no drawer
+   e no comentário; com **Nome** e e-mail vazios, aparece `?`.
+6. Com o leitor de tela, confirme que a foto é decorativa nos quatro lugares (o
+   **Nome** aparece uma vez no seletor, no bloco do responsável, no cabeçalho do
+   comentário e no cabeçalho da **Notificação**) e que nada novo entra na ordem
+   de tabulação.
+7. Alterne o tema e repita os passos 1–4. Esperado: a foto e a inicial circular
+   seguem legíveis nos dois temas. Evidência: capturas do cartão, do drawer, do
+   comentário e do item de Notificação nos dois temas.
