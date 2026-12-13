@@ -40,11 +40,13 @@ _markdown.disable("image")
 
 
 def render_markdown(text: str | None) -> str | None:
-    """Converte markdown em HTML sanitizado; texto vazio vira `None`."""
+    """Converte markdown em HTML sanitizado; texto vazio vira `None`.
+
+    O limite de tamanho é validado na escrita: um texto legado acima dele
+    continua sendo lido em vez de derrubar a leitura.
+    """
     if text is None:
         return None
-    if len(text) > MAX_MARKDOWN_LENGTH:
-        raise ValueError("O texto pode ter no máximo 20.000 caracteres.")
     if not text.strip():
         return None
 

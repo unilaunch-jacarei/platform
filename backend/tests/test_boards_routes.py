@@ -936,6 +936,37 @@ async def test_task_description_refuses_more_than_20000_characters(board_client:
 
 
 @pytest.mark.asyncio
+async def test_descricao_legada_acima_do_limite_continua_legivel(board_client: AsyncClient):
+    from backend.domains.boards.models import Task
+
+    token = await register_user_token(board_client, "legacy-owner@example.com")
+    headers = {"Authorization": f"Bearer {token}"}
+
+    board = await board_client.post(
+        "/api/v1/boards", headers=headers, json={"title": "Descrição legada"}
+    )
+    assert board.status_code == 201
+    column_id = board.json()["columns"][0]["id"]
+    created = await board_client.post(
+        "/api/v1/boards/tasks",
+        headers=headers,
+        json={"column_id": column_id, "title": "Antes do limite"},
+    )
+    assert created.status_code == 201, created.text
+
+    async with board_client.board_session_factory() as session:
+        task = await session.get(Task, uuid.UUID(created.json()["id"]))
+        task.description = "**antiga** " + "a" * 20_001
+        await session.commit()
+
+    response = await board_client.get(
+        f"/api/v1/boards/tasks/{created.json()['id']}", headers=headers
+    )
+    assert response.status_code == 200, response.text
+    assert "<strong>antiga</strong>" in response.json()["description_html"]
+
+
+@pytest.mark.asyncio
 async def test_markdown_preview_route_renders_sanitized_html(board_client: AsyncClient):
     assert (
         await board_client.post("/api/v1/markdown/preview", json={"text": "**oi**"})
