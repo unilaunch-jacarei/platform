@@ -2,7 +2,8 @@
 	import { onMount, tick } from 'svelte';
 	import Markdown from '#lib/components/atoms/Markdown/Markdown.svelte';
 	import OwnBadge from '#lib/components/atoms/OwnBadge/OwnBadge.svelte';
-	import { authorDisplayName, authorInitial, formatPostDate } from '#lib/social.ts';
+	import ImagemDePerfil from '#lib/components/molecules/ImagemDePerfil/ImagemDePerfil.svelte';
+	import { authorDisplayName, formatPostDate } from '#lib/social.ts';
 	import {
 		MAX_TASK_COMMENT,
 		removeTaskComment,
@@ -208,7 +209,15 @@
 		<ol class="comment-list">
 			{#each comments as comment (comment.id)}
 				<li class="comment">
-					<span class="comment-avatar" aria-hidden="true">{authorInitial(comment.author)}</span>
+					<span class="comment-avatar" aria-hidden="true">
+						<ImagemDePerfil
+							nome={comment.author.nome}
+							email={comment.author.email}
+							imagem={comment.author.imagem}
+							tamanho={128}
+							classe="h-full w-full"
+						/>
+					</span>
 					<article class="comment-body" aria-labelledby={`task-comment-author-${comment.id}`}>
 						<header class="comment-meta">
 							<span class="comment-author" id={`task-comment-author-${comment.id}`}>
@@ -445,6 +454,7 @@
 		width: 1.7rem;
 		height: 1.7rem;
 		place-items: center;
+		overflow: hidden;
 		border: 1px solid var(--border-strong);
 		border-radius: 50%;
 		background: var(--card);

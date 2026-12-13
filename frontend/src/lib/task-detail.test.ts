@@ -32,7 +32,12 @@ describe('parseTaskDetail', () => {
 		expect(detail?.description).toBe('Abrir o cartão e ler.');
 		expect(detail?.description_html).toBe('<p>Abrir o cartão e ler.</p>');
 		expect(detail?.column).toEqual({ id: 'column-done', name: 'Concluído', status: 'done' });
-		expect(detail?.assignee).toEqual({ id: 'user-1', nome: 'Ana', email: 'ana@example.com' });
+		expect(detail?.assignee).toEqual({
+			id: 'user-1',
+			nome: 'Ana',
+			email: 'ana@example.com',
+			imagem: null
+		});
 		expect(detail?.priority).toBe('urgent');
 		expect(detail?.position).toBe(2);
 		expect(detail?.completed_at).toBe('2026-12-13T15:40:00');
@@ -92,6 +97,37 @@ describe('parseTaskDetail', () => {
 
 		expect(detail?.column.status).toBe('done');
 	});
+
+	test('lê a versão da imagem do responsável, aceitando ausência e payload malformado', () => {
+		const comImagem = parseTaskDetail({
+			...payload,
+			assignee: {
+				id: 'user-1',
+				nome: 'Ana',
+				email: 'ana@example.com',
+				imagem: { versao: '6f2a8c1e-0000-4000-8000-000000000002' }
+			}
+		});
+		const semImagem = parseTaskDetail({
+			...payload,
+			assignee: { id: 'user-1', nome: 'Ana', email: 'ana@example.com' }
+		});
+		const malformada = parseTaskDetail({
+			...payload,
+			assignee: {
+				id: 'user-1',
+				nome: 'Ana',
+				email: 'ana@example.com',
+				imagem: { versao: '' }
+			}
+		});
+
+		expect(comImagem?.assignee?.imagem).toEqual({
+			versao: '6f2a8c1e-0000-4000-8000-000000000002'
+		});
+		expect(semImagem?.assignee?.imagem).toBeNull();
+		expect(malformada?.assignee?.imagem).toBeNull();
+	});
 });
 
 describe('parseTaskMutation', () => {
@@ -133,7 +169,8 @@ describe('parseTaskMutation', () => {
 	});
 });
 
-describe('datas do detalhe', () => {	test('formata o dia com ano para prazo e conclusão', () => {
+describe('datas do detalhe', () => {
+	test('formata o dia com ano para prazo e conclusão', () => {
 		expect(formatTaskDate('2026-12-20T12:00:00')).toBe('20/12/2026');
 		expect(formatTaskDate('2026-01-05T23:30:00')).toBe('05/01/2026');
 	});

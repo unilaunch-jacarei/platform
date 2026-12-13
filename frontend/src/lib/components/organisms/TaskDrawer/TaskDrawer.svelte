@@ -1,10 +1,11 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
 	import Markdown from '#lib/components/atoms/Markdown/Markdown.svelte';
+	import ImagemDePerfil from '#lib/components/molecules/ImagemDePerfil/ImagemDePerfil.svelte';
 	import TaskConversation from '#lib/components/organisms/TaskConversation/TaskConversation.svelte';
 	import type { HomeColumn, HomeMember, HomePriority } from '#lib/boards.ts';
 	import { fetchMarkdownPreview } from '#lib/markdown.ts';
-	import { authorDisplayName, authorInitial } from '#lib/social.ts';
+	import { authorDisplayName } from '#lib/social.ts';
 	import { fetchTaskDetail, updateTask } from '#lib/task-api.ts';
 	import {
 		formatTaskDate,
@@ -76,15 +77,6 @@
 					email: detail.assignee.email
 				})
 			: null
-	);
-	let assigneeInitial = $derived(
-		detail?.assignee
-			? authorInitial({
-					id: detail.assignee.id,
-					nome: detail.assignee.nome ?? '',
-					email: detail.assignee.email
-				})
-			: '?'
 	);
 
 	function showModal(element: HTMLDialogElement) {
@@ -193,7 +185,7 @@
 				: detail.column,
 			assignee: task.assignee_id
 				? member
-					? { id: member.user_id, nome: member.nome, email: member.email }
+					? { id: member.user_id, nome: member.nome, email: member.email, imagem: member.imagem }
 					: detail.assignee
 				: null,
 			priority: task.priority,
@@ -438,7 +430,15 @@
 							<dd>
 								{#if assigneeName}
 									<span class="assignee">
-										<span class="assignee-initial" aria-hidden="true">{assigneeInitial}</span>
+										<span class="assignee-foto" aria-hidden="true">
+											<ImagemDePerfil
+												nome={detail.assignee?.nome ?? ''}
+												email={detail.assignee?.email ?? ''}
+												imagem={detail.assignee?.imagem ?? null}
+												tamanho={128}
+												classe="h-full w-full"
+											/>
+										</span>
 										{assigneeName}
 									</span>
 								{:else}
@@ -748,15 +748,17 @@
 		gap: 0.5rem;
 	}
 
-	.assignee-initial {
+	.assignee-foto {
 		display: grid;
-		width: 1.6rem;
-		height: 1.6rem;
+		width: 1.75rem;
+		height: 1.75rem;
+		flex: 0 0 auto;
 		place-items: center;
+		overflow: hidden;
 		border-radius: 50%;
 		background: var(--primary);
 		color: var(--primary-foreground);
-		font: 800 0.7rem var(--app-font-display);
+		font: 800 0.72rem var(--app-font-display);
 	}
 
 	.unset {

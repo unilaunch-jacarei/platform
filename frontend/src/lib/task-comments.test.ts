@@ -77,6 +77,29 @@ describe('parseTaskComment', () => {
 		expect(parsed.map((item) => item.id)).toEqual(['comment-1', 'c-2']);
 		expect(parseTaskCommentList({ items: [] })).toEqual([]);
 	});
+
+	test('lê a versão da imagem do autor, com presença, ausência e payload malformado', () => {
+		const comImagem = parseTaskComment({
+			...payload,
+			author: {
+				id: 'user-1',
+				nome: 'Ana',
+				email: 'ana@example.com',
+				imagem: { versao: '6f2a8c1e-0000-4000-8000-000000000003' }
+			}
+		});
+		const semImagem = parseTaskComment(payload);
+		const malformada = parseTaskComment({
+			...payload,
+			author: { id: 'user-1', nome: 'Ana', email: 'ana@example.com', imagem: 'foto.png' }
+		});
+
+		expect(comImagem?.author.imagem).toEqual({
+			versao: '6f2a8c1e-0000-4000-8000-000000000003'
+		});
+		expect(semImagem?.author.imagem).toBeNull();
+		expect(malformada?.author.imagem).toBeNull();
+	});
 });
 
 describe('taskCommentError', () => {

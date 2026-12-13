@@ -1,4 +1,5 @@
 import { asCount, asRecord } from './json.ts';
+import { parseImagemDePerfil, type ImagemDePerfil } from './perfil.ts';
 
 export type NotificacaoTipo =
 	| 'badge'
@@ -12,6 +13,7 @@ export type NotificacaoActor = {
 	id: string;
 	nome: string;
 	email: string;
+	imagem: ImagemDePerfil | null;
 };
 
 export type Notificacao = {
@@ -66,7 +68,8 @@ function parseActor(value: unknown): NotificacaoActor | null {
 	return {
 		id: actor.id,
 		nome: typeof actor.nome === 'string' ? actor.nome : '',
-		email: typeof actor.email === 'string' ? actor.email : ''
+		email: typeof actor.email === 'string' ? actor.email : '',
+		imagem: parseImagemDePerfil(actor.imagem)
 	};
 }
 
