@@ -11,7 +11,7 @@ function requireToken(token: string | undefined): string {
 	return token;
 }
 
-export const load: PageServerLoad = async ({ locals }) => {
+export const load: PageServerLoad = async ({ locals, url }) => {
 	const token = requireToken(locals.token);
 	const userId = locals.user?.id ?? null;
 
@@ -44,7 +44,8 @@ export const load: PageServerLoad = async ({ locals }) => {
 			hourTotals = parseHourTotals(await hoursResponse.json().catch(() => null));
 		}
 
-		const board = boards[0] ?? null;
+		const requested = url.searchParams.get('board');
+		const board = boards.find((item) => item.id === requested) ?? boards[0] ?? null;
 		let boardHours: BoardHours | null = null;
 		if (board && userId) {
 			const isAdmin =

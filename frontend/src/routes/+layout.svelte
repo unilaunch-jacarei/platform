@@ -38,6 +38,7 @@
   <header class="topbar">
     <a class="logo" href="/">UniLaunch</a>
     <nav class="primary-nav" aria-label="Navegação principal">
+      <a href="/projetos" class:active={page.url.pathname.startsWith("/projetos")}> Projetos </a>
       <a href="/" class:active={page.url.pathname === "/"}>Kanban</a>
       <a href="/dashboard" class:active={page.url.pathname.startsWith("/dashboard")}> Dashboard </a>
       <a href="/acompanhamento" class:active={page.url.pathname.startsWith("/acompanhamento")}>

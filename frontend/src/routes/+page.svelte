@@ -160,7 +160,7 @@
 	{#if board}
 		<section class="project-overview" aria-labelledby="project-title">
 			<nav aria-label="Caminho do projeto" class="breadcrumb">
-				<span>‹</span> Projetos <b>/</b> <strong>{board.title}</strong>
+				<span>‹</span> <a href="/projetos">Projetos</a> <b>/</b> <strong>{board.title}</strong>
 			</nav>
 			<div class="overview-row">
 				<div class="project-details">
@@ -436,6 +436,15 @@
 		color: var(--muted-foreground);
 		font-size: 0.82rem;
 		font-weight: 500;
+	}
+
+	.breadcrumb a {
+		color: var(--muted-foreground);
+		text-decoration: none;
+	}
+
+	.breadcrumb a:hover {
+		color: var(--foreground);
 	}
 
 	.breadcrumb span {
