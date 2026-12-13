@@ -6,6 +6,12 @@ import { backendFetch } from '#lib/server/backend.ts';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
+function boardUrl(formData: FormData): string {
+	const boardId = String(formData.get('board_id') ?? '');
+	return UUID_PATTERN.test(boardId) ? `/?board=${boardId}` : '/';
+}
+
+
 function requireToken(token: string | undefined): string {
 	if (!token) redirect(303, '/login');
 	return token;
@@ -158,7 +164,7 @@ export const actions: Actions = {
 			});
 		}
 
-		return { message: 'Tarefa criada.', success: true };
+		return redirect(303, boardUrl(formData));
 	},
 
 	move: async ({ request, locals }) => {
@@ -184,7 +190,7 @@ export const actions: Actions = {
 			return fail(503, { error: 'Não foi possível mover a tarefa. Tente novamente.' });
 		}
 
-		return { message: 'Tarefa movida.' };
+		return redirect(303, boardUrl(formData));
 	},
 
 	assign: async ({ request, locals }) => {
@@ -213,7 +219,7 @@ export const actions: Actions = {
 			return fail(503, { error: 'Não foi possível definir o responsável. Tente novamente.' });
 		}
 
-		return { message: 'Responsável atualizado.' };
+		return redirect(303, boardUrl(formData));
 	},
 
 	delete: async ({ request, locals }) => {
@@ -236,7 +242,7 @@ export const actions: Actions = {
 			return fail(503, { error: 'Não foi possível excluir a tarefa. Tente novamente.' });
 		}
 
-		return { message: 'Tarefa excluída.' };
+		return redirect(303, boardUrl(formData));
 	},
 
 

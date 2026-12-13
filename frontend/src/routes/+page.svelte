@@ -62,6 +62,8 @@
 		if (result.type === 'success') {
 			closeModal();
 			await update();
+		} else if (result.type === 'redirect') {
+			closeModal();
 		}
 	};
 
@@ -175,12 +177,11 @@
 	>
 		<input type="hidden" name="task_id" value={moveTaskId} />
 		<input type="hidden" name="column_id" value={moveColumnId} />
+		<input type="hidden" name="board_id" value={board?.id ?? ''} />
 	</form>
 
 	{#if form?.error}
 		<p class="alert" role="alert">{form.error}</p>
-	{:else if form?.message}
-		<p class="notice" role="status">{form.message}</p>
 	{/if}
 
 	{#if board}
@@ -306,6 +307,7 @@
 										</h3>
 										<form method="POST" action="?/delete" use:enhance class="task-delete">
 											<input type="hidden" name="task_id" value={task.id} />
+											<input type="hidden" name="board_id" value={board.id} />
 											<button type="submit" aria-label={`Excluir ${task.title}`} title="Excluir">
 												×
 											</button>
@@ -317,6 +319,7 @@
 									{#if canEditTasks}
 										<form method="POST" action="?/assign" use:enhance class="task-assignee">
 											<input type="hidden" name="task_id" value={task.id} />
+											<input type="hidden" name="board_id" value={board.id} />
 											{#if responsavel}
 												<span class="task-assignee-foto" aria-hidden="true">
 													<ImagemDePerfil
@@ -407,6 +410,7 @@
 	<dialog open class="task-modal" aria-labelledby="modal-title">
 		<form method="POST" action="?/create" use:enhance={createEnhance} class="task-form">
 			<input type="hidden" name="column_id" value={newTaskColumn} />
+			<input type="hidden" name="board_id" value={board?.id ?? ''} />
 			<header>
 				<h2 id="modal-title">Nova tarefa</h2>
 				<button type="button" aria-label="Fechar" onclick={closeModal}>×</button>
