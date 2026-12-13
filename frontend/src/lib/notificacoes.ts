@@ -6,7 +6,10 @@ export type NotificacaoTipo =
 	| 'reply'
 	| 'like'
 	| 'task_assigned'
-	| 'task_completed';
+	| 'task_completed'
+	| 'task_comment'
+	| 'task_reply'
+	| 'task_mention';
 
 export type NotificacaoActor = {
 	id: string;
@@ -38,7 +41,10 @@ const NOTIFICACAO_TIPOS: readonly NotificacaoTipo[] = [
 	'reply',
 	'like',
 	'task_assigned',
-	'task_completed'
+	'task_completed',
+	'task_comment',
+	'task_reply',
+	'task_mention'
 ];
 
 const CAMINHO_POR_TIPO: Record<NotificacaoTipo, string> = {
@@ -47,7 +53,10 @@ const CAMINHO_POR_TIPO: Record<NotificacaoTipo, string> = {
 	reply: '/comunidade',
 	like: '/comunidade',
 	task_assigned: '/',
-	task_completed: '/'
+	task_completed: '/',
+	task_comment: '/',
+	task_reply: '/',
+	task_mention: '/'
 };
 
 const ROTULO_POR_CAMINHO: Record<string, string> = {
@@ -124,8 +133,16 @@ export function parseNotificacaoContagem(value: unknown): number | null {
 	return Math.trunc(contagem.unread);
 }
 
+function splitNotificationPath(path: string): { pathname: string; params: URLSearchParams } {
+	const [semHash] = path.split('#', 1);
+	const [pathname, search = ''] = semHash.split('?', 2);
+	return { pathname: pathname || '/', params: new URLSearchParams(search) };
+}
+
 export function notificationPathLabel(path: string): string {
-	return ROTULO_POR_CAMINHO[path] ?? 'Abrir módulo relacionado';
+	const { pathname, params } = splitNotificationPath(path);
+	if (pathname === '/' && params.get('task')) return 'Abrir tarefa no Kanban';
+	return ROTULO_POR_CAMINHO[pathname] ?? 'Abrir módulo relacionado';
 }
 
 export function notificationBellLabel(unread: number | null): string {

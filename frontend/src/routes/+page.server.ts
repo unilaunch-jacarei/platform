@@ -1,6 +1,6 @@
 import { fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
-import { parseBoard, parsePriority } from '#lib/boards.ts';
+import { parseBoard, parsePriority, resolveDeepLinkTask } from '#lib/boards.ts';
 import { parseBoardHours, parseHourTotals, type BoardHours, type HourTotal } from '#lib/hours.ts';
 import { backendFetch } from '#lib/server/backend.ts';
 
@@ -24,6 +24,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		if (!boardsResponse.ok) {
 			return {
 				board: null,
+				taskId: null as string | null,
 				hourTotals: [] as HourTotal[],
 				boardHours: null as BoardHours | null,
 				unavailable: true,
@@ -73,10 +74,13 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 			}
 		}
 
-		return { board, hourTotals, boardHours, unavailable: false, userId };
+		const taskId = resolveDeepLinkTask(board, url.searchParams.get('task'));
+
+		return { board, taskId, hourTotals, boardHours, unavailable: false, userId };
 	} catch {
 		return {
 			board: null,
+			taskId: null as string | null,
 			hourTotals: [] as HourTotal[],
 			boardHours: null as BoardHours | null,
 			unavailable: true,

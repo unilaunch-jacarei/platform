@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { enhance, type SubmitFunction } from '$app/forms';
+	import { replaceState } from '$app/navigation';
 	import {
 		boardProgress,
 		type HomeBoard,
@@ -65,7 +66,7 @@
 	let moveForm = $state<HTMLFormElement | null>(null);
 	let moveTaskId = $state('');
 	let moveColumnId = $state('');
-	let openTaskId = $state<string | null>(null);
+	let openTaskId = $state<string | null>(untrack(() => data.taskId ?? null));
 
 	const createEnhance: SubmitFunction = () => async ({ result, update }) => {
 		if (result.type === 'success') {
@@ -152,9 +153,17 @@
 	async function closeTask() {
 		const taskId = openTaskId;
 		openTaskId = null;
+		limparDeepLink(taskId);
 		await tick();
 		if (!taskId) return;
 		document.querySelector<HTMLElement>(`[data-task-open="${taskId}"]`)?.focus();
+	}
+
+	function limparDeepLink(taskId: string | null) {
+		if (!taskId || data.taskId !== taskId) return;
+		const url = new URL(window.location.href);
+		url.searchParams.delete('task');
+		replaceState(url, {});
 	}
 
 	function reflectTaskChange(task: TaskMutation) {

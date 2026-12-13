@@ -127,6 +127,19 @@ describe('parseNotificacao', () => {
 		expect(parseNotificacao(notificacaoPayload({ count: 2.9 }))?.count).toBe(2);
 	});
 
+	test('aceita os tipos de conversa de tarefa com o caminho do deep link', () => {
+		for (const tipo of ['task_comment', 'task_reply', 'task_mention'] as const) {
+			const notificacao = parseNotificacao(
+				notificacaoPayload({
+					type: tipo,
+					path: '/?board=board-1&task=task-1'
+				})
+			);
+			expect(notificacao?.type).toBe(tipo);
+			expect(notificacao?.path).toBe('/?board=board-1&task=task-1');
+		}
+	});
+
 	test('mantém o item agrupado não lido e com a contagem recebida', () => {
 		const notificacao = parseNotificacao(
 			notificacaoPayload({ type: 'like', count: 4, description: '4 pessoas curtiram sua publicação.' })
@@ -159,6 +172,13 @@ describe('notificationPathLabel', () => {
 		expect(notificationPathLabel('/conquistas')).toBe('Abrir Conquistas');
 		expect(notificationPathLabel('/')).toBe('Abrir Kanban');
 		expect(notificationPathLabel('/outro')).toBe('Abrir módulo relacionado');
+	});
+
+	test('reconhece o caminho do deep link da Tarefa', () => {
+		expect(notificationPathLabel('/?board=board-1&task=task-1')).toBe(
+			'Abrir tarefa no Kanban'
+		);
+		expect(notificationPathLabel('/?board=board-1')).toBe('Abrir Kanban');
 	});
 });
 
