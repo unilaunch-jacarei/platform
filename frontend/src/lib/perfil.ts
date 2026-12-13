@@ -48,7 +48,8 @@ export type RecorteQuadrado = {
 	lado: number;
 };
 
-function parseImagemDePerfil(value: unknown): ImagemDePerfil | null {
+/** Versão da imagem de perfil exposta em qualquer identidade pública. */
+export function parseImagemDePerfil(value: unknown): ImagemDePerfil | null {
 	const imagem = asRecord(value);
 	if (!imagem || typeof imagem.versao !== 'string' || !imagem.versao) {
 		return null;
@@ -56,7 +57,7 @@ function parseImagemDePerfil(value: unknown): ImagemDePerfil | null {
 	return { versao: imagem.versao };
 }
 
-/** URL da variante entregue pelo BFF; a versão invalida o cache longo. */
+/** URL da variante entregue pelo BFF; a versão escolhe a foto e invalida o cache longo. */
 export function imagemDePerfilUrl(versao: string, tamanho: TamanhoImagem): string {
 	return `/api/perfil/imagem/${tamanho}?v=${encodeURIComponent(versao)}`;
 }

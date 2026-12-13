@@ -74,3 +74,24 @@ percebido e os estados visuais.
 3. Alterne o tema em `/configuracoes` e repita os passos 1–4. Esperado: moldura,
    selo da prévia, textos e botões legíveis e com contraste nos dois temas.
    Evidência: capturas do tema claro e do escuro.
+
+### 6. Comunidade (ticket #160)
+
+Complementa `backend/tests/test_feed_imagem_de_perfil.py` e os parsers de
+`frontend/src/lib/social.test.ts`: aqui ficam a foto percebida no card e na
+conversa, a variante carregada e a decoratividade.
+
+1. Publique com uma conta que tem foto. Esperado: o card da **Publicação** mostra
+   a foto circular no lugar da inicial, e o **Nome** continua visível ao lado.
+2. Abra os comentários e comente com outra conta que também tem foto. Esperado: o
+   **Comentário** e a **Resposta** mostram a foto de cada **Autor**.
+3. Na aba Network, confira a variante entregue por `/api/perfil/imagem/{tamanho}?v=…`:
+   64 para o card, 128 para o comentário e 64 para a **Resposta**. Esperado: as
+   URLs mudam quando a pessoa troca a foto, e o `ETag` invalida o cache antigo.
+4. Remova a foto de um dos autores e recarregue o feed. Esperado: o card e a
+   conversa voltam à inicial do **Nome**; com **Nome** e e-mail vazios, aparece `?`.
+5. Com o leitor de tela, confirme que a foto é decorativa (o **Nome** é anunciado
+   uma única vez) e que o selo “Você” continua ao lado do **Nome**.
+6. Alterne o tema e repita os passos 1–2. Esperado: a foto e a inicial recortada
+   em círculo seguem legíveis, com contraste no anel e no texto. Evidência:
+   capturas do card e do comentário nos dois temas.
