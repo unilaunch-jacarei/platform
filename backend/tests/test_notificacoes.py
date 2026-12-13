@@ -512,7 +512,7 @@ class TestTarefas:
         assert [item["type"] for item in page["items"]] == ["task_assigned"]
         item = page["items"][0]
         assert item["description"] == "Atribuiu a tarefa “Revisar PR” a você."
-        assert item["path"] == "/"
+        assert item["path"] == f"/?board={board['id']}&task={tarefa['id']}"
         assert item["actor"]["email"] == "dono@example.com"
 
     async def test_tarefa_criada_com_responsavel_notifica(self, notificacao_client):
@@ -565,7 +565,7 @@ class TestTarefas:
             page = await list_notificacoes(client, token)
             assert [item["type"] for item in page["items"]] == ["task_completed"]
             assert page["items"][0]["description"] == "Concluiu a tarefa “Fechar sprint”."
-            assert page["items"][0]["path"] == "/"
+            assert page["items"][0]["path"] == f"/?board={board['id']}&task={tarefa['id']}"
             assert page["items"][0]["actor"]["email"] == "membro@example.com"
         assert (await list_notificacoes(client, membro))["items"] == []
 

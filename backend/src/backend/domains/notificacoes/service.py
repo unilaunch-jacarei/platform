@@ -33,6 +33,7 @@ async def _criar(
     event_type: NotificacaoEvento | None,
     event_id: uuid.UUID | None,
     board_id: uuid.UUID | None = None,
+    task_id: uuid.UUID | None = None,
     post_id: uuid.UUID | None = None,
 ) -> Notificacao | None:
     """Cria o item uma única vez, respeitando preferência e autoria."""
@@ -61,6 +62,7 @@ async def _criar(
         event_type=event_type.value if event_type is not None else None,
         event_id=event_id,
         board_id=board_id,
+        task_id=task_id,
         post_id=post_id,
     )
     try:
@@ -186,6 +188,7 @@ async def notificar_tarefa_atribuida(
         event_type=NotificacaoEvento.TASK,
         event_id=task_id,
         board_id=board_id,
+        task_id=task_id,
     )
 
 
@@ -206,6 +209,92 @@ async def notificar_tarefa_concluida(
         event_type=NotificacaoEvento.TASK,
         event_id=task_id,
         board_id=board_id,
+        task_id=task_id,
+    )
+
+
+async def notificar_comentario_de_tarefa(
+    session: AsyncSession,
+    *,
+    task_id: uuid.UUID,
+    board_id: uuid.UUID,
+    comment_id: uuid.UUID,
+    recipients: Iterable[uuid.UUID],
+    actor_id: uuid.UUID,
+) -> None:
+    """Notifica o responsável e o criador da Tarefa sobre um comentário de topo."""
+    await _notificar_conversa_de_tarefa(
+        session,
+        tipo=NotificacaoTipo.TASK_COMMENT,
+        task_id=task_id,
+        board_id=board_id,
+        comment_id=comment_id,
+        recipients=recipients,
+        actor_id=actor_id,
+    )
+
+
+async def notificar_resposta_de_tarefa(
+    session: AsyncSession,
+    *,
+    task_id: uuid.UUID,
+    board_id: uuid.UUID,
+    comment_id: uuid.UUID,
+    recipients: Iterable[uuid.UUID],
+    actor_id: uuid.UUID,
+) -> None:
+    """Notifica o autor do Comentário de tarefa respondido."""
+    await _notificar_conversa_de_tarefa(
+        session,
+        tipo=NotificacaoTipo.TASK_REPLY,
+        task_id=task_id,
+        board_id=board_id,
+        comment_id=comment_id,
+        recipients=recipients,
+        actor_id=actor_id,
+    )
+
+
+async def notificar_mencao_de_tarefa(
+    session: AsyncSession,
+    *,
+    task_id: uuid.UUID,
+    board_id: uuid.UUID,
+    comment_id: uuid.UUID,
+    recipients: Iterable[uuid.UUID],
+    actor_id: uuid.UUID,
+) -> None:
+    """Notifica as pessoas mencionadas no Comentário de tarefa."""
+    await _notificar_conversa_de_tarefa(
+        session,
+        tipo=NotificacaoTipo.TASK_MENTION,
+        task_id=task_id,
+        board_id=board_id,
+        comment_id=comment_id,
+        recipients=recipients,
+        actor_id=actor_id,
+    )
+
+
+async def _notificar_conversa_de_tarefa(
+    session: AsyncSession,
+    *,
+    tipo: NotificacaoTipo,
+    task_id: uuid.UUID,
+    board_id: uuid.UUID,
+    comment_id: uuid.UUID,
+    recipients: Iterable[uuid.UUID],
+    actor_id: uuid.UUID,
+) -> None:
+    await _notificar_varios(
+        session,
+        recipients=recipients,
+        tipo=tipo,
+        actor_id=actor_id,
+        event_type=NotificacaoEvento.COMMENT,
+        event_id=comment_id,
+        board_id=board_id,
+        task_id=task_id,
     )
 
 
@@ -218,6 +307,7 @@ async def _notificar_varios(
     event_type: NotificacaoEvento,
     event_id: uuid.UUID,
     board_id: uuid.UUID | None = None,
+    task_id: uuid.UUID | None = None,
     post_id: uuid.UUID | None = None,
 ) -> None:
     for recipient_id in recipients:
@@ -229,5 +319,6 @@ async def _notificar_varios(
             event_type=event_type,
             event_id=event_id,
             board_id=board_id,
+            task_id=task_id,
             post_id=post_id,
         )

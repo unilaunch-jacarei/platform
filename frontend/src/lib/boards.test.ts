@@ -1,5 +1,11 @@
 import { expect, test } from 'bun:test';
-import { boardProgress, canPublishInProject, parseBoard, type HomeBoard } from './boards';
+import {
+	boardProgress,
+	canPublishInProject,
+	parseBoard,
+	resolveDeepLinkTask,
+	type HomeBoard
+} from './boards';
 
 test('calcula o progresso pelo status de todas as colunas', () => {
 	const board = parseBoard({
@@ -147,4 +153,39 @@ test('dono e membro publicam, viewer e estranho não', () => {
 	expect(canPublishInProject(board, 'viewer')).toBe(false);
 	expect(canPublishInProject(board, 'stranger')).toBe(false);
 	expect(canPublishInProject(board, '')).toBe(false);
+});
+
+test('abre a Tarefa do deep link só quando ela pertence ao Quadro escolhido', () => {
+	const board: HomeBoard = {
+		id: 'board',
+		title: 'Projeto',
+		description: null,
+		owner_id: 'owner',
+		columns: [
+			{
+				id: 'todo',
+				name: 'A fazer',
+				status: 'backlog',
+				position: 0,
+				tasks: [
+					{
+						id: 'task-1',
+						column_id: 'todo',
+						title: 'Tarefa',
+						description: null,
+						assignee_id: null,
+						priority: 'medium',
+						due_date: null,
+						position: 0
+					}
+				]
+			}
+		],
+		members: []
+	};
+
+	expect(resolveDeepLinkTask(board, 'task-1')).toBe('task-1');
+	expect(resolveDeepLinkTask(board, 'task-de-outro-quadro')).toBeNull();
+	expect(resolveDeepLinkTask(board, null)).toBeNull();
+	expect(resolveDeepLinkTask(null, 'task-1')).toBeNull();
 });

@@ -18,7 +18,7 @@ from backend.domains.notificacoes.schemas import (
     NotificacaoPage,
     NotificacaoRead,
 )
-from backend.domains.notificacoes.tipos import DEFINICOES
+from backend.domains.notificacoes.tipos import caminho_da_notificacao
 from backend.domains.social.models import Post, PostVisibility
 from backend.domains.usuarios.models import User
 from backend.error import NotFoundError
@@ -30,7 +30,13 @@ _TIPOS_DE_PUBLICACAO = (
     NotificacaoTipo.LIKE,
 )
 
-_TIPOS_DE_QUADRO = (NotificacaoTipo.TASK_ASSIGNED, NotificacaoTipo.TASK_COMPLETED)
+_TIPOS_DE_TAREFA = (
+    NotificacaoTipo.TASK_ASSIGNED,
+    NotificacaoTipo.TASK_COMPLETED,
+    NotificacaoTipo.TASK_COMMENT,
+    NotificacaoTipo.TASK_REPLY,
+    NotificacaoTipo.TASK_MENTION,
+)
 
 
 class NotificacaoManager:
@@ -135,7 +141,7 @@ class NotificacaoManager:
                 )
             )
 
-        tarefa_visivel = select(Task.id).where(Task.id == Notificacao.event_id)
+        tarefa_visivel = select(Task.id).where(Task.id == Notificacao.task_id)
         condicao_do_quadro = and_(
             Notificacao.board_id.is_not(None),
             Notificacao.board_id.in_(visible_board_ids(user)),
@@ -147,7 +153,7 @@ class NotificacaoManager:
             and_(Notificacao.type == NotificacaoTipo.BADGE, conquista_visivel.exists()),
             and_(Notificacao.type.in_(_TIPOS_DE_PUBLICACAO), post_visivel.exists()),
             and_(
-                Notificacao.type.in_(_TIPOS_DE_QUADRO),
+                Notificacao.type.in_(_TIPOS_DE_TAREFA),
                 condicao_do_quadro,
                 tarefa_visivel.exists(),
             ),
@@ -163,9 +169,9 @@ class NotificacaoManager:
             if item.type == NotificacaoTipo.BADGE and item.event_id is not None
         }
         task_ids = {
-            item.event_id
+            item.task_id
             for item in notificacoes
-            if item.type in _TIPOS_DE_QUADRO and item.event_id is not None
+            if item.type in _TIPOS_DE_TAREFA and item.task_id is not None
         }
 
         badge_names: dict[uuid.UUID, str] = {}
@@ -201,7 +207,7 @@ class NotificacaoManager:
                 else None
             ),
             count=notificacao.count,
-            path=DEFINICOES[tipo].caminho,
+            path=caminho_da_notificacao(tipo, notificacao.board_id, notificacao.task_id),
             is_read=notificacao.read_at is not None,
             created_at=notificacao.created_at,
             read_at=notificacao.read_at,
@@ -223,10 +229,16 @@ class NotificacaoManager:
             return "Respondeu ao seu comentário."
         if tipo == NotificacaoTipo.LIKE:
             return "Curtiu a sua publicação."
-        titulo = task_titles.get(notificacao.event_id, "tarefa")
+        titulo = task_titles.get(notificacao.task_id, "tarefa")
         if tipo == NotificacaoTipo.TASK_ASSIGNED:
             return f"Atribuiu a tarefa “{titulo}” a você."
-        return f"Concluiu a tarefa “{titulo}”."
+        if tipo == NotificacaoTipo.TASK_COMPLETED:
+            return f"Concluiu a tarefa “{titulo}”."
+        if tipo == NotificacaoTipo.TASK_COMMENT:
+            return f"Comentou na tarefa “{titulo}”."
+        if tipo == NotificacaoTipo.TASK_REPLY:
+            return f"Respondeu ao seu comentário na tarefa “{titulo}”."
+        return f"Mencionou você na tarefa “{titulo}”."
 
 
 notificacao_manager = NotificacaoManager()

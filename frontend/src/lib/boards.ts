@@ -187,3 +187,14 @@ export function boardProgress(columns: readonly HomeColumn[]): number {
 	}
 	return totalTasks ? Math.round((completedTasks / totalTasks) * 100) : 0;
 }
+
+export function resolveDeepLinkTask(
+	board: HomeBoard | null,
+	taskId: string | null | undefined
+): string | null {
+	if (!board || !taskId) return null;
+	const encontrada = board.columns.some((column) =>
+		column.tasks.some((task) => task.id === taskId)
+	);
+	return encontrada ? taskId : null;
+}
