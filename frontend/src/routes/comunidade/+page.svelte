@@ -251,9 +251,9 @@
 
 <style>
 	.community-page {
-		min-height: calc(100vh - 4.4rem);
+		min-height: calc(100vh - 4rem);
 		box-sizing: border-box;
-		padding: 2.5rem clamp(1rem, 5vw, 5rem) 5rem;
+		padding: 2.75rem clamp(1rem, 5vw, 5rem) 5rem;
 		background:
 			radial-gradient(circle at 20% 0, color-mix(in srgb, var(--primary) 18%, transparent) 0, transparent 30%),
 			var(--background);
@@ -262,18 +262,22 @@
 
 	.hero {
 		max-width: 46rem;
-		margin: 0 auto 1.75rem;
+		margin: 0 auto 1.5rem;
+		padding-bottom: 1.5rem;
+		border-bottom: 1px solid var(--border);
 	}
 
 	h1 {
 		margin: 0;
-		font: 800 clamp(2rem, 4.5vw, 3.4rem) var(--app-font-display);
-		letter-spacing: -0.05em;
+		font: 700 clamp(2rem, 4vw, 2.75rem) var(--app-font-display);
+		letter-spacing: -0.045em;
+		line-height: 1.05;
 	}
 
 	.hero p {
 		margin: 0.5rem 0 0;
 		color: var(--muted-foreground);
+		font-size: 0.92rem;
 		line-height: 1.55;
 	}
 

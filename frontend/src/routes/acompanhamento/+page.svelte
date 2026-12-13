@@ -177,8 +177,11 @@
 
 <style>
 	.monitor-page {
-		min-height: calc(100vh - 4.5rem);
-		padding: 2rem 1.85rem 3rem;
+		min-height: calc(100vh - 4rem);
+		box-sizing: border-box;
+		max-width: 78rem;
+		margin: 0 auto;
+		padding: 2.75rem clamp(1rem, 5vw, 5rem) 5rem;
 		background: var(--background);
 		color: var(--foreground);
 	}
@@ -189,20 +192,23 @@
 		align-items: flex-end;
 		justify-content: space-between;
 		gap: 1.25rem;
-		margin-bottom: 1.75rem;
+		margin-bottom: 2rem;
+		padding-bottom: 1.5rem;
+		border-bottom: 1px solid var(--border);
 	}
 
 	h1 {
 		margin: 0;
-		font: 800 1.7rem var(--app-font-display);
-		letter-spacing: -0.04em;
+		font: 700 clamp(2rem, 4vw, 2.75rem) var(--app-font-display);
+		letter-spacing: -0.045em;
+		line-height: 1.05;
 	}
 
 	.subtitle {
 		max-width: 42rem;
 		margin: 0.45rem 0 0;
 		color: var(--muted-foreground);
-		font-size: 0.86rem;
+		font-size: 0.92rem;
 		line-height: 1.55;
 	}
 
@@ -221,7 +227,7 @@
 	.board-picker select {
 		min-width: 13rem;
 		border: 1px solid var(--surface-soft);
-		border-radius: 0.8rem;
+		border-radius: 0.4rem;
 		padding: 0.55rem 0.8rem;
 		background: var(--surface-soft);
 		color: var(--foreground);
@@ -241,7 +247,7 @@
 		gap: 0.15rem;
 		min-width: 9rem;
 		border: 1px solid var(--border);
-		border-radius: 1rem;
+		border-radius: 0.5rem;
 		padding: 0.8rem 1rem;
 		background: var(--card);
 	}
@@ -263,7 +269,7 @@
 
 	.task-group {
 		border: 1px solid var(--border);
-		border-radius: 1.15rem;
+		border-radius: 0.5rem;
 		padding: 1.15rem;
 		background: var(--card);
 	}
@@ -338,7 +344,7 @@
 		width: 100%;
 		overflow: hidden;
 		border: 1px solid var(--border);
-		border-radius: 0.9rem;
+		border-radius: 0.5rem;
 		padding: 0;
 		background: var(--surface-soft);
 		color: inherit;
@@ -378,7 +384,7 @@
 
 	.empty-state.bordered {
 		border: 1px dashed var(--surface-soft);
-		border-radius: 1rem;
+		border-radius: 0.5rem;
 	}
 
 	.empty-state h2 {
@@ -413,7 +419,7 @@
 		overflow: auto;
 		transform: translate(-50%, -50%);
 		border: 1px solid var(--primary);
-		border-radius: 1rem;
+		border-radius: 0.5rem;
 		padding: 0.85rem;
 		background: var(--card);
 		color: var(--foreground);

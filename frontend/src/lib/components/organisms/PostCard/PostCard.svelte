@@ -119,7 +119,7 @@
 		gap: 0.8rem;
 		padding: 1.2rem;
 		border: 1px solid var(--border);
-		border-radius: 1rem;
+		border-radius: 0.5rem;
 		background: linear-gradient(145deg, var(--card), var(--card));
 		color: inherit;
 	}

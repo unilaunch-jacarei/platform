@@ -103,7 +103,7 @@
 		max-width: 46rem;
 		margin: 0 auto 1.5rem;
 		border: 1px solid var(--border);
-		border-radius: 1rem;
+		border-radius: 0.5rem;
 		padding: 1.15rem;
 		background: linear-gradient(145deg, var(--card), var(--card));
 	}

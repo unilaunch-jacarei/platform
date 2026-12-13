@@ -424,7 +424,7 @@
 		position: relative;
 		min-height: 8.7rem;
 		box-sizing: border-box;
-		padding: 1.35rem 1.85rem 1.25rem;
+		padding: 1.5rem clamp(1rem, 5vw, 5rem) 1.25rem;
 		border-bottom: 1px solid var(--border);
 		background: var(--card);
 	}
@@ -434,7 +434,7 @@
 		align-items: center;
 		gap: 0.55rem;
 		color: var(--muted-foreground);
-		font-size: 0.96rem;
+		font-size: 0.82rem;
 		font-weight: 500;
 	}
 
@@ -483,14 +483,14 @@
 
 	.project-details h1 {
 		margin: 0 0 0.15rem;
-		font: 800 1.15rem var(--app-font-display);
-		letter-spacing: -0.04em;
+		font: 700 clamp(1.35rem, 2.4vw, 1.6rem) var(--app-font-display);
+		letter-spacing: -0.035em;
 	}
 
 	.project-details p {
 		margin: 0;
 		color: var(--muted-foreground);
-		font-size: 0.77rem;
+		font-size: 0.82rem;
 	}
 
 	.project-meta {
@@ -536,8 +536,8 @@
 
 	.work-hours strong {
 		color: var(--foreground);
-		font: 700 1rem var(--app-font-mono);
-		letter-spacing: 0.04em;
+		font: 700 0.95rem var(--app-font-display);
+		font-variant-numeric: tabular-nums;
 	}
 
 	.work-hours span {
@@ -548,12 +548,12 @@
 	.hours-panel {
 		display: grid;
 		gap: 0.5rem;
-		padding: 0 1.85rem 0.75rem;
+		padding: 0 clamp(1rem, 5vw, 5rem) 0.75rem;
 	}
 
 	.hours-panel details {
-		border: 1px solid var(--surface-soft);
-		border-radius: 0.9rem;
+		border: 1px solid var(--border);
+		border-radius: 0.5rem;
 		background: var(--card);
 		padding: 0.7rem 0.9rem;
 	}
@@ -623,7 +623,7 @@
 
 	.board-scroll {
 		overflow-x: auto;
-		padding: 1.9rem 1.85rem;
+		padding: 1.75rem clamp(1rem, 5vw, 5rem);
 	}
 
 	.board {
@@ -674,7 +674,7 @@
 	.kanban-column {
 		min-height: 43.8rem;
 		border: 1px solid var(--border);
-		border-radius: 1.15rem;
+		border-radius: 0.5rem;
 		background: color-mix(in srgb, var(--card) 88%, transparent);
 		transition: border-color 0.18s, background 0.18s;
 	}
@@ -757,7 +757,7 @@
 		flex-direction: column;
 		padding: 1.05rem;
 		border: 1px solid var(--border);
-		border-radius: 1.12rem;
+		border-radius: 0.5rem;
 		background: var(--card);
 		box-shadow: 0 10px 20px rgba(0, 0, 0, 0.07);
 		cursor: grab;
@@ -883,7 +883,7 @@
 		overflow-y: auto;
 		transform: translate(-50%, -50%);
 		border: 1px solid var(--border);
-		border-radius: 1.15rem;
+		border-radius: 0.5rem;
 		padding: 1.85rem;
 		background: var(--card);
 		color: var(--foreground);
