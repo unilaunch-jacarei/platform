@@ -97,9 +97,7 @@ function parseColumn(payload: unknown): HomeColumn | null {
 			})
 		: [];
 
-	const status = COLUMN_STATUSES.includes(column.status as HomeColumnStatus)
-		? (column.status as HomeColumnStatus)
-		: inferColumnStatus(column.name);
+	const status = parseColumnStatus(column.status, column.name);
 
 	return {
 		id: column.id,
@@ -168,6 +166,13 @@ export function canPublishInProject(board: HomeBoard, userId: string): boolean {
 
 export function parsePriority(value: unknown): HomePriority {
 	return PRIORITIES.includes(value as HomePriority) ? (value as HomePriority) : 'medium';
+}
+
+/** Aceita o status do backend e, sem ele, deduz pelo nome da coluna. */
+export function parseColumnStatus(value: unknown, name = ''): HomeColumnStatus {
+	return COLUMN_STATUSES.includes(value as HomeColumnStatus)
+		? (value as HomeColumnStatus)
+		: inferColumnStatus(name);
 }
 
 export function boardProgress(columns: readonly HomeColumn[]): number {
