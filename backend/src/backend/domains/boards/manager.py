@@ -8,6 +8,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from backend.domains.boards.dependencies import accessible_board_ids, has_board_role
+from backend.domains.boards.mentions import (
+    MentionCandidate,
+    find_mentions,
+    mention_display_name,
+)
 from backend.domains.boards.models import (
     Board,
     BoardColumn,
@@ -17,6 +22,7 @@ from backend.domains.boards.models import (
     Task,
     TaskAuditLog,
     TaskComment,
+    TaskCommentMention,
     TaskPriority,
 )
 from backend.domains.boards.schemas import (
@@ -46,6 +52,12 @@ DEFAULT_BOARD_COLUMNS = [
     ("Em review", BoardColumnStatus.REVIEW, 2),
     ("Concluído", BoardColumnStatus.DONE, 3),
 ]
+
+_COMMENT_LOAD_OPTIONS = (
+    selectinload(TaskComment.author),
+    selectinload(TaskComment.parent).selectinload(TaskComment.author),
+    selectinload(TaskComment.mentions).selectinload(TaskCommentMention.user),
+)
 
 TASK_FIELD_LABELS = {
     "title": "título",
@@ -430,6 +442,10 @@ class BoardManager:
         await session.execute(
             update(TaskAuditLog).where(TaskAuditLog.task_id == task.id).values(task_id=None)
         )
+        comment_ids = select(TaskComment.id).where(TaskComment.task_id == task.id)
+        await session.execute(
+            delete(TaskCommentMention).where(TaskCommentMention.comment_id.in_(comment_ids))
+        )
         await session.execute(delete(TaskComment).where(TaskComment.task_id == task.id))
 
         audit = TaskAuditLog(
@@ -474,11 +490,11 @@ class BoardManager:
     async def list_task_comments(
         self, session: AsyncSession, task_id: uuid.UUID
     ) -> list[TaskComment]:
-        """Lista os comentários da tarefa em ordem cronológica, com o Autor."""
+        """Lista os comentários da tarefa em ordem cronológica, com Autor e menções."""
         stmt = (
             select(TaskComment)
             .where(TaskComment.task_id == task_id)
-            .options(selectinload(TaskComment.author))
+            .options(*_COMMENT_LOAD_OPTIONS)
             .order_by(TaskComment.created_at.asc(), TaskComment.id.asc())
         )
         result = await session.scalars(stmt)
@@ -487,15 +503,40 @@ class BoardManager:
     async def get_task_comment(
         self, session: AsyncSession, task_id: uuid.UUID, comment_id: uuid.UUID
     ) -> TaskComment:
-        """Carrega um comentário da tarefa já com o Autor resolvido."""
+        """Carrega um comentário da tarefa já com Autor, resposta e menções resolvidos."""
         comment = await session.scalar(
             select(TaskComment)
             .where(TaskComment.id == comment_id, TaskComment.task_id == task_id)
-            .options(selectinload(TaskComment.author))
+            .options(*_COMMENT_LOAD_OPTIONS)
         )
         if comment is None:
             raise NotFoundError("Comentário não encontrado")
         return comment
+
+    async def mention_candidates(
+        self, session: AsyncSession, board_id: uuid.UUID
+    ) -> list[MentionCandidate]:
+        """Lista quem pode ser mencionado: os membros do Quadro e o dono dele."""
+        board = await session.scalar(select(Board).where(Board.id == board_id))
+        if board is None:
+            return []
+
+        members = await session.scalars(
+            select(BoardMember)
+            .where(BoardMember.board_id == board_id)
+            .options(selectinload(BoardMember.user))
+            .order_by(BoardMember.created_at.asc())
+        )
+        users = [member.user for member in members if member.user is not None]
+        if board.owner_id not in {user.id for user in users}:
+            owner = await session.scalar(select(User).where(User.id == board.owner_id))
+            if owner is not None:
+                users.append(owner)
+
+        return [
+            MentionCandidate(user_id=user.id, name=mention_display_name(user.nome, user.email))
+            for user in users
+        ]
 
     async def create_task_comment(
         self,
@@ -505,8 +546,8 @@ class BoardManager:
         author_id: uuid.UUID,
     ) -> TaskComment:
         """Cria um comentário de topo ou uma resposta de um nível."""
-        task_exists = await session.scalar(select(Task.id).where(Task.id == task_id))
-        if task_exists is None:
+        board_id = await self._task_board_id(session, task_id)
+        if board_id is None:
             raise NotFoundError("Tarefa não encontrada")
 
         if data.parent_id is not None:
@@ -522,6 +563,8 @@ class BoardManager:
 
         comment = TaskComment(task_id=task_id, author_id=author_id, **data.model_dump())
         session.add(comment)
+        await session.flush()
+        await self._sync_mentions(session, comment, board_id)
         await session.commit()
         return await self.get_task_comment(session, task_id, comment.id)
 
@@ -540,6 +583,9 @@ class BoardManager:
 
         comment.content = data.content
         comment.edited_at = datetime.now(UTC)
+        board_id = await self._task_board_id(session, task_id)
+        if board_id is not None:
+            await self._sync_mentions(session, comment, board_id)
         await session.commit()
         session.expire(comment)
         return await self.get_task_comment(session, task_id, comment_id)
@@ -562,9 +608,37 @@ class BoardManager:
             raise ForbiddenError("Você só pode apagar os seus comentários")
 
         # As respostas saem aqui porque o SQLite não aplica a FK em cascata.
+        reply_ids = select(TaskComment.id).where(TaskComment.parent_id == comment.id)
+        await session.execute(
+            delete(TaskCommentMention).where(TaskCommentMention.comment_id.in_(reply_ids))
+        )
+        await session.execute(
+            delete(TaskCommentMention).where(TaskCommentMention.comment_id == comment.id)
+        )
         await session.execute(delete(TaskComment).where(TaskComment.parent_id == comment.id))
         await session.delete(comment)
         await session.commit()
+
+    async def _task_board_id(self, session: AsyncSession, task_id: uuid.UUID) -> uuid.UUID | None:
+        """Resolve o Quadro da tarefa, que define quem pode ser mencionado."""
+        return await session.scalar(
+            select(BoardColumn.board_id)
+            .join(Task, Task.column_id == BoardColumn.id)
+            .where(Task.id == task_id)
+        )
+
+    async def _sync_mentions(
+        self, session: AsyncSession, comment: TaskComment, board_id: uuid.UUID
+    ) -> None:
+        """Regrava os vínculos de menção a partir do texto atual do comentário."""
+        candidates = await self.mention_candidates(session, board_id)
+        mentioned = find_mentions(comment.content, candidates)
+        await session.execute(
+            delete(TaskCommentMention).where(TaskCommentMention.comment_id == comment.id)
+        )
+        session.add_all(
+            TaskCommentMention(comment_id=comment.id, user_id=user_id) for user_id in mentioned
+        )
 
     # --- Operações de Membros ---
 

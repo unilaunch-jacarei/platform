@@ -9,11 +9,13 @@ from pydantic import (
     field_validator,
 )
 
+from backend.domains.boards.mentions import mention_display_name
 from backend.domains.boards.models import (
     BoardColumnStatus,
     BoardRole,
     Task,
     TaskComment,
+    TaskCommentMention,
     TaskPriority,
 )
 from backend.markdown import MAX_MARKDOWN_LENGTH, render_markdown
@@ -221,20 +223,48 @@ class TaskCommentUpdate(TaskCommentWrite):
     pass
 
 
+class TaskCommentParentRead(BaseModel):
+    """Comentário de topo respondido, com a identidade de quem escreveu."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    author: BoardMemberUserRead | None = None
+
+
 class TaskCommentRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: uuid.UUID
     task_id: uuid.UUID
     parent_id: uuid.UUID | None
+    parent: TaskCommentParentRead | None = None
     content: str
     content_html: str | None = None
     author: BoardMemberUserRead | None = None
+    mentions: list[BoardMemberUserRead] = Field(default_factory=list)
     is_own: bool = False
     is_edited: bool = False
     edited_at: datetime | None
     created_at: datetime
     updated_at: datetime
+
+    @field_validator("mentions", mode="before")
+    @classmethod
+    def resolve_mentions(cls, value: object) -> object:
+        """Troca os vínculos de menção pela identidade pública, em ordem de nome."""
+        if not isinstance(value, list):
+            return value
+        users = [
+            mention.user if isinstance(mention, TaskCommentMention) else mention
+            for mention in value
+        ]
+        return sorted(
+            users,
+            key=lambda user: mention_display_name(
+                getattr(user, "nome", None), getattr(user, "email", "")
+            ).lower(),
+        )
 
     @classmethod
     def from_comment(cls, comment: TaskComment, viewer_id: uuid.UUID) -> "TaskCommentRead":
