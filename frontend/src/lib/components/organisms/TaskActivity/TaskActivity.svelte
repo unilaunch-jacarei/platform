@@ -1,11 +1,12 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import ImagemDePerfil from '#lib/components/molecules/ImagemDePerfil/ImagemDePerfil.svelte';
 	import {
 		appendTaskActivity,
 		type TaskActivityItem
 	} from '#lib/task-activity.ts';
 	import { fetchTaskActivity } from '#lib/task-activity-api.ts';
-	import { authorDisplayName, authorInitial, formatPostDate } from '#lib/social.ts';
+	import { authorDisplayName, formatPostDate } from '#lib/social.ts';
 	import { formatTaskDateTime } from '#lib/task-detail.ts';
 
 	let { taskId }: { taskId: string } = $props();
@@ -64,16 +65,11 @@
 			: 'Pessoa da comunidade';
 	}
 
-	function actorInitial(item: TaskActivityItem) {
-		return item.actor ? authorInitial(item.actor) : '?';
-	}
-
 	function kindLabel(item: TaskActivityItem) {
 		return item.kind === 'comment' ? 'Comentário de tarefa' : 'Mudança na tarefa';
 	}
 
 	function markerGlyph(item: TaskActivityItem) {
-		if (item.kind === 'comment') return actorInitial(item);
 		return item.action === 'CREATED' ? '✚' : '↻';
 	}
 
@@ -123,7 +119,19 @@
 					class:comment={item.kind === 'comment'}
 					class:created={item.kind === 'change' && item.action === 'CREATED'}
 				>
-					<span class="marker" aria-hidden="true">{markerGlyph(item)}</span>
+					<span class="marker" aria-hidden="true">
+						{#if item.actor}
+							<ImagemDePerfil
+								nome={item.actor.nome}
+								email={item.actor.email}
+								imagem={item.actor.imagem}
+								tamanho={64}
+								classe="h-full w-full"
+							/>
+						{:else}
+							{markerGlyph(item)}
+						{/if}
+					</span>
 					<div class="entry-body">
 						<p class="entry-meta">
 							<span class="sr-only">{kindLabel(item)}: </span>
@@ -230,6 +238,7 @@
 		width: 1.6rem;
 		height: 1.6rem;
 		place-items: center;
+		overflow: hidden;
 		border: 1px solid var(--border);
 		border-radius: 50%;
 		background: var(--card);

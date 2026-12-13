@@ -1,4 +1,5 @@
-import { asRecord } from './json.ts';
+import { asDate, asRecord } from './json.ts';
+import { parseImagemDePerfil, type ImagemDePerfil } from './perfil.ts';
 
 /** Origem do item na **Atividade da tarefa**: mudança de auditoria ou Comentário de tarefa. */
 export type TaskActivityKind = 'change' | 'comment';
@@ -7,6 +8,7 @@ export type TaskActivityActor = {
 	id: string;
 	nome: string;
 	email: string;
+	imagem: ImagemDePerfil | null;
 };
 
 /** Item da **Atividade da tarefa** como o servidor devolve: ator, descrição e instante. */
@@ -27,18 +29,14 @@ export type TaskActivityPage = {
 
 const EMPTY_PAGE: TaskActivityPage = { items: [], next_cursor: null, has_more: false };
 
-function asInstant(value: unknown): string | null {
-	if (typeof value !== 'string' || !value) return null;
-	return Number.isNaN(new Date(value).getTime()) ? null : value;
-}
-
 function parseActor(value: unknown): TaskActivityActor | null {
 	const actor = asRecord(value);
 	if (!actor || typeof actor.id !== 'string') return null;
 	return {
 		id: actor.id,
 		nome: typeof actor.nome === 'string' ? actor.nome : '',
-		email: typeof actor.email === 'string' ? actor.email : ''
+		email: typeof actor.email === 'string' ? actor.email : '',
+		imagem: parseImagemDePerfil(actor.imagem)
 	};
 }
 
@@ -51,7 +49,7 @@ export function parseTaskActivityItem(value: unknown): TaskActivityItem | null {
 	const description = typeof item.description === 'string' ? item.description.trim() : '';
 	if (!description) return null;
 
-	const createdAt = asInstant(item.created_at);
+	const createdAt = asDate(item.created_at);
 	if (!createdAt) return null;
 
 	return {

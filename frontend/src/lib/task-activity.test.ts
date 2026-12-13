@@ -20,6 +20,20 @@ const comment = {
 };
 
 describe('parseTaskActivityPage', () => {
+	test('lê a imagem de perfil do ator e descarta payload malformado', () => {
+		const comImagem = parseTaskActivityPage({
+			items: [{ ...change, actor: { ...change.actor, imagem: { versao: 'v1' } } }]
+		});
+		const semImagem = parseTaskActivityPage({
+			items: [{ ...change, actor: { ...change.actor, imagem: 'foto.png' } }]
+		});
+		const semAtor = parseTaskActivityPage({ items: [{ ...change, actor: null }] });
+
+		expect(comImagem.items[0].actor?.imagem).toEqual({ versao: 'v1' });
+		expect(semImagem.items[0].actor?.imagem).toBeNull();
+		expect(semAtor.items[0].actor).toBeNull();
+	});
+
 	test('lê itens com ator, descrição e instante', () => {
 		const page = parseTaskActivityPage({
 			items: [change, comment],
