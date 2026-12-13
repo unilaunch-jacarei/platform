@@ -102,10 +102,10 @@
 		gap: 0.9rem;
 		max-width: 46rem;
 		margin: 0 auto 1.5rem;
-		border: 1px solid #2b3158;
+		border: 1px solid var(--border);
 		border-radius: 1rem;
 		padding: 1.15rem;
-		background: linear-gradient(145deg, #14182f, #0e1124);
+		background: linear-gradient(145deg, var(--card), var(--card));
 	}
 
 	.composer-head {
@@ -121,8 +121,8 @@
 		flex: 0 0 auto;
 		place-items: center;
 		border-radius: 50%;
-		background: #7351ed;
-		color: #fff;
+		background: var(--primary);
+		color: var(--primary-foreground);
 		font: 800 0.95rem var(--app-font-display);
 	}
 
@@ -133,12 +133,12 @@
 	}
 
 	.identity strong {
-		color: #edf0fa;
+		color: var(--foreground);
 		font: 750 0.92rem var(--app-font-display);
 	}
 
 	.identity span {
-		color: #8490ad;
+		color: var(--muted-foreground);
 		font-size: 0.74rem;
 	}
 
@@ -151,22 +151,22 @@
 		width: 100%;
 		box-sizing: border-box;
 		resize: vertical;
-		border: 1px solid #2b3158;
+		border: 1px solid var(--border);
 		border-radius: 0.85rem;
 		padding: 0.85rem 1rem;
-		background: #10152c;
-		color: #edf0fa;
+		background: var(--card);
+		color: var(--foreground);
 		font: 500 0.9rem var(--app-font-display);
 		line-height: 1.55;
 		outline: none;
 	}
 
 	textarea::placeholder {
-		color: #66718c;
+		color: var(--muted-foreground);
 	}
 
 	textarea:focus-visible {
-		border-color: #7859ff;
+		border-color: var(--primary);
 		box-shadow: 0 0 0 2px rgba(120, 89, 255, 0.22);
 	}
 
@@ -178,36 +178,36 @@
 	}
 
 	.project-field select {
-		border: 1px solid #2b3158;
+		border: 1px solid var(--border);
 		border-radius: 0.6rem;
 		padding: 0.45rem 0.6rem;
-		background: #10152c;
-		color: #b9c3dc;
+		background: var(--card);
+		color: var(--foreground);
 		font: 600 0.74rem var(--app-font-display);
 		outline: none;
 	}
 
 	.project-field select:focus-visible {
-		border-color: #7859ff;
+		border-color: var(--primary);
 	}
 
 	.counter {
 		margin-left: auto;
-		color: #66718c;
+		color: var(--muted-foreground);
 		font-size: 0.72rem;
 		font-variant-numeric: tabular-nums;
 	}
 
 	.counter.over-limit {
-		color: #ff9cae;
+		color: var(--destructive);
 	}
 
 	button[type='submit'] {
 		border: 0;
 		border-radius: 0.7rem;
 		padding: 0.55rem 1.1rem;
-		background: linear-gradient(135deg, #8164ff, #6642de);
-		color: #fff;
+		background: linear-gradient(135deg, var(--primary), var(--primary));
+		color: var(--primary-foreground);
 		cursor: pointer;
 		font: 750 0.8rem var(--app-font-display);
 		transition: opacity 0.15s;
@@ -220,7 +220,7 @@
 
 	.error {
 		margin: 0;
-		color: #ff9cae;
+		color: var(--destructive);
 		font-size: 0.8rem;
 	}
 

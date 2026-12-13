@@ -118,9 +118,9 @@
 		flex-direction: column;
 		gap: 0.8rem;
 		padding: 1.2rem;
-		border: 1px solid #252b4e;
+		border: 1px solid var(--border);
 		border-radius: 1rem;
-		background: linear-gradient(145deg, #14182f, #0e1124);
+		background: linear-gradient(145deg, var(--card), var(--card));
 		color: inherit;
 	}
 
@@ -138,8 +138,8 @@
 		flex: 0 0 auto;
 		place-items: center;
 		border-radius: 50%;
-		background: #7351ed;
-		color: #fff;
+		background: var(--primary);
+		color: var(--primary-foreground);
 		font: 800 0.95rem var(--app-font-display);
 	}
 
@@ -159,7 +159,7 @@
 
 	.author strong {
 		overflow: hidden;
-		color: #edf0fa;
+		color: var(--foreground);
 		font: 750 0.92rem var(--app-font-display);
 		text-overflow: ellipsis;
 		white-space: nowrap;
@@ -169,15 +169,15 @@
 		display: flex;
 		align-items: center;
 		gap: 0.45rem;
-		color: #8490ad;
+		color: var(--muted-foreground);
 		font-size: 0.72rem;
 	}
 
 	.system {
-		border: 1px solid #30375e;
+		border: 1px solid var(--border);
 		border-radius: 999px;
 		padding: 0.05rem 0.4rem;
-		color: #9aa5c4;
+		color: var(--muted-foreground);
 		font-size: 0.62rem;
 		font-weight: 700;
 		text-transform: uppercase;
@@ -186,11 +186,11 @@
 	.type {
 		margin-left: auto;
 		flex: 0 0 auto;
-		border: 1px solid #3a2f72;
+		border: 1px solid var(--border-strong);
 		border-radius: 999px;
 		padding: 0.22rem 0.6rem;
-		background: #1c1840;
-		color: #b9a6ff;
+		background: var(--surface-soft);
+		color: var(--primary);
 		font-size: 0.66rem;
 		font-weight: 750;
 		text-transform: uppercase;
@@ -199,7 +199,7 @@
 
 	.content {
 		margin: 0;
-		color: #d8deee;
+		color: var(--foreground);
 		font-size: 0.9rem;
 		line-height: 1.6;
 		white-space: pre-wrap;
@@ -208,21 +208,21 @@
 
 	.project {
 		margin: 0;
-		color: #8490ad;
+		color: var(--muted-foreground);
 		font-size: 0.78rem;
 	}
 
 	.project strong {
-		color: #b9a6ff;
+		color: var(--primary);
 	}
 
 	.engagement {
 		display: flex;
 		align-items: center;
 		gap: 1rem;
-		border-top: 1px solid #232845;
+		border-top: 1px solid var(--border);
 		padding-top: 0.7rem;
-		color: #8490ad;
+		color: var(--muted-foreground);
 		font-size: 0.76rem;
 	}
 
@@ -242,16 +242,16 @@
 	}
 
 	.action:hover:not(:disabled) {
-		background: #1b2140;
-		color: #d9d2ff;
+		background: var(--surface-soft);
+		color: var(--foreground);
 	}
 
 	.action.active {
-		color: #b9a6ff;
+		color: var(--primary);
 	}
 
 	.action.like.active {
-		color: #ff7b8a;
+		color: var(--destructive);
 	}
 
 	.action:disabled {
@@ -261,13 +261,13 @@
 
 	.edited {
 		margin-left: auto;
-		color: #66718c;
+		color: var(--muted-foreground);
 		font-size: 0.68rem;
 	}
 
 	.action-error {
 		margin: 0;
-		color: #ff9cae;
+		color: var(--destructive);
 		font-size: 0.76rem;
 	}
 

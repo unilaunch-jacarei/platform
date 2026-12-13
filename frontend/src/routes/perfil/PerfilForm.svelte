@@ -106,7 +106,7 @@
 					value={perfil.email}
 					readonly
 					aria-describedby="perfil-email-ajuda"
-					class="h-11 rounded-md border border-border bg-input-background/60 px-3 text-sm text-muted-foreground"
+					class="h-11 rounded-md border border-border bg-surface-soft px-3 text-sm text-muted-foreground"
 				/>
 				<p id="perfil-email-ajuda" class="text-xs text-muted-foreground">Somente leitura no Perfil.</p>
 			</div>
