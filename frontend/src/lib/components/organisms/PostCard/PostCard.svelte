@@ -1,14 +1,14 @@
 <script lang="ts">
 	import {
 		authorDisplayName,
-		authorInitial,
 		formatPostDate,
 		postTypeLabel,
-		type FeedAuthor,
+		type AuthorIdentity,
 		type FeedPost
 	} from '#lib/social.ts';
 	import CommentThread from '#lib/components/organisms/CommentThread/CommentThread.svelte';
 	import OwnBadge from '#lib/components/atoms/OwnBadge/OwnBadge.svelte';
+	import ImagemDePerfil from '#lib/components/molecules/ImagemDePerfil/ImagemDePerfil.svelte';
 
 	let {
 		post,
@@ -20,7 +20,7 @@
 		errorMessage
 	}: {
 		post: FeedPost;
-		authenticatedUser: FeedAuthor;
+		authenticatedUser: AuthorIdentity;
 		pending: boolean;
 		onToggleLike: () => void;
 		onToggleSave: () => void;
@@ -45,7 +45,15 @@
 
 <article class="post-card" aria-label={cardLabel}>
 	<header class="post-head">
-		<span class="avatar" aria-hidden="true">{authorInitial(post.author)}</span>
+		<span class="avatar" aria-hidden="true">
+			<ImagemDePerfil
+				nome={post.author.nome}
+				email={post.author.email}
+				imagem={post.author.imagem}
+				tamanho={64}
+				classe="h-full w-full"
+			/>
+		</span>
 		<div class="author">
 			<div class="name-row">
 				<strong>{authorName}</strong>
@@ -137,6 +145,7 @@
 		height: 2.5rem;
 		flex: 0 0 auto;
 		place-items: center;
+		overflow: hidden;
 		border-radius: 50%;
 		background: var(--primary);
 		color: var(--primary-foreground);

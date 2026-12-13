@@ -21,10 +21,12 @@
 		classe?: string;
 	} = $props();
 
+	let indisponivel = $state<string | null>(null);
+
 	const inicial = $derived(authorInitial({ id: '', nome, email }));
 </script>
 
-{#if imagem}
+{#if imagem && indisponivel !== imagem.versao}
 	<img
 		class="imagem-de-perfil object-cover {classe}"
 		src={imagemDePerfilUrl(imagem.versao, tamanho)}
@@ -34,6 +36,7 @@
 		width={tamanho}
 		height={tamanho}
 		decoding="async"
+		onerror={() => (indisponivel = imagem.versao)}
 	/>
 {:else}
 	<span class="imagem-de-perfil grid place-items-center {classe}" aria-hidden="true">

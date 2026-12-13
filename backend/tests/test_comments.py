@@ -123,6 +123,7 @@ class TestCreateComment:
             "id": author_id,
             "nome": "autor",
             "email": "autor@example.com",
+            "imagem": None,
         }
         assert body["likes_count"] == 0
         assert body["liked"] is False
@@ -341,6 +342,7 @@ class TestListComments:
             "id": await user_id_for(comment_client, "other@example.com"),
             "nome": "other",
             "email": "other@example.com",
+            "imagem": None,
         }
 
     async def test_respostas_proprias_e_de_outros_na_listagem_aninhada(self, comment_client):

@@ -34,7 +34,7 @@ _Avoid_: reply, resposta aninhada, subcomentário.
 
 ## Autor
 
-Usuário exibido ao lado de uma **Publicação**, **Comentário** ou **Resposta**. No feed, o **Autor** é exposto apenas com identificador, **Nome** e e-mail.
+Usuário exibido ao lado de uma **Publicação**, **Comentário** ou **Resposta**. No feed, o **Autor** é exposto apenas com identificador, **Nome**, e-mail e a versão da **imagem de perfil**; nenhum outro dado da conta.
 
 _Avoid_: usuário do post, dono do conteúdo, autor do texto.
 
