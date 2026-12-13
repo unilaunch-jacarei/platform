@@ -59,13 +59,16 @@ async function sendComment(
 	method: 'POST' | 'PATCH',
 	path: string,
 	content: string,
-	forbidden: string
+	forbidden: string,
+	parentId?: string
 ): Promise<TaskCommentResult> {
 	try {
+		const body: Record<string, string> = { content };
+		if (parentId) body.parent_id = parentId;
 		const response = await fetch(path, {
 			method,
 			headers: { accept: 'application/json', 'content-type': 'application/json' },
-			body: JSON.stringify({ content })
+			body: JSON.stringify(body)
 		});
 		if (!response.ok) {
 			return { ok: false, error: await failure(response, forbidden) };
@@ -87,14 +90,19 @@ async function sendComment(
 	}
 }
 
-/** Escreve um Comentário de tarefa pelo BFF, devolvendo o comentário criado ou o erro. */
-export function createTaskComment(taskId: string, content: string): Promise<TaskCommentResult> {
+/** Escreve um Comentário de tarefa, ou uma Resposta quando `parentId` vem preenchido. */
+export function createTaskComment(
+	taskId: string,
+	content: string,
+	parentId?: string
+): Promise<TaskCommentResult> {
 	return sendComment(
 		taskId,
 		'POST',
 		`/api/boards/tasks/${taskId}/comments`,
 		content,
-		FORBIDDEN_MESSAGE
+		FORBIDDEN_MESSAGE,
+		parentId
 	);
 }
 

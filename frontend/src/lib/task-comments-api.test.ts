@@ -28,6 +28,8 @@ const payload = {
 	id: 'comment-1',
 	task_id: 'task-1',
 	parent_id: null,
+	parent: null,
+	mentions: [],
 	content: 'Oi',
 	content_html: '<p>Oi</p>',
 	author: { id: 'user-1', nome: 'Ana', email: 'ana@example.com' },
@@ -110,6 +112,28 @@ describe('createTaskComment', () => {
 
 		if (result.ok) throw new Error('esperava falha');
 		expect(result.error).toContain('sem os dados do comentário');
+	});
+
+	test('envia a Resposta de tarefa com o comentário de topo', async () => {
+		const calls = mockFetch(() =>
+			Response.json(
+				{
+					...payload,
+					parent_id: 'comment-0',
+					parent: {
+						id: 'comment-0',
+						author: { id: 'user-2', nome: 'Bruno', email: 'bruno@example.com' }
+					}
+				},
+				{ status: 201 }
+			)
+		);
+
+		const result = await createTaskComment('task-1', 'Concordo', 'comment-0');
+
+		expect(body(calls[0].init)).toEqual({ content: 'Concordo', parent_id: 'comment-0' });
+		if (!result.ok) throw new Error('esperava sucesso');
+		expect(result.comment.parent?.author?.nome).toBe('Bruno');
 	});
 });
 
