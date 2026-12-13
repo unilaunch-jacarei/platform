@@ -40,9 +40,7 @@ from backend.domains.boards.schemas import (
 )
 from backend.domains.notificacoes.models import NotificacaoTipo
 from backend.domains.notificacoes.service import (
-    notificar_comentario_de_tarefa,
-    notificar_mencao_de_tarefa,
-    notificar_resposta_de_tarefa,
+    notificar_conversa_de_tarefa,
     notificar_tarefa_atribuida,
     notificar_tarefa_concluida,
 )
@@ -785,14 +783,10 @@ class BoardManager:
         for user_id, tipo in destinatarios.items():
             por_tipo.setdefault(tipo, []).append(user_id)
 
-        envios = {
-            NotificacaoTipo.TASK_MENTION: notificar_mencao_de_tarefa,
-            NotificacaoTipo.TASK_REPLY: notificar_resposta_de_tarefa,
-            NotificacaoTipo.TASK_COMMENT: notificar_comentario_de_tarefa,
-        }
         for tipo, recipients in por_tipo.items():
-            await envios[tipo](
+            await notificar_conversa_de_tarefa(
                 session,
+                tipo=tipo,
                 task_id=comment.task_id,
                 board_id=board_id,
                 comment_id=comment.id,
