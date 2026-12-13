@@ -9,16 +9,6 @@
 
 	let { points }: { points: WeeklyActivityPoint[] } = $props();
 
-	const COLORS = [
-		'var(--chart-1)',
-		'var(--chart-2)',
-		'var(--chart-3)',
-		'var(--chart-4)',
-		'var(--chart-5)',
-		'var(--chart-2)',
-		'var(--chart-1)'
-	];
-
 	let max = $derived(points.reduce((highest, point) => Math.max(highest, point.duration_seconds), 0));
 	let total = $derived(points.reduce((sum, point) => sum + point.duration_seconds, 0));
 
@@ -34,15 +24,15 @@
 		{formatHours(total)}.
 	</figcaption>
 	<ol class="bars">
-		{#each points as point, index (point.date)}
+		{#each points as point (point.date)}
 			<li class="day">
 				<span class="value" aria-hidden="true">{formatChartHours(point.duration_seconds)}</span>
 				<span class="track" aria-hidden="true">
 					<span
 						class="fill"
 						class:empty={point.duration_seconds === 0}
+						class:peak={point.duration_seconds === max && max > 0}
 						style:height={height(point)}
-						style:--bar-color={COLORS[index % COLORS.length]}
 					></span>
 				</span>
 				<span class="label" aria-hidden="true">{formatWeekdayShort(point.date)}</span>
@@ -77,8 +67,9 @@
 	}
 
 	.value {
-		color: #a9b4d1;
-		font: 700 0.68rem var(--app-font-display);
+		color: var(--muted-foreground);
+		font: 600 0.68rem var(--app-font-body);
+		font-variant-numeric: tabular-nums;
 		white-space: nowrap;
 	}
 
@@ -87,28 +78,30 @@
 		display: flex;
 		width: 100%;
 		height: 9rem;
-		max-width: 3rem;
+		max-width: 2.75rem;
 		align-items: flex-end;
-		border-bottom: 1px dashed #353c68;
+		border-bottom: 1px solid var(--border);
 	}
 
 	.fill {
 		width: 100%;
-		min-height: 0.3rem;
-		border-radius: 0.45rem 0.45rem 0 0;
-		background: linear-gradient(180deg, var(--bar-color), color-mix(in srgb, var(--bar-color) 55%, #0a0d1f));
-		box-shadow: 0 0 18px color-mix(in srgb, var(--bar-color) 35%, transparent);
+		min-height: 0.25rem;
+		border-radius: 0.25rem 0.25rem 0 0;
+		background: color-mix(in srgb, var(--primary) 40%, var(--card));
+		transition: height 300ms ease;
+	}
+
+	.fill.peak {
+		background: var(--primary);
 	}
 
 	.fill.empty {
-		background: #262c4c;
-		box-shadow: none;
+		background: transparent;
 	}
 
 	.label {
-		color: #808cab;
-		font: 700 0.66rem var(--app-font-display);
-		text-transform: uppercase;
+		color: var(--muted-foreground);
+		font: 600 0.68rem var(--app-font-body);
 	}
 
 	@media (max-width: 620px) {
