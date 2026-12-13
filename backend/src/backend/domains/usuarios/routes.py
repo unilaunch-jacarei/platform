@@ -27,7 +27,6 @@ from backend.domains.usuarios.schemas import (
     UserRead,
     UserUpdate,
 )
-from backend.error import UnprocessableEntityError
 from backend.infra.limiter import limiter
 
 auth_router = APIRouter(prefix="/auth", tags=["auth"])
@@ -119,9 +118,9 @@ async def read_own_profile_image(
     storage: ImagemStorage,
 ) -> Response:
     """Entrega a variante escolhida pelo tamanho, com cache longo e ETag."""
-    if tamanho not in imagem_de_perfil.TAMANHOS:
-        raise UnprocessableEntityError("Tamanho de imagem não suportado. Use 64, 128 ou 512.")
-    payload = imagem_de_perfil_manager.ler(current_user, storage, tamanho)
+    payload = imagem_de_perfil_manager.ler(
+        current_user, storage, imagem_de_perfil.validar_tamanho(tamanho)
+    )
     return _entrega_da_variante(request, payload, str(current_user.imagem_id), tamanho)
 
 
@@ -134,9 +133,7 @@ async def read_profile_image(
     storage: ImagemStorage,
 ) -> Response:
     """Entrega a variante da imagem já exposta na identidade pública de um Autor."""
-    if tamanho not in imagem_de_perfil.TAMANHOS:
-        raise UnprocessableEntityError("Tamanho de imagem não suportado. Use 64, 128 ou 512.")
-    payload = storage.ler(versao, tamanho)
+    payload = storage.ler(versao, imagem_de_perfil.validar_tamanho(tamanho))
     return _entrega_da_variante(request, payload, versao, tamanho)
 
 
