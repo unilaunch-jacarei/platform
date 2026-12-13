@@ -404,6 +404,28 @@ async def test_resposta_de_tarefa_vincula_ao_comentario_de_topo_do_mesmo_quadro(
 
 
 @pytest.mark.asyncio
+async def test_comentario_expoe_a_origem_opcional(comments_client: AsyncClient):
+    from backend.domains.boards.models import TaskComment
+
+    owner_token, _owner = await register_user(comments_client, "origem@example.com", "Dono")
+    owner_headers = headers(owner_token)
+    _, _, task_id = await create_board_with_task(comments_client, owner_headers)
+    humano = await create_comment(comments_client, task_id, owner_token, "Escrito por pessoa")
+    assert humano["source"] is None
+
+    async with comments_client.comments_session_factory() as session:
+        comentario = await session.get(TaskComment, uuid.UUID(humano["id"]))
+        comentario.source = "OpenCode"
+        await session.commit()
+
+    listed = await comments_client.get(
+        f"/api/v1/boards/tasks/{task_id}/comments", headers=owner_headers
+    )
+    assert listed.status_code == 200, listed.text
+    assert listed.json()[0]["source"] == "OpenCode"
+
+
+@pytest.mark.asyncio
 async def test_apagar_a_tarefa_remove_os_comentarios(comments_client: AsyncClient):
     owner_token, _ = await register_user(comments_client, "dono7@example.com", "Dono")
     owner_headers = headers(owner_token)

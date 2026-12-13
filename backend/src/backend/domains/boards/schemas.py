@@ -254,6 +254,7 @@ class TaskCommentRead(BaseModel):
     parent: TaskCommentParentRead | None = None
     content: str
     content_html: str | None = None
+    source: str | None = None
     author: BoardMemberUserRead | None = None
     mentions: list[BoardMemberUserRead] = Field(default_factory=list)
     is_own: bool = False

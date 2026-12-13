@@ -22,6 +22,7 @@ export type TaskComment = {
 	parent: TaskCommentParent | null;
 	content: string;
 	content_html: string | null;
+	source: string | null;
 	author: TaskCommentAuthor;
 	mentions: TaskCommentAuthor[];
 	is_own: boolean;
@@ -97,6 +98,7 @@ export function parseTaskComment(value: unknown): TaskComment | null {
 		parent: parseParent(comment.parent),
 		content: comment.content,
 		content_html: asText(comment.content_html),
+		source: asText(comment.source),
 		author,
 		mentions: parseMentions(comment.mentions),
 		is_own: comment.is_own === true,

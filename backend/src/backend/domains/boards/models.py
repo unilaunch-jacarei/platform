@@ -236,6 +236,8 @@ class TaskComment(Base):
         index=True,
     )
     content: Mapped[str] = mapped_column(Text, nullable=False)
+    # Origem opcional: o agente que escreveu o texto; humano fica em NULL.
+    source: Mapped[str | None] = mapped_column(String(100), nullable=True)
     edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=datetime.now, server_default=func.now(), nullable=False
