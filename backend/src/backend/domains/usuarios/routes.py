@@ -1,15 +1,21 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, File, HTTPException, Request, Response, UploadFile, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from backend.config import Settings, get_settings
 from backend.database import get_db
+from backend.domains.usuarios import imagem as imagem_de_perfil
 from backend.domains.usuarios.auth import (
     auth_backend,
     current_active_user,
     current_superuser,
     fastapi_users,
+)
+from backend.domains.usuarios.imagem import (
+    ImagemDePerfilStorage,
+    imagem_de_perfil_manager,
 )
 from backend.domains.usuarios.manager import UserManager, get_user_manager
 from backend.domains.usuarios.models import User
@@ -21,6 +27,8 @@ from backend.domains.usuarios.schemas import (
     UserRead,
     UserUpdate,
 )
+from backend.error import UnprocessableEntityError
+from backend.infra.limiter import limiter
 
 auth_router = APIRouter(prefix="/auth", tags=["auth"])
 users_router = APIRouter(prefix="/usuarios", tags=["usuarios"])
@@ -30,6 +38,15 @@ CurrentUser = Annotated[User, Depends(current_active_user)]
 Superuser = Annotated[User, Depends(current_superuser)]
 DatabaseSession = Annotated[AsyncSession, Depends(get_db)]
 UserManagerDep = Annotated[UserManager, Depends(get_user_manager)]
+
+
+def get_imagem_de_perfil_storage(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> ImagemDePerfilStorage:
+    return ImagemDePerfilStorage(settings.profile_image_dir)
+
+
+ImagemStorage = Annotated[ImagemDePerfilStorage, Depends(get_imagem_de_perfil_storage)]
 
 
 @perfil_router.get("/perfil", response_model=PerfilRead)
@@ -49,6 +66,54 @@ async def update_own_profile(
 ) -> PerfilRead:
     """Atualiza apenas nome, curso, semestre e bio do usuário autenticado."""
     return await perfil_manager.update(session, current_user, payload)
+
+
+@perfil_router.post("/imagem", response_model=PerfilRead)
+@limiter.limit("10/minute")
+async def upload_own_profile_image(
+    request: Request,
+    current_user: CurrentUser,
+    session: DatabaseSession,
+    storage: ImagemStorage,
+    file: Annotated[UploadFile, File()],
+) -> PerfilRead:
+    """Recebe a foto do Perfil, recorta em quadrado e grava as variantes WebP."""
+    raw = await file.read(imagem_de_perfil.MAX_BYTES + 1)
+    await imagem_de_perfil_manager.salvar(session, current_user, raw, storage)
+    return await perfil_manager.read(session, current_user)
+
+
+@perfil_router.delete("/imagem", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_own_profile_image(
+    current_user: CurrentUser,
+    session: DatabaseSession,
+    storage: ImagemStorage,
+) -> Response:
+    """Remove a foto do Perfil e devolve a identidade à inicial do Nome."""
+    await imagem_de_perfil_manager.remover(session, current_user, storage)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@perfil_router.get("/imagem/{tamanho}")
+async def read_own_profile_image(
+    tamanho: int,
+    request: Request,
+    current_user: CurrentUser,
+    storage: ImagemStorage,
+) -> Response:
+    """Entrega a variante escolhida pelo tamanho, com cache longo e ETag."""
+    if tamanho not in imagem_de_perfil.TAMANHOS:
+        raise UnprocessableEntityError("Tamanho de imagem não suportado. Use 64, 128 ou 512.")
+    payload = imagem_de_perfil_manager.ler(current_user, storage, tamanho)
+    etag = f'"{current_user.imagem_id}-{tamanho}"'
+    headers = {
+        "Cache-Control": "private, max-age=31536000, immutable",
+        "ETag": etag,
+        "X-Content-Type-Options": "nosniff",
+    }
+    if request.headers.get("if-none-match") == etag:
+        return Response(status_code=status.HTTP_304_NOT_MODIFIED, headers=headers)
+    return Response(content=payload, media_type="image/webp", headers=headers)
 
 
 @users_router.get("/me", response_model=UserRead)

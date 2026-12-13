@@ -28,6 +28,11 @@ class PerfilCursoRead(BaseModel):
     nome: str
 
 
+class ImagemDePerfilRead(BaseModel):
+    versao: str
+    atualizado_em: datetime | None = None
+
+
 class PerfilRead(BaseModel):
     id: uuid.UUID
     nome: str
@@ -35,6 +40,7 @@ class PerfilRead(BaseModel):
     curso: PerfilCursoRead | None = None
     semestre: int | None = None
     bio: str | None = None
+    imagem: ImagemDePerfilRead | None = None
     created_at: datetime | None = None
     updated_at: datetime | None = None
 
