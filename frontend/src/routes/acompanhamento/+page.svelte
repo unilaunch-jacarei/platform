@@ -306,12 +306,12 @@
 
 	.tag.column {
 		background: var(--surface-soft);
-		color: var(--primary);
+		color: var(--primary-text);
 	}
 
 	.tag.archived {
 		background: var(--surface-soft);
-		color: var(--accent);
+		color: var(--primary-text);
 	}
 
 	.task-stats {
@@ -321,7 +321,7 @@
 	}
 
 	.task-stats strong {
-		color: var(--primary);
+		color: var(--primary-text);
 		font: 800 0.95rem var(--app-font-display);
 	}
 

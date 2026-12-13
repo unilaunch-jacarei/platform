@@ -170,7 +170,7 @@
 	{#if open && (loading || options.length || canCreate || searchError || !allowCreate)}
 		<div id={listboxId} role="listbox" class="absolute top-full z-30 mt-1 max-h-60 w-full overflow-auto rounded-lg border border-border bg-card p-1 shadow-2xl">
 			{#if loading}
-				<p class="px-3 py-2 text-sm text-muted" role="status">Buscando...</p>
+				<p class="px-3 py-2 text-sm text-muted-foreground" role="status">Buscando...</p>
 			{:else}
 				{#each options as option, index (option.id)}
 					<button
@@ -196,10 +196,10 @@
 						class={`flex w-full flex-col rounded-md px-3 py-2 text-left text-sm text-cyan-200 transition-colors hover:bg-cyan-400/10 ${activeIndex === options.length ? '!bg-cyan-400/15' : ''}`}
 					>
 						<span>Adicionar “{value.trim()}”</span>
-						<span class="text-xs text-muted">O nome será revisado pela UniLaunch.</span>
+						<span class="text-xs text-muted-foreground">O nome será revisado pela UniLaunch.</span>
 					</button>
 				{:else if !options.length && !loading}
-					<p class="px-3 py-2 text-sm text-muted" role="status">
+					<p class="px-3 py-2 text-sm text-muted-foreground" role="status">
 						Nenhum resultado encontrado.
 					</p>
 				{/if}

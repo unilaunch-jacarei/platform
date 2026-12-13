@@ -359,7 +359,7 @@
 		height: 1.3rem;
 		border-radius: 50%;
 		background: var(--surface-soft);
-		color: var(--primary);
+		color: var(--primary-text);
 		font-size: 0.65rem;
 	}
 

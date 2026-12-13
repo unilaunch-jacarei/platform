@@ -588,7 +588,7 @@
 	}
 
 	.account-note a {
-		color: var(--primary);
+		color: var(--primary-text);
 		font-weight: 600;
 		text-decoration: none;
 	}

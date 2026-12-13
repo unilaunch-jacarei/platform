@@ -28,7 +28,7 @@
 				<BrandIcon size="sm" />
 				<span class="text-lg font-bold tracking-tight">UniLaunch</span>
 			</a>
-			<span class="rounded-full border border-border bg-card px-3 py-1.5 text-xs font-semibold text-muted">Documento público</span>
+			<span class="rounded-full border border-border bg-card px-3 py-1.5 text-xs font-semibold text-muted-foreground">Documento público</span>
 		</div>
 	</header>
 
@@ -41,7 +41,7 @@
 				<h1 class="text-[clamp(2.5rem,7vw,5.25rem)] font-bold leading-[0.98] tracking-[-0.055em] text-foreground">Seus dados,<br /><span class="text-indigo-300">seus direitos.</span></h1>
 				<p class="mt-7 max-w-2xl text-base leading-7 text-slate-300 sm:text-lg sm:leading-8">Esta política explica, de forma direta, quais dados tratamos quando você demonstra interesse na UniLaunch e quais escolhas permanecem sob seu controle.</p>
 			</div>
-			<div class="mt-10 flex flex-wrap gap-x-8 gap-y-3 border-t border-border pt-6 text-sm text-muted">
+			<div class="mt-10 flex flex-wrap gap-x-8 gap-y-3 border-t border-border pt-6 text-sm text-muted-foreground">
 				<p><span class="text-muted-foreground">Versão</span> <strong class="ml-2 text-foreground">v1.0</strong></p>
 				<p><span class="text-muted-foreground">Atualizada em</span> <strong class="ml-2 text-foreground">15 de setembro de 2026</strong></p>
 			</div>
@@ -54,21 +54,21 @@
 				<svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 21a8 8 0 0 0-16 0" /><circle cx="12" cy="7" r="4" /></svg>
 			</div>
 			<h2 class="font-bold text-foreground">O que coletamos</h2>
-			<p class="mt-2 text-sm leading-6 text-muted">Dados de contato e informações profissionais ou acadêmicas enviadas por você.</p>
+			<p class="mt-2 text-sm leading-6 text-muted-foreground">Dados de contato e informações profissionais ou acadêmicas enviadas por você.</p>
 		</div>
 		<div class="bg-card p-6 sm:p-7">
 			<div class="mb-5 flex size-10 items-center justify-center rounded-xl bg-accent/10 text-indigo-300">
 				<svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10" /><path d="m9 12 2 2 4-4" /></svg>
 			</div>
 			<h2 class="font-bold text-foreground">Por que usamos</h2>
-			<p class="mt-2 text-sm leading-6 text-muted">Para avaliar seu interesse, responder ao contato e conectar oportunidades relevantes.</p>
+			<p class="mt-2 text-sm leading-6 text-muted-foreground">Para avaliar seu interesse, responder ao contato e conectar oportunidades relevantes.</p>
 		</div>
 		<div class="bg-card p-6 sm:p-7">
 			<div class="mb-5 flex size-10 items-center justify-center rounded-xl bg-cyan-400/10 text-cyan-300">
 				<svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>
 			</div>
 			<h2 class="font-bold text-foreground">Por quanto tempo</h2>
-			<p class="mt-2 text-sm leading-6 text-muted">O período operacional padrão é de 365 dias, salvo obrigação legal ou exclusão antecipada.</p>
+			<p class="mt-2 text-sm leading-6 text-muted-foreground">O período operacional padrão é de 365 dias, salvo obrigação legal ou exclusão antecipada.</p>
 		</div>
 	</section>
 
@@ -78,7 +78,7 @@
 				<p class="mb-4 text-xs font-bold tracking-[0.16em] text-muted-foreground uppercase">Nesta política</p>
 				<ul class="border-l border-border">
 					{#each sections as section, index}
-						<li><a href={`#${section.id}`} class="flex gap-3 border-l border-transparent px-4 py-2 text-sm text-muted no-underline transition-colors hover:border-indigo-400 hover:text-foreground"><span class="font-mono text-xs text-muted-foreground">{String(index + 1).padStart(2, '0')}</span>{section.label}</a></li>
+						<li><a href={`#${section.id}`} class="flex gap-3 border-l border-transparent px-4 py-2 text-sm text-muted-foreground no-underline transition-colors hover:border-indigo-400 hover:text-foreground"><span class="font-mono text-xs text-muted-foreground">{String(index + 1).padStart(2, '0')}</span>{section.label}</a></li>
 					{/each}
 				</ul>
 			</nav>
@@ -148,9 +148,9 @@
 	</div>
 
 	<footer class="border-t border-border">
-		<div class="mx-auto flex max-w-6xl flex-col gap-3 px-4 py-8 text-sm text-muted sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
+		<div class="mx-auto flex max-w-6xl flex-col gap-3 px-4 py-8 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
 			<p>© 2026 UniLaunch. Transparência faz parte do produto.</p>
-			<div class="flex gap-5"><a href="/captura-lead" class="text-muted no-underline hover:text-foreground">Empresas</a><a href="/captura-lead/aluno" class="text-muted no-underline hover:text-foreground">Estudantes</a></div>
+			<div class="flex gap-5"><a href="/captura-lead" class="text-muted-foreground no-underline hover:text-foreground">Empresas</a><a href="/captura-lead/aluno" class="text-muted-foreground no-underline hover:text-foreground">Estudantes</a></div>
 		</div>
 	</footer>
 </main>

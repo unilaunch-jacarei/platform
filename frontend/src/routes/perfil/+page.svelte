@@ -399,7 +399,7 @@
 
 	.identity-email {
 		margin: 0.3rem 0 0;
-		color: rgba(255, 255, 255, 0.82);
+		color: rgba(255, 255, 255, 0.9);
 		font-size: 0.85rem;
 	}
 
@@ -699,7 +699,7 @@
 	}
 
 	.milestone-head span {
-		color: var(--primary);
+		color: var(--primary-text);
 		font-variant-numeric: tabular-nums;
 	}
 
@@ -754,7 +754,7 @@
 
 	.notice-label {
 		margin-bottom: 0.2rem !important;
-		color: var(--primary) !important;
+		color: var(--primary-text) !important;
 		font-size: 0.74rem !important;
 		font-weight: 700;
 	}
@@ -774,7 +774,7 @@
 	.text-link {
 		display: inline-block;
 		margin-top: 0.35rem;
-		color: var(--primary);
+		color: var(--primary-text);
 		font-size: 0.82rem;
 		font-weight: 600;
 		text-decoration: none;

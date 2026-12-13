@@ -36,7 +36,7 @@
     {:else}
       <Typography
         variant="caption"
-        class="text-xs text-muted cursor-pointer select-none"
+        class="text-xs text-muted-foreground cursor-pointer select-none"
       >
         {label}
       </Typography>

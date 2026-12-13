@@ -190,7 +190,7 @@
 		border-radius: 999px;
 		padding: 0.22rem 0.6rem;
 		background: var(--surface-soft);
-		color: var(--primary);
+		color: var(--primary-text);
 		font-size: 0.66rem;
 		font-weight: 750;
 		text-transform: uppercase;
@@ -213,7 +213,7 @@
 	}
 
 	.project strong {
-		color: var(--primary);
+		color: var(--primary-text);
 	}
 
 	.engagement {
@@ -247,7 +247,7 @@
 	}
 
 	.action.active {
-		color: var(--primary);
+		color: var(--primary-text);
 	}
 
 	.action.like.active {

@@ -475,7 +475,7 @@
 		border: 1px solid var(--border);
 		border-radius: 50%;
 		background: var(--surface-soft);
-		color: var(--primary);
+		color: var(--primary-text);
 		font-size: 1.65rem;
 		font-weight: 800;
 		transform: rotate(-14deg);
@@ -523,7 +523,7 @@
 	}
 
 	.project-progress > strong {
-		color: var(--primary);
+		color: var(--primary-text);
 		font-size: 0.9rem;
 	}
 
@@ -548,7 +548,7 @@
 	.hours-panel {
 		display: grid;
 		gap: 0.5rem;
-		padding: 0 clamp(1rem, 5vw, 5rem) 0.75rem;
+		padding: 0.9rem clamp(1rem, 5vw, 5rem) 0.75rem;
 	}
 
 	.hours-panel details {
@@ -828,7 +828,7 @@
 	}
 
 	.priority.urgent {
-		color: var(--accent);
+		color: var(--primary-text);
 	}
 
 	.column-empty {

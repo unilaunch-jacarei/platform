@@ -453,7 +453,7 @@
 	}
 
 	.modulo {
-		color: var(--primary);
+		color: var(--primary-text);
 		font-weight: 600;
 		text-decoration: none;
 	}
@@ -476,7 +476,7 @@
 	}
 
 	.marcar:hover:not(:disabled) {
-		color: var(--primary);
+		color: var(--primary-text);
 		text-decoration: underline;
 	}
 
@@ -515,7 +515,7 @@
 	.text-link {
 		display: inline-block;
 		margin-top: 0.4rem;
-		color: var(--primary);
+		color: var(--primary-text);
 		font-size: 0.82rem;
 		font-weight: 600;
 		text-decoration: none;

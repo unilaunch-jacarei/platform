@@ -67,7 +67,7 @@
       {#if type === "password" && forgotPasswordHref}
         <a
           href={forgotPasswordHref}
-          class="text-xs font-semibold text-accent hover:underline transition-colors ml-auto"
+          class="text-xs font-semibold text-primary-text hover:underline transition-colors ml-auto"
         >
           {forgotPasswordLabel}
         </a>
