@@ -71,11 +71,10 @@
 	};
 </script>
 
-<section class="rounded-2xl border border-border bg-card/80 p-5 sm:p-7" aria-labelledby="dados-academicos-titulo">
-	<header class="mb-5">
-		<p class="text-[0.7rem] font-bold uppercase tracking-[0.18em] text-accent">Dados acadêmicos</p>
-		<h2 id="dados-academicos-titulo" class="text-xl font-bold text-foreground">Como você aparece na plataforma</h2>
-		<p class="mt-1 text-sm text-muted-foreground">O e-mail é somente leitura. Troca de e-mail e senha pertencem às Configurações.</p>
+<section class="perfil-section" aria-labelledby="dados-academicos-titulo">
+	<header class="section-head">
+		<h2 id="dados-academicos-titulo">Como você aparece na plataforma</h2>
+		<p>O e-mail é somente leitura. Troca de e-mail e senha pertencem às Configurações.</p>
 	</header>
 
 	{#if form?.erro && !Object.keys(erros).length}<FormAlert message={form.erro} class="mb-4" />{/if}
@@ -162,3 +161,28 @@
 		</div>
 	</form>
 </section>
+
+<style>
+	.perfil-section {
+		margin-top: 2.25rem;
+		border-top: 1px solid var(--border);
+		padding-top: 1.4rem;
+	}
+
+	.section-head {
+		margin-bottom: 1.25rem;
+	}
+
+	.section-head h2 {
+		margin: 0;
+		color: var(--foreground);
+		font: 700 1.15rem var(--app-font-display);
+		letter-spacing: -0.02em;
+	}
+
+	.section-head p {
+		margin: 0.25rem 0 0;
+		color: var(--muted-foreground);
+		font-size: 0.84rem;
+	}
+</style>
