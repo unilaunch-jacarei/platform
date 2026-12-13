@@ -36,6 +36,8 @@
 	let members = $derived(
 		(board?.members ?? []).filter((member) => member.role !== 'viewer')
 	);
+	// Menção alcança todo mundo que participa do Quadro, inclusive quem só lê.
+	let boardMembers = $derived(board?.members ?? []);
 	let currentRole = $derived.by(() => {
 		if (!board || !data.userId) return null;
 		if (board.owner_id === data.userId) return 'owner';
@@ -375,6 +377,7 @@
 		taskId={openTaskId}
 		{columns}
 		{members}
+		{boardMembers}
 		canEdit={canEditTasks}
 		canModerate={currentRole === 'owner' || currentRole === 'admin'}
 		onClose={closeTask}

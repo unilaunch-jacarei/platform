@@ -27,6 +27,7 @@
 		taskId,
 		columns,
 		members,
+		boardMembers,
 		canEdit,
 		canModerate,
 		onClose,
@@ -35,6 +36,7 @@
 		taskId: string;
 		columns: HomeColumn[];
 		members: HomeMember[];
+		boardMembers: HomeMember[];
 		canEdit: boolean;
 		canModerate: boolean;
 		onClose: () => void;
@@ -474,7 +476,12 @@
 						<span>Atualizada em {formatTaskDate(detail.updated_at) ?? 'data desconhecida'}</span>
 					</footer>
 
-					<TaskConversation taskId={detail.id} canWrite={canEdit} {canModerate} />
+					<TaskConversation
+						taskId={detail.id}
+						canWrite={canEdit}
+						{canModerate}
+						{boardMembers}
+					/>
 					<TaskActivity taskId={detail.id} />
 				{/if}
 			{/if}

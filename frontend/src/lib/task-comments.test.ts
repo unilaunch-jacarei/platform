@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import {
+	groupTaskComments,
 	MAX_TASK_COMMENT,
 	parseTaskComment,
 	parseTaskCommentList,
@@ -13,6 +14,8 @@ const payload = {
 	id: 'comment-1',
 	task_id: 'task-1',
 	parent_id: null,
+	parent: null,
+	mentions: [],
 	content: 'Primeira linha\nsegunda linha',
 	content_html: '<p>Primeira linha<br>segunda linha</p>',
 	author: { id: 'user-1', nome: 'Ana', email: 'ana@example.com' },
@@ -94,6 +97,82 @@ describe('taskCommentError', () => {
 		expect(taskCommentError('a'.repeat(MAX_TASK_COMMENT + 1))).toBe(
 			'O comentário pode ter no máximo 5.000 caracteres.'
 		);
+	});
+});
+
+describe('menções e respostas no parse', () => {
+	test('lê as menções com identidade e o comentário de topo respondido', () => {
+		const parsed = parseTaskComment({
+			...payload,
+			parent_id: 'comment-0',
+			parent: {
+				id: 'comment-0',
+				author: { id: 'user-2', nome: 'Bruno', email: 'bruno@example.com' }
+			},
+			mentions: [
+				{ id: 'user-2', nome: 'Bruno', email: 'bruno@example.com' },
+				{ id: 'user-3', nome: 'Carla', email: '' }
+			]
+		});
+
+		expect(parsed?.parent?.id).toBe('comment-0');
+		expect(parsed?.parent?.author?.nome).toBe('Bruno');
+		expect(parsed?.mentions.map((mention) => mention.nome)).toEqual(['Bruno', 'Carla']);
+	});
+
+	test('descarta menções sem id e normaliza o comentário de topo ausente', () => {
+		const parsed = parseTaskComment({
+			...payload,
+			mentions: [{ nome: 'Sem id' }, { id: 'user-4', nome: 'Dora', email: 'dora@example.com' }],
+			parent: { id: 'comment-0' }
+		});
+
+		expect(parsed?.mentions.map((mention) => mention.id)).toEqual(['user-4']);
+		expect(parsed?.parent).toEqual({ id: 'comment-0', author: null });
+	});
+});
+
+describe('groupTaskComments', () => {
+	test('agrupa as respostas embaixo do comentário de topo', () => {
+		const top = comment({ id: 'top' });
+		const reply = comment({
+			id: 'reply',
+			parent_id: 'top',
+			parent: { id: 'top', author: top.author }
+		});
+		const other = comment({ id: 'other' });
+
+		const threads = groupTaskComments([top, other, reply]);
+
+		expect(threads.map((thread) => thread.comment.id)).toEqual(['top', 'other']);
+		expect(threads[0].replies.map((item) => item.id)).toEqual(['reply']);
+		expect(threads[1].replies).toEqual([]);
+	});
+
+	test('mantém a resposta órfã visível como comentário de topo', () => {
+		const orphan = comment({ id: 'orfa', parent_id: 'sumiu' });
+
+		const threads = groupTaskComments([orphan]);
+
+		expect(threads.map((thread) => thread.comment.id)).toEqual(['orfa']);
+	});
+
+	test('ordena as respostas pela data, como a listagem do servidor', () => {
+		const top = comment({ id: 'top' });
+		const newer = comment({
+			id: 'depois',
+			parent_id: 'top',
+			created_at: '2026-12-13T12:00:00'
+		});
+		const older = comment({
+			id: 'antes',
+			parent_id: 'top',
+			created_at: '2026-12-13T11:00:00'
+		});
+
+		const threads = groupTaskComments([top, newer, older]);
+
+		expect(threads[0].replies.map((item) => item.id)).toEqual(['antes', 'depois']);
 	});
 });
 
