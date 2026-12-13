@@ -48,8 +48,29 @@
 		});
 	}
 
+	function rotuloDia(iso: string): string {
+		const data = new Date(iso);
+		const hoje = new Date();
+		const dia = (valor: Date) => valor.toDateString();
+		if (dia(data) === dia(hoje)) return 'Hoje';
+		const ontem = new Date(hoje);
+		ontem.setDate(hoje.getDate() - 1);
+		if (dia(data) === dia(ontem)) return 'Ontem';
+		return data.toLocaleDateString('pt-BR', { day: '2-digit', month: 'long' });
+	}
+
 	const baseItems = $derived(unicos([...(data.page?.items ?? []), ...appended]));
 	const items = $derived(baseItems.map((item) => readOverrides[item.id] ?? item));
+	const grupos = $derived.by(() => {
+		const mapa = new Map<string, Notificacao[]>();
+		for (const item of items) {
+			const rotulo = rotuloDia(item.created_at);
+			const atual = mapa.get(rotulo) ?? [];
+			atual.push(item);
+			mapa.set(rotulo, atual);
+		}
+		return [...mapa.entries()].map(([rotulo, itens]) => ({ rotulo, itens }));
+	});
 	const cursor = $derived(appendedCursor ?? data.page?.next_cursor ?? null);
 	const hasMore = $derived(loadedMore ? appendedHasMore : (data.page?.has_more ?? false));
 	const temNaoLida = $derived(
@@ -164,9 +185,8 @@
 </svelte:head>
 
 <main class="notifications-page">
-	<header class="hero">
+	<header class="page-head">
 		<div>
-			<p class="eyebrow">Sua central</p>
 			<h1>Notificações</h1>
 			<p>Acompanhe o que aconteceu com você na plataforma.</p>
 		</div>
@@ -186,15 +206,15 @@
 	{/if}
 
 	{#if data.unavailable}
-		<section class="state" role="alert">
+		<section class="notice alert" role="alert">
 			<h2>Não foi possível carregar as notificações</h2>
 			<p>O serviço de notificações está indisponível no momento. Tente novamente em instantes.</p>
-			<a class="retry" href="/notificacoes">Tentar novamente</a>
+			<a class="text-link" href="/notificacoes">Tentar novamente</a>
 		</section>
 	{:else}
 		<div id="notificacoes-resultados" class="results" class:busy={isBusy} aria-busy={isBusy}>
 			{#if items.length === 0}
-				<section class="state">
+				<section class="notice">
 					<h2>Tudo em dia</h2>
 					<p>
 						Você não tem notificações no momento. Quando alguém interagir com você, as novidades
@@ -202,51 +222,57 @@
 					</p>
 				</section>
 			{:else}
-				<ul class="lista" aria-label="Lista de notificações">
-					{#each items as item (item.id)}
-						<li class="item" class:nao-lida={!item.is_read}>
-							<span class="avatar" class:sistema={!item.actor} aria-hidden="true">
-								{item.actor ? authorInitial(item.actor) : 'U'}
-							</span>
+				{#each grupos as grupo (grupo.rotulo)}
+					<section class="grupo" aria-label={grupo.rotulo}>
+						<h2 class="grupo-titulo">{grupo.rotulo}</h2>
+						<ul class="lista">
+							{#each grupo.itens as item (item.id)}
+								<li class="item" class:nao-lida={!item.is_read}>
+									<span class="avatar" class:sistema={!item.actor} aria-hidden="true">
+										{item.actor ? authorInitial(item.actor) : 'U'}
+									</span>
 
-							<div class="conteudo">
-								<div class="cabecalho">
-									<strong class="autor">
-										{item.actor ? authorDisplayName(item.actor) : 'UniLaunch'}
-									</strong>
-									{#if !item.is_read}
-										<span class="marcador">Não lida</span>
-									{/if}
-								</div>
+									<div class="conteudo">
+										<div class="cabecalho">
+											<strong class="autor">
+												{item.actor ? authorDisplayName(item.actor) : 'UniLaunch'}
+											</strong>
+											{#if !item.is_read}
+												<span class="nao-lida-marca" aria-hidden="true"></span>
+												<span class="sr-only">Não lida</span>
+											{/if}
+										</div>
 
-								<p class="descricao">{item.description}</p>
+										<p class="descricao">{item.description}</p>
 
-								{#if item.type === 'like' && item.count > 1}
-									<p class="curtidas">{item.count} curtidas</p>
-								{/if}
+										{#if item.type === 'like' && item.count > 1}
+											<p class="curtidas">{item.count} curtidas</p>
+										{/if}
 
-								<div class="rodape">
-									<time datetime={item.created_at}>{formatPostDate(item.created_at)}</time>
-									<a class="modulo" href={item.path}>{notificationPathLabel(item.path)}</a>
+										<div class="rodape">
+											<time datetime={item.created_at}>{formatPostDate(item.created_at)}</time>
+											<a class="modulo" href={item.path}>{notificationPathLabel(item.path)}</a>
 
-									{#if !item.is_read}
-										<form method="POST" action="?/marcarLida" use:enhance={marcarLida(item)}>
-											<input type="hidden" name="id" value={item.id} />
-											<button
-												type="submit"
-												class="marcar"
-												disabled={pendingRead[item.id] === true}
-												aria-label={`Marcar a notificação “${item.description}” como lida`}
-											>
-												{pendingRead[item.id] ? 'Marcando…' : 'Marcar como lida'}
-											</button>
-										</form>
-									{/if}
-								</div>
-							</div>
-						</li>
-					{/each}
-				</ul>
+											{#if !item.is_read}
+												<form method="POST" action="?/marcarLida" use:enhance={marcarLida(item)}>
+													<input type="hidden" name="id" value={item.id} />
+													<button
+														type="submit"
+														class="marcar"
+														disabled={pendingRead[item.id] === true}
+														aria-label={`Marcar a notificação “${item.description}” como lida`}
+													>
+														{pendingRead[item.id] ? 'Marcando…' : 'Marcar como lida'}
+													</button>
+												</form>
+											{/if}
+										</div>
+									</div>
+								</li>
+							{/each}
+						</ul>
+					</section>
+				{/each}
 			{/if}
 		</div>
 
@@ -272,74 +298,59 @@
 
 <style>
 	.notifications-page {
-		min-height: calc(100vh - 4.4rem);
+		min-height: calc(100vh - 4rem);
 		box-sizing: border-box;
-		padding: 2.5rem clamp(1rem, 5vw, 5rem) 5rem;
+		max-width: 78rem;
+		margin: 0 auto;
+		padding: 2.75rem clamp(1rem, 5vw, 5rem) 5rem;
 		background: var(--background);
 		color: var(--foreground);
 	}
 
-	.hero,
-	.results,
-	.state,
-	.more-form,
-	.inline-error,
-	.alert {
-		max-width: 46rem;
-		margin-inline: auto;
-	}
-
-	.hero {
+	.page-head {
 		display: flex;
 		align-items: flex-end;
 		justify-content: space-between;
 		gap: 1rem;
-		margin-bottom: 1.75rem;
-	}
-
-	.eyebrow {
-		margin: 0 0 0.3rem;
-		color: var(--accent);
-		font-size: 0.68rem;
-		font-weight: 800;
-		letter-spacing: 0.15em;
-		text-transform: uppercase;
+		padding-bottom: 1.5rem;
+		border-bottom: 1px solid var(--border);
 	}
 
 	h1 {
 		margin: 0;
-		font: 800 clamp(2rem, 4.5vw, 3.4rem) var(--app-font-display);
-		letter-spacing: -0.05em;
+		font: 700 clamp(2rem, 4vw, 2.75rem) var(--app-font-display);
+		letter-spacing: -0.045em;
+		line-height: 1.05;
 	}
 
-	.hero p:not(.eyebrow) {
+	.page-head p {
 		margin: 0.5rem 0 0;
 		color: var(--muted-foreground);
+		font-size: 0.92rem;
 		line-height: 1.55;
 	}
 
 	.mark-all button,
 	.more-form button {
-		border: 1px solid var(--border-strong);
-		border-radius: 0.8rem;
-		padding: 0.7rem 1.1rem;
-		background: var(--secondary);
-		color: var(--secondary-foreground);
+		border: 1px solid var(--border);
+		border-radius: 0.35rem;
+		padding: 0.5rem 0.85rem;
+		background: transparent;
+		color: var(--foreground);
 		cursor: pointer;
-		font: 750 0.8rem var(--app-font-display);
+		font: 600 0.8rem var(--app-font-body);
 		white-space: nowrap;
 	}
 
 	.mark-all button:hover:not(:disabled),
 	.more-form button:hover:not(:disabled) {
-		border-color: var(--accent);
-		background: var(--accent-soft);
+		border-color: var(--primary);
 	}
 
 	.mark-all button:disabled,
 	.more-form button:disabled {
 		cursor: wait;
-		opacity: 0.65;
+		opacity: 0.6;
 	}
 
 	.results {
@@ -350,50 +361,52 @@
 		opacity: 0.55;
 	}
 
+	.grupo {
+		margin-top: 1.5rem;
+	}
+
+	.grupo-titulo {
+		margin: 0 0 0.35rem;
+		color: var(--muted-foreground);
+		font: 600 0.78rem var(--app-font-body);
+	}
+
 	.lista {
-		display: grid;
-		gap: 0.7rem;
 		margin: 0;
 		padding: 0;
 		list-style: none;
 	}
 
 	.item {
-		display: flex;
-		align-items: flex-start;
+		display: grid;
+		grid-template-columns: 2.2rem minmax(0, 1fr);
 		gap: 0.85rem;
-		border: 1px solid var(--border);
-		border-radius: 0.9rem;
-		padding: 1rem 1.1rem;
-		background: var(--card);
+		border-left: 2px solid transparent;
+		border-bottom: 1px solid var(--border);
+		padding: 0.9rem 0 0.9rem 0.85rem;
 	}
 
 	.item.nao-lida {
-		border-color: var(--primary);
-		background: var(--accent-soft);
+		border-left-color: var(--primary);
 	}
 
 	.avatar {
 		display: grid;
-		width: 2.4rem;
-		height: 2.4rem;
-		flex: 0 0 auto;
+		width: 2.2rem;
+		height: 2.2rem;
 		place-items: center;
 		border-radius: 50%;
 		background: var(--primary);
 		color: var(--primary-foreground);
-		font: 800 0.9rem var(--app-font-display);
+		font: 700 0.82rem var(--app-font-display);
 	}
 
 	.avatar.sistema {
-		background: var(--secondary);
-		color: var(--secondary-foreground);
+		background: var(--surface-soft);
+		color: var(--foreground);
 	}
 
 	.conteudo {
-		display: grid;
-		flex: 1;
-		gap: 0.35rem;
 		min-width: 0;
 	}
 
@@ -401,47 +414,47 @@
 	.rodape {
 		display: flex;
 		align-items: center;
-		gap: 0.65rem;
 		flex-wrap: wrap;
+		gap: 0.5rem;
 	}
 
 	.autor {
-		font: 750 0.88rem var(--app-font-display);
+		font: 650 0.88rem var(--app-font-display);
 	}
 
-	.marcador {
-		border-radius: 999px;
-		padding: 0.15rem 0.5rem;
-		background: var(--accent-soft);
-		color: var(--primary);
-		font-size: 0.66rem;
-		font-weight: 800;
-		letter-spacing: 0.03em;
-		text-transform: uppercase;
+	.nao-lida-marca {
+		width: 0.4rem;
+		height: 0.4rem;
+		border-radius: 50%;
+		background: var(--primary);
 	}
 
 	.descricao {
-		margin: 0;
-		color: var(--card-foreground);
+		margin: 0.15rem 0 0;
+		color: var(--foreground);
+		font-size: 0.88rem;
 		line-height: 1.5;
 	}
 
 	.curtidas {
-		margin: 0;
-		color: var(--accent);
-		font-size: 0.74rem;
-		font-weight: 750;
+		margin: 0.2rem 0 0;
+		color: var(--muted-foreground);
+		font-size: 0.76rem;
 	}
 
-	.rodape time {
+	.rodape {
+		margin-top: 0.4rem;
 		color: var(--muted-foreground);
 		font-size: 0.74rem;
 	}
 
+	.rodape time {
+		color: var(--muted-foreground);
+	}
+
 	.modulo {
 		color: var(--primary);
-		font-size: 0.74rem;
-		font-weight: 750;
+		font-weight: 600;
 		text-decoration: none;
 	}
 
@@ -454,55 +467,62 @@
 	}
 
 	.marcar {
-		border: 1px solid var(--border-strong);
-		border-radius: 0.6rem;
-		padding: 0.38rem 0.7rem;
+		border: 0;
+		padding: 0.15rem 0;
 		background: transparent;
-		color: var(--primary);
+		color: var(--muted-foreground);
 		cursor: pointer;
-		font: 700 0.72rem var(--app-font-body);
+		font: 600 0.74rem var(--app-font-body);
 	}
 
 	.marcar:hover:not(:disabled) {
-		border-color: var(--accent);
-		background: var(--accent-soft);
+		color: var(--primary);
+		text-decoration: underline;
 	}
 
 	.marcar:disabled {
 		cursor: wait;
-		opacity: 0.65;
+		opacity: 0.6;
 	}
 
-	.state {
-		display: grid;
-		gap: 0.5rem;
-		justify-items: start;
-		border: 1px solid var(--border);
-		border-radius: 0.9rem;
-		padding: 1.5rem;
-		background: var(--card);
+	.notice {
+		margin-top: 1.5rem;
+		border-left: 2px solid var(--primary);
+		padding: 0.9rem 1rem;
+		background: var(--surface-soft);
 	}
 
-	.state h2 {
+	.notice h2 {
 		margin: 0;
-		font: 750 1.1rem var(--app-font-display);
+		font: 700 1rem var(--app-font-display);
 	}
 
-	.state p {
-		margin: 0;
+	.notice p {
+		margin: 0.25rem 0 0;
 		color: var(--muted-foreground);
+		font-size: 0.86rem;
 		line-height: 1.55;
 	}
 
-	.retry {
+	.alert {
+		border-left-color: var(--destructive);
+	}
+
+	.alert h2 {
+		color: var(--destructive);
+	}
+
+	.text-link {
+		display: inline-block;
 		margin-top: 0.4rem;
-		border-radius: 0.7rem;
-		padding: 0.55rem 0.9rem;
-		background: var(--primary);
-		color: var(--primary-foreground);
-		font-size: 0.8rem;
-		font-weight: 750;
+		color: var(--primary);
+		font-size: 0.82rem;
+		font-weight: 600;
 		text-decoration: none;
+	}
+
+	.text-link:hover {
+		text-decoration: underline;
 	}
 
 	.more-form {
@@ -518,10 +538,6 @@
 		font-size: 0.82rem;
 	}
 
-	.alert {
-		margin-bottom: 1rem;
-	}
-
 	.sr-only {
 		position: absolute;
 		width: 1px;
@@ -533,16 +549,12 @@
 
 	a:focus-visible,
 	button:focus-visible {
-		outline: 2px solid var(--accent);
+		outline: 2px solid var(--primary);
 		outline-offset: 2px;
 	}
 
 	@media (max-width: 640px) {
-		.notifications-page {
-			padding-inline: 1rem;
-		}
-
-		.hero {
+		.page-head {
 			align-items: flex-start;
 			flex-direction: column;
 		}
