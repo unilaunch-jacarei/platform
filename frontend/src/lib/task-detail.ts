@@ -81,6 +81,48 @@ export function parseTaskDetail(payload: unknown): TaskDetail | null {
 	};
 }
 
+/** Tarefa devolvida por uma escrita (PATCH): campos do cartão e datas do detalhe. */
+export type TaskMutation = {
+	id: string;
+	column_id: string;
+	title: string;
+	description: string | null;
+	assignee_id: string | null;
+	priority: HomePriority;
+	due_date: string | null;
+	position: number;
+	created_at: string | null;
+	updated_at: string | null;
+	completed_at: string | null;
+};
+
+/** Lê a resposta de `PATCH /api/v1/boards/tasks/{id}`. */
+export function parseTaskMutation(payload: unknown): TaskMutation | null {
+	const task = asRecord(payload);
+	if (
+		!task ||
+		typeof task.id !== 'string' ||
+		typeof task.column_id !== 'string' ||
+		typeof task.title !== 'string'
+	) {
+		return null;
+	}
+
+	return {
+		id: task.id,
+		column_id: task.column_id,
+		title: task.title,
+		description: asText(task.description),
+		assignee_id: typeof task.assignee_id === 'string' ? task.assignee_id : null,
+		priority: parsePriority(task.priority),
+		due_date: asDate(task.due_date),
+		position: typeof task.position === 'number' ? task.position : 0,
+		created_at: asDate(task.created_at),
+		updated_at: asDate(task.updated_at),
+		completed_at: asDate(task.completed_at)
+	};
+}
+
 function toDate(value: string | null): Date | null {
 	if (!value) return null;
 	const parsed = new Date(value);

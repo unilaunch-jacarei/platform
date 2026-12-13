@@ -105,6 +105,25 @@ async def register_user_token(client: AsyncClient, email: str) -> str:
     return login.json()["access_token"]
 
 
+async def add_board_member(
+    client: AsyncClient,
+    board_id: str,
+    owner_headers: dict[str, str],
+    email: str,
+    role: str,
+) -> User:
+    await register_user_token(client, email)
+    async with client.board_session_factory() as session:
+        user = await session.scalar(select(User).where(User.email == email))
+    response = await client.post(
+        f"/api/v1/boards/{board_id}/members",
+        headers=owner_headers,
+        json={"user_id": str(user.id), "role": role},
+    )
+    assert response.status_code == 201, response.text
+    return user
+
+
 @pytest.mark.asyncio
 async def test_boards_unauthenticated_and_forbidden_access(board_client: AsyncClient):
     # Unauthenticated
@@ -644,3 +663,169 @@ def test_boards_schemas_validators():
     assert TaskUpdate.normalize_text(None) is None
     assert TaskUpdate.normalize_text(456) == 456
     assert TaskUpdate.normalize_text("  Updated   Title  ") == "Updated Title"
+
+
+@pytest.mark.asyncio
+async def test_task_update_accepts_partial_fields_and_clears_optional_values(
+    board_client: AsyncClient,
+):
+    owner_token = await register_user_token(board_client, "partial-owner@example.com")
+    headers = {"Authorization": f"Bearer {owner_token}"}
+
+    board_response = await board_client.post(
+        "/api/v1/boards", headers=headers, json={"title": "Edição parcial"}
+    )
+    assert board_response.status_code == 201
+    board = board_response.json()
+    column_id = board["columns"][0]["id"]
+    member = await add_board_member(
+        board_client, board["id"], headers, "partial-member@example.com", "member"
+    )
+
+    created = await board_client.post(
+        "/api/v1/boards/tasks",
+        headers=headers,
+        json={
+            "column_id": column_id,
+            "title": "Rascunho",
+            "description": "Contexto original",
+            "assignee_id": str(member.id),
+            "priority": "high",
+            "due_date": "2026-12-20T12:00:00Z",
+            "position": 1,
+        },
+    )
+    assert created.status_code == 201
+    task_id = created.json()["id"]
+    task_url = f"/api/v1/boards/tasks/{task_id}"
+
+    partial = await board_client.patch(task_url, headers=headers, json={"title": "Só o título"})
+    assert partial.status_code == 200, partial.text
+    partial_body = partial.json()
+    assert partial_body["title"] == "Só o título"
+    assert partial_body["description"] == "Contexto original"
+    assert partial_body["assignee_id"] == str(member.id)
+    assert partial_body["priority"] == "high"
+    assert partial_body["due_date"].startswith("2026-12-20")
+    assert partial_body["position"] == 1
+
+    cleared = await board_client.patch(
+        task_url,
+        headers=headers,
+        json={"description": None, "assignee_id": None, "due_date": None},
+    )
+    assert cleared.status_code == 200, cleared.text
+    cleared_body = cleared.json()
+    assert cleared_body["description"] is None
+    assert cleared_body["assignee_id"] is None
+    assert cleared_body["due_date"] is None
+    assert cleared_body["title"] == "Só o título"
+    assert cleared_body["priority"] == "high"
+
+    mensagens = {
+        "title": "título",
+        "column_id": "coluna",
+        "priority": "prioridade",
+        "position": "posição",
+    }
+    for field, trecho in mensagens.items():
+        response = await board_client.patch(task_url, headers=headers, json={field: None})
+        assert response.status_code == 422, (field, response.text)
+        assert trecho in response.text.lower()
+
+    detail = await board_client.get(task_url, headers=headers)
+    assert detail.status_code == 200
+    assert detail.json()["title"] == "Só o título"
+    assert detail.json()["priority"] == "high"
+    assert detail.json()["column_id"] == column_id
+
+
+@pytest.mark.asyncio
+async def test_task_update_by_member_records_each_field_in_audit(board_client: AsyncClient):
+    owner_token = await register_user_token(board_client, "audit-owner@example.com")
+    headers = {"Authorization": f"Bearer {owner_token}"}
+
+    board_response = await board_client.post(
+        "/api/v1/boards", headers=headers, json={"title": "Auditoria da edição"}
+    )
+    assert board_response.status_code == 201
+    board = board_response.json()
+    backlog_column_id = board["columns"][0]["id"]
+    target_column_id = board["columns"][1]["id"]
+    member = await add_board_member(
+        board_client, board["id"], headers, "audit-member@example.com", "member"
+    )
+    await add_board_member(board_client, board["id"], headers, "audit-viewer@example.com", "viewer")
+    member_headers = {
+        "Authorization": f"Bearer {await login_token(board_client, 'audit-member@example.com')}"
+    }
+    viewer_headers = {
+        "Authorization": f"Bearer {await login_token(board_client, 'audit-viewer@example.com')}"
+    }
+
+    created = await board_client.post(
+        "/api/v1/boards/tasks",
+        headers=headers,
+        json={
+            "column_id": backlog_column_id,
+            "title": "Rascunho",
+            "description": "Texto antigo",
+            "priority": "low",
+            "position": 0,
+        },
+    )
+    assert created.status_code == 201
+    task_id = created.json()["id"]
+    task_url = f"/api/v1/boards/tasks/{task_id}"
+
+    edited = await board_client.patch(
+        task_url,
+        headers=member_headers,
+        json={
+            "title": "Plano revisado",
+            "description": "Texto novo",
+            "assignee_id": str(member.id),
+            "priority": "urgent",
+            "due_date": "2026-12-20T12:00:00Z",
+            "column_id": target_column_id,
+            "position": 3,
+        },
+    )
+    assert edited.status_code == 200, edited.text
+    edited_body = edited.json()
+    assert edited_body["title"] == "Plano revisado"
+    assert edited_body["column_id"] == target_column_id
+    assert edited_body["assignee_id"] == str(member.id)
+    assert edited_body["priority"] == "urgent"
+
+    audit = await board_client.get(f"{task_url}/audit", headers=viewer_headers)
+    assert audit.status_code == 200
+    latest = audit.json()[0]
+    assert latest["action"] == "UPDATED"
+    assert latest["user_id"] == str(member.id)
+    assert "Movida para coluna Em andamento" in latest["changes"]
+    assert "título de 'Rascunho' para 'Plano revisado'" in latest["changes"]
+    assert "descrição de 'Texto antigo' para 'Texto novo'" in latest["changes"]
+    assert "prioridade de 'Baixa' para 'Urgente'" in latest["changes"]
+    assert "responsável de vazio para 'audit-member'" in latest["changes"]
+    assert "prazo de vazio para '2026-12-20'" in latest["changes"]
+    assert "posição de '0' para '3'" in latest["changes"]
+    assert "column_id" not in latest["changes"]
+
+    assert (await board_client.get(task_url, headers=viewer_headers)).status_code == 200
+    viewer_patch = await board_client.patch(
+        task_url, headers=viewer_headers, json={"title": "Tentativa do leitor"}
+    )
+    assert viewer_patch.status_code == 403
+    assert viewer_patch.json()["detail"] == (
+        "Você não possui permissão suficiente para esta operação"
+    )
+
+
+async def login_token(client: AsyncClient, email: str) -> str:
+    password = "RegularUserPassword123!"
+    login = await client.post(
+        "/api/v1/auth/jwt/login",
+        data={"username": email, "password": password},
+    )
+    return login.json()["access_token"]
