@@ -1,4 +1,4 @@
-import { asRecord } from './json.ts';
+import { asDate, asRecord, asText } from './json.ts';
 import { parseImagemDePerfil, type ImagemDePerfil } from './perfil.ts';
 
 export type TaskCommentAuthor = {
@@ -39,15 +39,6 @@ export type TaskCommentThread = {
 };
 
 export const MAX_TASK_COMMENT = 5000;
-
-function asText(value: unknown): string | null {
-	return typeof value === 'string' && value.trim() ? value : null;
-}
-
-function asDate(value: unknown): string | null {
-	if (typeof value !== 'string' || !value) return null;
-	return Number.isNaN(new Date(value).getTime()) ? null : value;
-}
 
 function parseAuthor(value: unknown): TaskCommentAuthor | null {
 	const author = asRecord(value);

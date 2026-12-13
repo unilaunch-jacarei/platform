@@ -1,4 +1,4 @@
-import { asRecord } from './json.ts';
+import { validationMessage } from './json.ts';
 import { parseTaskComment, parseTaskCommentList, type TaskComment } from './task-comments.ts';
 
 /** Lê os comentários da tarefa no BFF; qualquer falha vira null para a tela tentar de novo. */
@@ -19,21 +19,6 @@ export type TaskCommentResult =
 	| { ok: false; error: string };
 
 export type TaskCommentDeleteResult = { ok: true } | { ok: false; error: string };
-
-function validationMessage(payload: unknown): string | null {
-	const body = asRecord(payload);
-	if (!body) return null;
-	if (typeof body.error === 'string') return body.error;
-	if (typeof body.detail === 'string') return body.detail;
-	if (!Array.isArray(body.detail)) return null;
-
-	const messages = body.detail.flatMap((item) => {
-		const entry = asRecord(item);
-		if (!entry || typeof entry.msg !== 'string') return [];
-		return [entry.msg.replace(/^Value error, /, '')];
-	});
-	return messages.length ? messages.join(' ') : null;
-}
 
 const FORBIDDEN_MESSAGE = 'Você não tem permissão para comentar nesta tarefa.';
 const FORBIDDEN_EDIT_MESSAGE = 'Você só pode editar os seus comentários.';

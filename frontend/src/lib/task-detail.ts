@@ -4,7 +4,7 @@ import {
 	type HomeColumnStatus,
 	type HomePriority
 } from './boards.ts';
-import { asRecord } from './json.ts';
+import { asDate, asRecord, asText } from './json.ts';
 import { parseImagemDePerfil, type ImagemDePerfil } from './perfil.ts';
 
 export type TaskAssignee = {
@@ -34,15 +34,6 @@ export type TaskDetail = {
 	updated_at: string | null;
 	completed_at: string | null;
 };
-
-function asText(value: unknown): string | null {
-	return typeof value === 'string' && value.trim() ? value : null;
-}
-
-function asDate(value: unknown): string | null {
-	if (typeof value !== 'string' || !value) return null;
-	return Number.isNaN(new Date(value).getTime()) ? null : value;
-}
 
 function parseAssignee(payload: unknown): TaskAssignee | null {
 	const assignee = asRecord(payload);
