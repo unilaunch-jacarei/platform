@@ -100,8 +100,26 @@ class TaskRead(BaseModel):
     priority: TaskPriority
     due_date: datetime | None
     position: int
+    completed_at: datetime | None
     created_at: datetime
     updated_at: datetime
+
+
+class TaskColumnRead(BaseModel):
+    """Coluna da tarefa no detalhe, sem as demais tarefas da coluna."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    name: str
+    status: BoardColumnStatus
+
+
+class TaskDetailRead(TaskRead):
+    """Leitura individual da tarefa: coluna e responsável com identidade pública."""
+
+    column: TaskColumnRead
+    assignee: BoardMemberUserRead | None = None
 
 
 # --- Column Schemas ---
