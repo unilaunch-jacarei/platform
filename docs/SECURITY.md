@@ -60,18 +60,20 @@ Limites aplicados hoje (SlowAPI):
 - `POST /api/v1/posts/{id}/comments`: 20/minuto
 - `POST /api/v1/posts/{id}/comments/{comment_id}/reply`: 20/minuto
 - `POST/DELETE /api/v1/comments/{id}/like`: 30/minuto
+- `POST/DELETE /api/v1/boards/tasks/{task_id}/comments`: 20/minuto por conta
+- `PATCH /api/v1/boards/tasks/{task_id}/comments/{comment_id}`: 20/minuto por conta
 - `POST /api/v1/markdown/preview`: 300/minuto por conta
 - `PUT /api/v1/usuarios/me/senha`: 5/minuto por conta
 - `POST /api/v1/usuarios/me/imagem`: 10/minuto por IP
 - Limite global padrão: 120/minuto por IP
 
-As cotas do feed usam o `sub` do JWT (por conta); sem JWT válido, caem no IP assinado do cliente. O limite global do SlowAPI não alcança as rotas registradas via `include_router` no FastAPI atual, então login e cadastro ainda não têm limite dedicado. Em múltiplas réplicas o storage compartilhado deve usar Redis (`RATE_LIMIT_STORAGE_URI`).
+As cotas do feed e da conversa de tarefa usam o `sub` do JWT (por conta); sem JWT válido, caem no IP assinado do cliente. O limite global do SlowAPI não alcança as rotas registradas via `include_router` no FastAPI atual, então login e cadastro ainda não têm limite dedicado. Em múltiplas réplicas o storage compartilhado deve usar Redis (`RATE_LIMIT_STORAGE_URI`).
 
 ## Imagens de perfil
 
 - O upload exige JWT e aceita apenas JPEG, PNG ou WebP de até 2 MB.
 - O servidor abre a imagem com Pillow e ignora `Content-Type` e nome do arquivo; formatos desconhecidos, arquivos corrompidos e dimensões fora do limite são recusados com mensagem clara.
-- O recorte é quadrado e centralizado. As variantes WebP (64, 128 e 512 px) ficam em `PROFILE_IMAGE_DIR`, fora da árvore pública, sob uma versão UUID gerada pelo servidor.
+- O recorte é quadrado; o cliente envia o enquadramento escolhido pela pessoa e o servidor recorta de novo a partir do centro. As variantes WebP (64, 128 e 512 px) ficam em `PROFILE_IMAGE_DIR`, fora da árvore pública, sob uma versão UUID gerada pelo servidor.
 - A entrega passa pelo BFF autenticado, com `Cache-Control: private, max-age=31536000, immutable`, ETag e `X-Content-Type-Options: nosniff`. O ETag muda a cada troca de foto.
 - A variante é endereçada pela versão UUID já publicada na identidade do **Autor**; a rota não recebe identificador de conta e responde 404 para versão desconhecida ou malformada. A versão só chega a quem vê a **Publicação**, o **Comentário** ou a **Resposta**.
 - O BFF encaminha a requisição com o IP assinado do cliente e o limite de upload é de 10/minuto por IP.

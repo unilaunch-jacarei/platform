@@ -1,7 +1,7 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, Response, status
+from fastapi import APIRouter, Depends, Query, Request, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.database import get_db
@@ -38,6 +38,7 @@ from backend.domains.boards.schemas import (
 )
 from backend.domains.usuarios.auth import current_active_user, current_superuser
 from backend.domains.usuarios.models import User
+from backend.infra.limiter import get_user_or_client_address, limiter
 
 boards_router = APIRouter(prefix="/boards", tags=["boards"])
 
@@ -367,7 +368,9 @@ async def list_task_comments(
     response_model=TaskCommentRead,
     status_code=status.HTTP_201_CREATED,
 )
+@limiter.limit("20/minute", key_func=get_user_or_client_address)
 async def create_task_comment(
+    request: Request,
     task_id: uuid.UUID,
     data: TaskCommentCreate,
     current_user: Annotated[User, Depends(current_active_user)],
@@ -387,7 +390,9 @@ async def create_task_comment(
     "/tasks/{task_id}/comments/{comment_id}",
     response_model=TaskCommentRead,
 )
+@limiter.limit("20/minute", key_func=get_user_or_client_address)
 async def update_task_comment(
+    request: Request,
     task_id: uuid.UUID,
     comment_id: uuid.UUID,
     data: TaskCommentUpdate,
@@ -408,7 +413,9 @@ async def update_task_comment(
     "/tasks/{task_id}/comments/{comment_id}",
     status_code=status.HTTP_204_NO_CONTENT,
 )
+@limiter.limit("20/minute", key_func=get_user_or_client_address)
 async def delete_task_comment(
+    request: Request,
     task_id: uuid.UUID,
     comment_id: uuid.UUID,
     current_user: Annotated[User, Depends(current_active_user)],

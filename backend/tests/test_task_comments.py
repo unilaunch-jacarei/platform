@@ -440,3 +440,23 @@ async def test_apagar_a_tarefa_remove_os_comentarios(comments_client: AsyncClien
 
         total = await session.scalar(select(TaskComment.id))
     assert total is None
+
+
+@pytest.mark.asyncio
+async def test_escritas_de_comentario_sao_limitadas_por_conta(comments_client: AsyncClient):
+    owner_token, _owner = await register_user(comments_client, "limite@example.com", "Dono")
+    owner_headers = headers(owner_token)
+    _, _, task_id = await create_board_with_task(comments_client, owner_headers)
+    url = f"/api/v1/boards/tasks/{task_id}/comments"
+
+    for indice in range(20):
+        created = await comments_client.post(
+            url, headers=owner_headers, json={"content": f"Comentário {indice}"}
+        )
+        assert created.status_code == 201, created.text
+
+    blocked = await comments_client.post(
+        url, headers=owner_headers, json={"content": "Além do limite"}
+    )
+    assert blocked.status_code == 429
+    assert "Muitas requisições" in blocked.text
