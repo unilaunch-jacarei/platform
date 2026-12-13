@@ -26,6 +26,7 @@ from backend.domains.boards.schemas import (
     BoardUpdate,
     TaskAuditLogResponse,
     TaskCreate,
+    TaskDetailRead,
     TaskRead,
     TaskUpdate,
 )
@@ -244,6 +245,24 @@ async def create_task(
         await ensure_assignable_user(session, board_id, data.assignee_id)
     task = await board_manager.create_task(session, data, user_id=current_user.id)
     return TaskRead.model_validate(task)
+
+
+@boards_router.get("/tasks/{task_id}", response_model=TaskDetailRead)
+async def get_task(
+    task_id: uuid.UUID,
+    current_user: Annotated[User, Depends(current_active_user)],
+    session: Annotated[AsyncSession, Depends(get_db)],
+) -> TaskDetailRead:
+    """Lê uma tarefa do quadro com coluna, responsável e datas."""
+    board_id = await get_task_board_id(session, task_id)
+    await require_user_board_role(
+        session,
+        board_id,
+        current_user,
+        [BoardRole.VIEWER, BoardRole.MEMBER, BoardRole.ADMIN, BoardRole.OWNER],
+    )
+    task = await board_manager.get_task(session, task_id)
+    return TaskDetailRead.model_validate(task)
 
 
 @boards_router.patch("/tasks/{task_id}", response_model=TaskRead)

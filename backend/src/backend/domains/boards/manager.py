@@ -388,6 +388,17 @@ class BoardManager:
         await session.delete(task)
         await session.commit()
 
+    async def get_task(self, session: AsyncSession, task_id: uuid.UUID) -> Task:
+        """Carrega a tarefa do detalhe com coluna e responsável já resolvidos."""
+        task = await session.scalar(
+            select(Task)
+            .where(Task.id == task_id)
+            .options(selectinload(Task.column), selectinload(Task.assignee))
+        )
+        if task is None:
+            raise NotFoundError("Tarefa não encontrada")
+        return task
+
     async def list_task_audit_logs(
         self, session: AsyncSession, task_id: uuid.UUID
     ) -> list[TaskAuditLog]:

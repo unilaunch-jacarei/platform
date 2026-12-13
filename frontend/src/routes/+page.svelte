@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import { boardProgress, type HomePriority as Priority } from '#lib/boards.ts';
+	import TaskDrawer from '#lib/components/organisms/TaskDrawer/TaskDrawer.svelte';
 	import { formatHours } from '#lib/hours.ts';
 	import { tick } from 'svelte';
 	import type { ActionData, PageData } from './$types';
@@ -53,6 +54,7 @@
 	let moveForm = $state<HTMLFormElement | null>(null);
 	let moveTaskId = $state('');
 	let moveColumnId = $state('');
+	let openTaskId = $state<string | null>(null);
 
 	const createEnhance: SubmitFunction = () => async ({ result, update }) => {
 		if (result.type === 'success') {
@@ -129,6 +131,19 @@
 		finishDrag();
 		await tick();
 		moveForm?.requestSubmit();
+	}
+
+	function openTask(taskId: string) {
+		if (draggingTaskId) return;
+		openTaskId = taskId;
+	}
+
+	async function closeTask() {
+		const taskId = openTaskId;
+		openTaskId = null;
+		await tick();
+		if (!taskId) return;
+		document.querySelector<HTMLElement>(`[data-task-open="${taskId}"]`)?.focus();
 	}
 </script>
 
@@ -266,7 +281,17 @@
 									ondragend={finishDrag}
 								>
 									<header class="task-header">
-										<h3>{task.title}</h3>
+										<h3>
+											<button
+												type="button"
+												class="task-open"
+												data-task-open={task.id}
+												aria-haspopup="dialog"
+												onclick={() => openTask(task.id)}
+											>
+												{task.title}
+											</button>
+										</h3>
 										<form method="POST" action="?/delete" use:enhance class="task-delete">
 											<input type="hidden" name="task_id" value={task.id} />
 											<button type="submit" aria-label={`Excluir ${task.title}`} title="Excluir">
@@ -330,6 +355,10 @@
 		</section>
 	{/if}
 </main>
+
+{#if openTaskId}
+	<TaskDrawer taskId={openTaskId} onClose={closeTask} />
+{/if}
 
 {#if isModalOpen}
 	<button class="modal-backdrop" type="button" aria-label="Fechar nova tarefa" onclick={closeModal}
@@ -650,6 +679,8 @@
 	}
 
 	.task-assignee {
+		position: relative;
+		z-index: 1;
 		margin: 0.25rem 0 0.55rem;
 	}
 
@@ -755,6 +786,7 @@
 	}
 
 	.task-card {
+		position: relative;
 		display: flex;
 		min-height: 6rem;
 		box-sizing: border-box;
@@ -765,7 +797,15 @@
 		background: var(--card);
 		box-shadow: 0 10px 20px rgba(0, 0, 0, 0.07);
 		cursor: grab;
-		transition: opacity 0.15s, transform 0.15s;
+		transition: opacity 0.15s, transform 0.15s, border-color 0.15s;
+	}
+
+	.task-card:hover {
+		border-color: var(--border-strong);
+	}
+
+	.task-card:focus-within {
+		border-color: var(--border-strong);
 	}
 
 	.task-card.dragging {
@@ -789,6 +829,42 @@
 		color: var(--foreground);
 		font: 700 0.94rem var(--app-font-display);
 		letter-spacing: -0.035em;
+	}
+
+	.task-open {
+		border: 0;
+		padding: 0;
+		background: transparent;
+		color: inherit;
+		cursor: pointer;
+		font: inherit;
+		letter-spacing: inherit;
+		text-align: left;
+	}
+
+	.task-open::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+		border-radius: 0.5rem;
+	}
+
+	.task-open:focus-visible {
+		outline: none;
+	}
+
+	.task-open:focus-visible::after {
+		outline: 2px solid var(--primary);
+		outline-offset: 2px;
+	}
+
+	.task-card:hover .task-open {
+		color: var(--primary-text);
+	}
+
+	.task-delete {
+		position: relative;
+		z-index: 1;
 	}
 
 	.task-delete button {

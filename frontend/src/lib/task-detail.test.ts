@@ -1,0 +1,100 @@
+import { describe, expect, test } from 'bun:test';
+import { formatTaskDate, formatTaskDateTime, parseTaskDetail } from './task-detail';
+
+const payload = {
+	id: 'task-1',
+	column_id: 'column-done',
+	title: 'Entregar o detalhe',
+	description: 'Abrir o cartão e ler.',
+	assignee_id: 'user-1',
+	priority: 'urgent',
+	due_date: '2026-12-20T12:00:00',
+	position: 2,
+	completed_at: '2026-12-13T15:40:00',
+	created_at: '2026-12-01T09:00:00',
+	updated_at: '2026-12-13T15:40:00',
+	column: { id: 'column-done', name: 'Concluído', status: 'done' },
+	assignee: { id: 'user-1', nome: 'Ana', email: 'ana@example.com' }
+};
+
+describe('parseTaskDetail', () => {
+	test('lê coluna, responsável e datas do detalhe', () => {
+		const detail = parseTaskDetail(payload);
+
+		expect(detail).not.toBeNull();
+		expect(detail?.title).toBe('Entregar o detalhe');
+		expect(detail?.description).toBe('Abrir o cartão e ler.');
+		expect(detail?.column).toEqual({ id: 'column-done', name: 'Concluído', status: 'done' });
+		expect(detail?.assignee).toEqual({ id: 'user-1', nome: 'Ana', email: 'ana@example.com' });
+		expect(detail?.priority).toBe('urgent');
+		expect(detail?.position).toBe(2);
+		expect(detail?.completed_at).toBe('2026-12-13T15:40:00');
+		expect(detail?.created_at).toBe('2026-12-01T09:00:00');
+	});
+
+	test('descarta payload sem identificador, título ou coluna', () => {
+		expect(parseTaskDetail(null)).toBeNull();
+		expect(parseTaskDetail({ ...payload, id: undefined })).toBeNull();
+		expect(parseTaskDetail({ ...payload, title: 42 })).toBeNull();
+		expect(parseTaskDetail({ ...payload, column: null })).toBeNull();
+		expect(parseTaskDetail({ ...payload, column: { id: 'column-done' } })).toBeNull();
+	});
+
+	test('normaliza tarefa sem responsável, prazo e conclusão', () => {
+		const detail = parseTaskDetail({
+			...payload,
+			assignee_id: null,
+			assignee: null,
+			due_date: null,
+			completed_at: null,
+			description: null
+		});
+
+		expect(detail?.assignee).toBeNull();
+		expect(detail?.due_date).toBeNull();
+		expect(detail?.completed_at).toBeNull();
+		expect(detail?.description).toBeNull();
+	});
+
+	test('descarta datas e prioridade inválidas sem perder o detalhe', () => {
+		const detail = parseTaskDetail({
+			...payload,
+			priority: 'super_urgente',
+			due_date: 'ontem',
+			completed_at: '',
+			created_at: 123
+		});
+
+		expect(detail?.priority).toBe('medium');
+		expect(detail?.due_date).toBeNull();
+		expect(detail?.completed_at).toBeNull();
+		expect(detail?.created_at).toBeNull();
+	});
+
+	test('herda o status da coluna pelo nome quando o payload não traz status', () => {
+		const detail = parseTaskDetail({
+			...payload,
+			column: { id: 'column-done', name: 'Finalizadas' }
+		});
+
+		expect(detail?.column.status).toBe('done');
+	});
+});
+
+describe('datas do detalhe', () => {
+	test('formata o dia com ano para prazo e conclusão', () => {
+		expect(formatTaskDate('2026-12-20T12:00:00')).toBe('20/12/2026');
+		expect(formatTaskDate('2026-01-05T23:30:00')).toBe('05/01/2026');
+	});
+
+	test('formata a conclusão com o horário', () => {
+		expect(formatTaskDateTime('2026-12-13T15:40:00')).toBe('13/12/2026 às 15:40');
+	});
+
+	test('devolve null para data ausente ou inválida', () => {
+		expect(formatTaskDate(null)).toBeNull();
+		expect(formatTaskDate('ontem')).toBeNull();
+		expect(formatTaskDateTime(null)).toBeNull();
+		expect(formatTaskDateTime('')).toBeNull();
+	});
+});
