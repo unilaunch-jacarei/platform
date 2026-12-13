@@ -51,7 +51,9 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		}
 
 		const requested = url.searchParams.get('board');
-		const ordenados = [...boards].sort((a, b) => prioridade(a) - prioridade(b));
+		const ordenados = [...boards].sort(
+			(a, b) => prioridade(a) - prioridade(b) || a.title.localeCompare(b.title, 'pt-BR')
+		);
 		const board = boards.find((item) => item.id === requested) ?? ordenados[0] ?? null;
 		let boardHours: BoardHours | null = null;
 		if (board && userId) {
