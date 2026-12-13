@@ -73,6 +73,7 @@ As cotas do feed usam o `sub` do JWT (por conta); sem JWT válido, caem no IP as
 - O servidor abre a imagem com Pillow e ignora `Content-Type` e nome do arquivo; formatos desconhecidos, arquivos corrompidos e dimensões fora do limite são recusados com mensagem clara.
 - O recorte é quadrado e centralizado. As variantes WebP (64, 128 e 512 px) ficam em `PROFILE_IMAGE_DIR`, fora da árvore pública, sob uma versão UUID gerada pelo servidor.
 - A entrega passa pelo BFF autenticado, com `Cache-Control: private, max-age=31536000, immutable`, ETag e `X-Content-Type-Options: nosniff`. O ETag muda a cada troca de foto.
+- A variante é endereçada pela versão UUID já publicada na identidade do **Autor**; a rota não recebe identificador de conta e responde 404 para versão desconhecida ou malformada. A versão só chega a quem vê a **Publicação**, o **Comentário** ou a **Resposta**.
 - O BFF encaminha a requisição com o IP assinado do cliente e o limite de upload é de 10/minuto por IP.
 
 ## Markdown

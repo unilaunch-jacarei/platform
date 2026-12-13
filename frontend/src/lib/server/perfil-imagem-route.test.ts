@@ -25,4 +25,10 @@ describe('entrega da imagem de perfil', () => {
 		expect(source).toContain('etag');
 		expect(source).toContain("'x-content-type-options': 'nosniff'");
 	});
+
+	test('entrega a variante pela versão exposta na identidade do Autor', () => {
+		const source = fonte();
+		expect(source).toContain("searchParams.get('v')");
+		expect(source).toContain('/api/v1/usuarios/imagem/');
+	});
 });

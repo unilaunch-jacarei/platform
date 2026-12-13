@@ -6,7 +6,7 @@ import type { RequestHandler } from './$types';
 
 const CACHE_LONGO = 'private, max-age=31536000, immutable';
 
-export const GET: RequestHandler = async ({ params, locals, request, getClientAddress }) => {
+export const GET: RequestHandler = async ({ params, locals, request, url, getClientAddress }) => {
 	if (!locals.token) {
 		return Response.json({ error: 'não autenticado' }, { status: 401 });
 	}
@@ -14,15 +14,21 @@ export const GET: RequestHandler = async ({ params, locals, request, getClientAd
 	if (!(TAMANHOS_IMAGEM as readonly number[]).includes(tamanho)) {
 		return Response.json({ error: 'tamanho de imagem inválido' }, { status: 404 });
 	}
+	const versao = url.searchParams.get('v')?.trim() ?? '';
+	if (!versao) {
+		return Response.json({ error: 'versão de imagem ausente' }, { status: 404 });
+	}
 
 	const condicional = request.headers.get('if-none-match');
 	const headers: Record<string, string> = clientIpHeaders(getClientAddress(), INTERNAL_SECRET);
 	if (condicional) headers['if-none-match'] = condicional;
 
 	try {
-		const response = await backendFetch(`/api/v1/usuarios/me/imagem/${tamanho}`, locals.token, {
-			headers
-		});
+		const response = await backendFetch(
+			`/api/v1/usuarios/imagem/${encodeURIComponent(versao)}/${tamanho}`,
+			locals.token,
+			{ headers }
+		);
 		const etag = response.headers.get('etag');
 		if (response.status === 304) {
 			return new Response(null, {

@@ -12,7 +12,7 @@
 		revertSaveState,
 		toggleLikeState,
 		toggleSaveState,
-		type FeedAuthor,
+		type AuthorIdentity,
 		type FeedPost
 	} from '#lib/social.ts';
 	import type { PageData } from './$types';
@@ -55,7 +55,7 @@
 	const cursor = $derived(appendedCursor ?? data.page?.next_cursor ?? null);
 	const hasMore = $derived(loadedMore ? appendedHasMore : (data.page?.has_more ?? false));
 	const isBusy = $derived(navigating.to !== null || loadingMore);
-	const authenticatedUser = $derived(data.user as FeedAuthor);
+	const authenticatedUser = $derived(data.user as AuthorIdentity);
 
 	function overridePost(post: FeedPost) {
 		postOverrides = { ...postOverrides, [post.id]: post };

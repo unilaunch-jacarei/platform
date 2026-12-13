@@ -2,13 +2,12 @@
 	import { onMount } from 'svelte';
 	import {
 		authorDisplayName,
-		authorInitial,
 		commentContentError,
 		createOptimisticComment,
 		formatPostDate,
 		MAX_COMMENT_CONTENT,
-		type CommentItem,
-		type FeedAuthor
+		type AuthorIdentity,
+		type CommentItem
 	} from '#lib/social.ts';
 	import {
 		createComment,
@@ -17,6 +16,7 @@
 		setCommentLiked
 	} from '#lib/social-api.ts';
 	import OwnBadge from '#lib/components/atoms/OwnBadge/OwnBadge.svelte';
+	import ImagemDePerfil from '#lib/components/molecules/ImagemDePerfil/ImagemDePerfil.svelte';
 
 	let {
 		postId,
@@ -24,7 +24,7 @@
 		onCommentsChanged
 	}: {
 		postId: string;
-		authenticatedUser: FeedAuthor;
+		authenticatedUser: AuthorIdentity;
 		onCommentsChanged: (delta: number) => void;
 	} = $props();
 
@@ -229,7 +229,15 @@
 				{#each comments as comment (comment.id)}
 					<li class="comment">
 						<div class="comment-body">
-							<span class="avatar" aria-hidden="true">{authorInitial(comment.author)}</span>
+							<span class="avatar" aria-hidden="true">
+									<ImagemDePerfil
+										nome={comment.author.nome}
+										email={comment.author.email}
+										imagem={comment.author.imagem}
+										tamanho={128}
+										classe="h-full w-full"
+									/>
+							</span>
 							<div class="comment-main">
 								<header class="comment-head">
 									<strong>{authorDisplayName(comment.author)}</strong>
@@ -263,7 +271,15 @@
 										{#each comment.replies as reply (reply.id)}
 											<li class="comment reply">
 												<div class="comment-body">
-													<span class="avatar small" aria-hidden="true">{authorInitial(reply.author)}</span>
+													<span class="avatar small" aria-hidden="true">
+														<ImagemDePerfil
+															nome={reply.author.nome}
+															email={reply.author.email}
+															imagem={reply.author.imagem}
+															tamanho={64}
+															classe="h-full w-full"
+														/>
+													</span>
 													<div class="comment-main">
 														<header class="comment-head">
 															<strong>{authorDisplayName(reply.author)}</strong>
@@ -394,6 +410,7 @@
 		height: 2rem;
 		flex: 0 0 auto;
 		place-items: center;
+		overflow: hidden;
 		border-radius: 50%;
 		background: var(--border-strong);
 		color: var(--foreground);

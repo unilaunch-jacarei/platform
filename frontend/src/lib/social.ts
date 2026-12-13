@@ -1,4 +1,5 @@
 import { asCount, asRecord } from './json.ts';
+import { parseImagemDePerfil, type ImagemDePerfil } from './perfil.ts';
 
 export type PostType = 'status' | 'task' | 'badge' | 'project' | 'validation';
 export type AuthorType = 'user' | 'system';
@@ -7,7 +8,11 @@ export type FeedAuthor = {
 	id: string;
 	nome: string;
 	email: string;
+	imagem: ImagemDePerfil | null;
 };
+
+/** Identidade exibida ao lado do conteúdo; a sessão e as Notificações não carregam a foto. */
+export type AuthorIdentity = Pick<FeedAuthor, 'id' | 'nome' | 'email'>;
 
 export type FeedProject = {
 	id: string;
@@ -66,7 +71,8 @@ function parseAuthor(value: unknown): FeedAuthor | null {
 	return {
 		id: author.id,
 		nome: typeof author.nome === 'string' ? author.nome : '',
-		email: typeof author.email === 'string' ? author.email : ''
+		email: typeof author.email === 'string' ? author.email : '',
+		imagem: parseImagemDePerfil(author.imagem)
 	};
 }
 
@@ -139,11 +145,11 @@ export function postTypeLabel(type: PostType): string {
 	return POST_TYPE_LABELS[type];
 }
 
-export function authorDisplayName(author: FeedAuthor): string {
+export function authorDisplayName(author: AuthorIdentity): string {
 	return author.nome.trim() || author.email.trim() || 'Pessoa da comunidade';
 }
 
-export function authorInitial(author: FeedAuthor): string {
+export function authorInitial(author: AuthorIdentity): string {
 	const source = author.nome.trim() || author.email.trim();
 	return source ? source.charAt(0).toLocaleUpperCase('pt-BR') : '?';
 }
@@ -268,7 +274,7 @@ export type OptimisticCommentInput = {
 	postId: string;
 	parentId: string | null;
 	content: string;
-	author: FeedAuthor;
+	author: AuthorIdentity;
 	createdAt: string;
 };
 
@@ -279,7 +285,7 @@ export function createOptimisticComment(input: OptimisticCommentInput): CommentI
 		post_id: input.postId,
 		parent_id: input.parentId,
 		content: input.content,
-		author: input.author,
+		author: { ...input.author, imagem: null },
 		likes_count: 0,
 		liked: false,
 		is_own: true,
