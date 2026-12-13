@@ -1,9 +1,16 @@
+from __future__ import annotations
+
 import uuid
 from datetime import UTC, datetime
+from typing import TYPE_CHECKING
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from backend.domains.social.models import PostAuthorType, PostEventType, PostType
+from backend.domains.usuarios.schemas import ImagemDePerfilRead, imagem_de_perfil_do_usuario
+
+if TYPE_CHECKING:
+    from backend.domains.usuarios.models import User
 
 
 class PostCreate(BaseModel):
@@ -28,6 +35,16 @@ class PostAuthorRead(BaseModel):
     id: uuid.UUID
     nome: str
     email: str
+    imagem: ImagemDePerfilRead | None = None
+
+    @classmethod
+    def from_user(cls, user: User) -> PostAuthorRead:
+        return cls(
+            id=user.id,
+            nome=user.nome,
+            email=user.email,
+            imagem=imagem_de_perfil_do_usuario(user),
+        )
 
 
 class PostProjectRead(BaseModel):
@@ -101,7 +118,7 @@ class CommentRead(BaseModel):
     likes_count: int
     liked: bool
     is_own: bool
-    replies: list["CommentRead"] = Field(default_factory=list)
+    replies: list[CommentRead] = Field(default_factory=list)
     created_at: datetime
     updated_at: datetime
 

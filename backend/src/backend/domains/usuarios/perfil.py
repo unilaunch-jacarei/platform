@@ -6,10 +6,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from backend.domains.leads.models import AcademicCourse, CatalogStatus
 from backend.domains.usuarios.models import User
 from backend.domains.usuarios.schemas import (
-    ImagemDePerfilRead,
     PerfilCursoRead,
     PerfilRead,
     PerfilUpdate,
+    imagem_de_perfil_do_usuario,
 )
 from backend.error import UnprocessableEntityError
 
@@ -26,14 +26,7 @@ class PerfilManager:
             curso=curso,
             semestre=user.semestre,
             bio=user.bio,
-            imagem=(
-                ImagemDePerfilRead(
-                    versao=str(user.imagem_id),
-                    atualizado_em=user.imagem_atualizada_em,
-                )
-                if user.imagem_id is not None
-                else None
-            ),
+            imagem=imagem_de_perfil_do_usuario(user),
             created_at=user.created_at,
             updated_at=user.updated_at,
         )

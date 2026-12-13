@@ -94,6 +94,23 @@ async def delete_own_profile_image(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
+def _entrega_da_variante(
+    request: Request,
+    payload: bytes,
+    versao: str,
+    tamanho: int,
+) -> Response:
+    etag = f'"{versao}-{tamanho}"'
+    headers = {
+        "Cache-Control": "private, max-age=31536000, immutable",
+        "ETag": etag,
+        "X-Content-Type-Options": "nosniff",
+    }
+    if request.headers.get("if-none-match") == etag:
+        return Response(status_code=status.HTTP_304_NOT_MODIFIED, headers=headers)
+    return Response(content=payload, media_type="image/webp", headers=headers)
+
+
 @perfil_router.get("/imagem/{tamanho}")
 async def read_own_profile_image(
     tamanho: int,
@@ -105,15 +122,22 @@ async def read_own_profile_image(
     if tamanho not in imagem_de_perfil.TAMANHOS:
         raise UnprocessableEntityError("Tamanho de imagem não suportado. Use 64, 128 ou 512.")
     payload = imagem_de_perfil_manager.ler(current_user, storage, tamanho)
-    etag = f'"{current_user.imagem_id}-{tamanho}"'
-    headers = {
-        "Cache-Control": "private, max-age=31536000, immutable",
-        "ETag": etag,
-        "X-Content-Type-Options": "nosniff",
-    }
-    if request.headers.get("if-none-match") == etag:
-        return Response(status_code=status.HTTP_304_NOT_MODIFIED, headers=headers)
-    return Response(content=payload, media_type="image/webp", headers=headers)
+    return _entrega_da_variante(request, payload, str(current_user.imagem_id), tamanho)
+
+
+@users_router.get("/imagem/{versao}/{tamanho}")
+async def read_profile_image(
+    versao: str,
+    tamanho: int,
+    request: Request,
+    _current_user: CurrentUser,
+    storage: ImagemStorage,
+) -> Response:
+    """Entrega a variante da imagem já exposta na identidade pública de um Autor."""
+    if tamanho not in imagem_de_perfil.TAMANHOS:
+        raise UnprocessableEntityError("Tamanho de imagem não suportado. Use 64, 128 ou 512.")
+    payload = storage.ler(versao, tamanho)
+    return _entrega_da_variante(request, payload, versao, tamanho)
 
 
 @users_router.get("/me", response_model=UserRead)

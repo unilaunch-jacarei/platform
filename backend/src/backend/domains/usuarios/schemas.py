@@ -1,8 +1,14 @@
+from __future__ import annotations
+
 import uuid
 from datetime import datetime
+from typing import TYPE_CHECKING
 
 from fastapi_users import schemas
 from pydantic import BaseModel, ConfigDict, EmailStr
+
+if TYPE_CHECKING:
+    from backend.domains.usuarios.models import User
 
 
 class UserRead(schemas.BaseUser[uuid.UUID]):
@@ -31,6 +37,16 @@ class PerfilCursoRead(BaseModel):
 class ImagemDePerfilRead(BaseModel):
     versao: str
     atualizado_em: datetime | None = None
+
+
+def imagem_de_perfil_do_usuario(usuario: User) -> ImagemDePerfilRead | None:
+    """Versão publicada da imagem de perfil, única para o Perfil e para a identidade pública."""
+    if usuario.imagem_id is None:
+        return None
+    return ImagemDePerfilRead(
+        versao=str(usuario.imagem_id),
+        atualizado_em=usuario.imagem_atualizada_em,
+    )
 
 
 class PerfilRead(BaseModel):
