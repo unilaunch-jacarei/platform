@@ -2,13 +2,14 @@
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import { afterNavigate, invalidate } from '$app/navigation';
 	import { navigating } from '$app/state';
+	import ImagemDePerfil from '#lib/components/molecules/ImagemDePerfil/ImagemDePerfil.svelte';
 	import {
 		markAllNotificationsRead,
 		markNotificationRead,
 		notificationPathLabel,
 		type Notificacao
 	} from '#lib/notificacoes.ts';
-	import { authorDisplayName, authorInitial, formatPostDate } from '#lib/social.ts';
+	import { authorDisplayName, formatPostDate } from '#lib/social.ts';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
@@ -228,9 +229,19 @@
 						<ul class="lista">
 							{#each grupo.itens as item (item.id)}
 								<li class="item" class:nao-lida={!item.is_read}>
-									<span class="avatar" class:sistema={!item.actor} aria-hidden="true">
-										{item.actor ? authorInitial(item.actor) : 'U'}
-									</span>
+									{#if item.actor}
+										<span class="avatar" aria-hidden="true">
+											<ImagemDePerfil
+												nome={item.actor.nome}
+												email={item.actor.email}
+												imagem={item.actor.imagem}
+												tamanho={64}
+												classe="h-full w-full"
+											/>
+										</span>
+									{:else}
+										<span class="avatar sistema" aria-hidden="true">U</span>
+									{/if}
 
 									<div class="conteudo">
 										<div class="cabecalho">
@@ -395,6 +406,7 @@
 		width: 2.2rem;
 		height: 2.2rem;
 		place-items: center;
+		overflow: hidden;
 		border-radius: 50%;
 		background: var(--primary);
 		color: var(--primary-foreground);
