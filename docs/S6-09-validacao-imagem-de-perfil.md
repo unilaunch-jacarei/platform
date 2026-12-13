@@ -93,8 +93,10 @@ conversa, a variante carregada e a decoratividade.
 2. Abra os comentários e comente com outra conta que também tem foto. Esperado: o
    **Comentário** e a **Resposta** mostram a foto de cada **Autor**.
 3. Na aba Network, confira a variante entregue por `/api/perfil/imagem/{tamanho}?v=…`:
-   64 para o card, 128 para o comentário e 64 para a **Resposta**. Esperado: as
-   URLs mudam quando a pessoa troca a foto, e o `ETag` invalida o cache antigo.
+   64 para o card, 128 para o comentário e 64 para a **Resposta**. O `srcset` só
+   oferece 64/128 no card e na **Resposta** e 128/512 no comentário, então em tela
+   de 64 px a variante de 512 nem é pedida. Esperado: as URLs mudam quando a
+   pessoa troca a foto, e o `ETag` invalida o cache antigo.
 4. Remova a foto de um dos autores e recarregue o feed. Esperado: o card e a
    conversa voltam à inicial do **Nome**; com **Nome** e e-mail vazios, aparece `?`.
 5. Com o leitor de tela, confirme que a foto é decorativa (o **Nome** é anunciado
