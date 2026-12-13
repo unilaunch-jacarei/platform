@@ -1,61 +1,180 @@
 <script lang="ts">
 	import { enhance, type SubmitFunction } from '$app/forms';
-	import { onDestroy } from 'svelte';
+	import { onDestroy, tick } from 'svelte';
 	import Button from '#lib/components/atoms/Button/Button.svelte';
 	import FormAlert from '#lib/components/molecules/FormAlert/FormAlert.svelte';
 	import ImagemDePerfil from '#lib/components/molecules/ImagemDePerfil/ImagemDePerfil.svelte';
-	import { validarImagemDePerfil, type Perfil } from '#lib/perfil.ts';
+	import {
+		deslocarEnquadramento,
+		ENQUADRAMENTO_PADRAO,
+		recorteQuadrado,
+		validarImagemDePerfil,
+		type Enquadramento,
+		type Perfil
+	} from '#lib/perfil.ts';
 
 	type ResultadoImagem = { erroImagem?: string; sucessoImagem?: string } | null;
 
 	let { perfil, form }: { perfil: Perfil; form: ResultadoImagem } = $props();
 
+	const LADO_DA_PREVIA = 320;
+	const PASSO_DE_MOVIMENTO = 24;
+
 	let campo = $state<HTMLInputElement | null>(null);
-	let previa = $state<string | null>(null);
+	let canvas = $state<HTMLCanvasElement | null>(null);
+	let imagem = $state<ImageBitmap | null>(null);
+	let recorte = $state<Blob | null>(null);
+	let enquadramento = $state<Enquadramento>({ ...ENQUADRAMENTO_PADRAO });
 	let nomeDoArquivo = $state('');
 	let erro = $state('');
 	let enviando = $state(false);
 	let removendo = $state(false);
 	let confirmandoRemocao = $state(false);
+	let arraste = $state<{ x: number; y: number } | null>(null);
+	let quadro = 0;
 
 	const erroDoForm = $derived(form?.erroImagem ?? '');
 	const sucessoDoForm = $derived(form?.sucessoImagem ?? '');
+	const editando = $derived(imagem !== null);
 
-	function limparPrevia() {
-		if (previa) URL.revokeObjectURL(previa);
-		previa = null;
+	function limparSelecao() {
+		if (quadro) cancelAnimationFrame(quadro);
+		quadro = 0;
+		imagem?.close();
+		imagem = null;
+		recorte = null;
 		nomeDoArquivo = '';
+		enquadramento = { ...ENQUADRAMENTO_PADRAO };
+		arraste = null;
 	}
 
-	onDestroy(limparPrevia);
+	onDestroy(limparSelecao);
 
-	function escolher(evento: Event) {
+	function desenhar() {
+		if (!canvas || !imagem) return;
+		const contexto = canvas.getContext('2d');
+		if (!contexto) return;
+
+		const regiao = recorteQuadrado(imagem.width, imagem.height, enquadramento);
+		contexto.clearRect(0, 0, LADO_DA_PREVIA, LADO_DA_PREVIA);
+		contexto.imageSmoothingQuality = 'high';
+		contexto.drawImage(
+			imagem,
+			regiao.x,
+			regiao.y,
+			regiao.lado,
+			regiao.lado,
+			0,
+			0,
+			LADO_DA_PREVIA,
+			LADO_DA_PREVIA
+		);
+
+		canvas.toBlob(
+			(blob) => {
+				recorte = blob;
+				if (!blob) erro = 'Não foi possível gerar o recorte. Tente outra imagem.';
+			},
+			'image/webp',
+			0.9
+		);
+	}
+
+	function agendarDesenho() {
+		if (quadro) return;
+		quadro = requestAnimationFrame(() => {
+			quadro = 0;
+			desenhar();
+		});
+	}
+
+	function mover(direcaoX: number, direcaoY: number) {
+		enquadramento = deslocarEnquadramento(
+			enquadramento,
+			direcaoX * PASSO_DE_MOVIMENTO,
+			direcaoY * PASSO_DE_MOVIMENTO,
+			LADO_DA_PREVIA
+		);
+		agendarDesenho();
+	}
+
+	function iniciarArraste(evento: PointerEvent) {
+		if (!imagem) return;
+		arraste = { x: evento.clientX, y: evento.clientY };
+		(evento.currentTarget as HTMLCanvasElement).setPointerCapture(evento.pointerId);
+	}
+
+	function moverArraste(evento: PointerEvent) {
+		if (!arraste) return;
+		const deltaX = evento.clientX - arraste.x;
+		const deltaY = evento.clientY - arraste.y;
+		arraste = { x: evento.clientX, y: evento.clientY };
+		enquadramento = deslocarEnquadramento(
+			enquadramento,
+			deltaX,
+			deltaY,
+			canvas?.clientWidth || LADO_DA_PREVIA
+		);
+		agendarDesenho();
+	}
+
+	function terminarArraste(evento: PointerEvent) {
+		arraste = null;
+		const elemento = evento.currentTarget as HTMLCanvasElement;
+		if (elemento.hasPointerCapture(evento.pointerId)) {
+			elemento.releasePointerCapture(evento.pointerId);
+		}
+	}
+
+	function redefinirEnquadramento() {
+		enquadramento = { ...ENQUADRAMENTO_PADRAO };
+		agendarDesenho();
+	}
+
+	async function escolher(evento: Event) {
 		const entrada = evento.currentTarget as HTMLInputElement;
 		const arquivo = entrada.files?.[0] ?? null;
-		limparPrevia();
+		limparSelecao();
 		erro = validarImagemDePerfil(arquivo) ?? '';
 		if (!arquivo || erro) {
 			entrada.value = '';
 			return;
 		}
-		previa = URL.createObjectURL(arquivo);
+
+		try {
+			imagem = await createImageBitmap(arquivo);
+		} catch {
+			erro = 'Não foi possível ler a imagem. Envie outro arquivo.';
+			entrada.value = '';
+			return;
+		}
+
 		nomeDoArquivo = arquivo.name;
 		confirmandoRemocao = false;
+		await tick();
+		desenhar();
 	}
 
 	function cancelar() {
 		if (campo) campo.value = '';
-		limparPrevia();
+		limparSelecao();
 		erro = '';
 	}
 
-	const enviar: SubmitFunction = () => {
+	const enviar: SubmitFunction = ({ formData, cancel }) => {
+		if (!recorte) {
+			erro = 'Aguarde o recorte da imagem ficar pronto.';
+			cancel();
+			return;
+		}
+
+		formData.set('imagem', recorte, 'recorte.webp');
 		enviando = true;
 		return async ({ result, update }) => {
 			try {
 				if (result.type === 'success') {
 					if (campo) campo.value = '';
-					limparPrevia();
+					limparSelecao();
 					erro = '';
 				}
 				await update();
@@ -86,10 +205,23 @@
 		</p>
 	</header>
 
-	<div class="painel" class:previa={Boolean(previa)}>
+	<div class="painel" class:previa={editando}>
 		<div class="moldura">
-			{#if previa}
-				<img class="foto" src={previa} alt="" />
+			{#if editando}
+				<!-- O recorte quadrado usa a área visível como janela da foto original. -->
+				<div class="janela" role="img" aria-label="Prévia do recorte da foto">
+					<canvas
+						bind:this={canvas}
+						class="recorte"
+						width={LADO_DA_PREVIA}
+						height={LADO_DA_PREVIA}
+						onpointerdown={iniciarArraste}
+						onpointermove={moverArraste}
+						onpointerup={terminarArraste}
+						onpointercancel={terminarArraste}
+						aria-hidden="true"
+					></canvas>
+				</div>
 				<span class="selo">Prévia do recorte</span>
 			{:else}
 				<ImagemDePerfil
@@ -104,14 +236,46 @@
 
 		<div class="acoes">
 			<p class="estado" aria-live="polite">
-				{#if previa}
-					Prévia de <strong>{nomeDoArquivo}</strong>. Confirme para salvar.
+				{#if editando}
+					Prévia de <strong>{nomeDoArquivo}</strong>. Arraste a foto e ajuste o zoom.
 				{:else if perfil.imagem}
 					Foto atual do seu Perfil.
 				{:else}
 					Você ainda não enviou uma foto.
 				{/if}
 			</p>
+
+			{#if editando}
+				<div class="enquadramento">
+					<label for="perfil-imagem-zoom">Zoom</label>
+					<input
+						id="perfil-imagem-zoom"
+						type="range"
+						min="1"
+						max="4"
+						step="0.05"
+						bind:value={enquadramento.zoom}
+						oninput={agendarDesenho}
+					/>
+					<div class="mover" role="group" aria-label="Mover o enquadramento da foto">
+						<button type="button" onclick={() => mover(-1, 0)} aria-label="Mover para a esquerda">
+							←
+						</button>
+						<button type="button" onclick={() => mover(0, -1)} aria-label="Mover para cima">
+							↑
+						</button>
+						<button type="button" onclick={() => mover(0, 1)} aria-label="Mover para baixo">
+							↓
+						</button>
+						<button type="button" onclick={() => mover(1, 0)} aria-label="Mover para a direita">
+							→
+						</button>
+					</div>
+					<button type="button" class="redefinir" onclick={redefinirEnquadramento}>
+						Centralizar
+					</button>
+				</div>
+			{/if}
 
 			<form method="POST" action="?/imagem" enctype="multipart/form-data" use:enhance={enviar}>
 				<input
@@ -124,8 +288,8 @@
 					accept="image/jpeg,image/png,image/webp"
 				/>
 				<div class="botoes">
-					{#if previa}
-						<Button type="submit" disabled={enviando}>
+					{#if editando}
+						<Button type="submit" disabled={enviando || !recorte}>
 							{enviando ? 'Enviando…' : 'Salvar foto'}
 						</Button>
 						<Button type="button" variant="ghost" onclick={cancelar} disabled={enviando}>
@@ -139,7 +303,7 @@
 				</div>
 			</form>
 
-			{#if perfil.imagem && !previa}
+			{#if perfil.imagem && !editando}
 				<form method="POST" action="?/removerImagem" use:enhance={remover}>
 					{#if confirmandoRemocao}
 						<div class="confirmacao">
@@ -172,7 +336,7 @@
 			{/if}
 
 			<p class="ajuda">
-				JPEG, PNG ou WebP até 2 MB. O recorte é quadrado, a partir do centro da imagem.
+				JPEG, PNG ou WebP até 2 MB. O recorte é quadrado e você escolhe o enquadramento.
 			</p>
 		</div>
 	</div>
@@ -230,14 +394,27 @@
 	}
 
 	.previa .moldura {
+		width: 11rem;
+		height: 11rem;
 		border-style: dashed;
 		border-color: var(--primary);
 	}
 
-	.foto {
+	.janela {
 		width: 100%;
 		height: 100%;
-		object-fit: cover;
+	}
+
+	.recorte {
+		display: block;
+		width: 100%;
+		height: 100%;
+		touch-action: none;
+		cursor: grab;
+	}
+
+	.recorte:active {
+		cursor: grabbing;
 	}
 
 	.selo {
@@ -266,6 +443,51 @@
 		font-size: 0.84rem;
 	}
 
+	.enquadramento {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.5rem 0.75rem;
+	}
+
+	.enquadramento label {
+		color: var(--muted-foreground);
+		font: 600 0.74rem var(--app-font-display);
+	}
+
+	.enquadramento input[type='range'] {
+		width: 9rem;
+		accent-color: var(--primary);
+	}
+
+	.mover {
+		display: flex;
+		gap: 0.25rem;
+	}
+
+	.mover button {
+		width: 1.9rem;
+		height: 1.9rem;
+		cursor: pointer;
+		border: 1px solid var(--border);
+		border-radius: 0.45rem;
+		background: var(--surface);
+		color: var(--foreground);
+		font-size: 0.9rem;
+		line-height: 1;
+	}
+
+	.redefinir {
+		cursor: pointer;
+		border: 0;
+		padding: 0;
+		background: none;
+		color: var(--primary-text);
+		font: 600 0.74rem var(--app-font-body);
+		text-decoration: underline;
+		text-underline-offset: 3px;
+	}
+
 	.botoes {
 		display: flex;
 		flex-wrap: wrap;
@@ -292,9 +514,16 @@
 	}
 
 	.seletor:focus-visible,
+	.mover button:focus-visible,
+	.redefinir:focus-visible,
 	form input:focus-visible + .botoes .seletor {
 		outline: 2px solid var(--primary);
 		outline-offset: 2px;
+	}
+
+	.mover button:hover,
+	.redefinir:hover {
+		color: var(--foreground);
 	}
 
 	.confirmacao {

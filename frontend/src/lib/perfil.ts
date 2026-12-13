@@ -48,6 +48,19 @@ export type RecorteQuadrado = {
 	lado: number;
 };
 
+/** Enquadramento do recorte escolhido pela pessoa; 0 mantém o centro da foto. */
+export type Enquadramento = {
+	deslocamentoX: number;
+	deslocamentoY: number;
+	zoom: number;
+};
+
+export const ENQUADRAMENTO_PADRAO: Enquadramento = {
+	deslocamentoX: 0,
+	deslocamentoY: 0,
+	zoom: 1
+};
+
 /** Versão da imagem de perfil exposta em qualquer identidade pública. */
 export function parseImagemDePerfil(value: unknown): ImagemDePerfil | null {
 	const imagem = asRecord(value);
@@ -62,11 +75,18 @@ export function imagemDePerfilUrl(versao: string, tamanho: TamanhoImagem): strin
 	return `/api/perfil/imagem/${tamanho}?v=${encodeURIComponent(versao)}`;
 }
 
-/** Srcset com as três variantes para o navegador escolher pelo tamanho de exibição. */
-export function imagemDePerfilSrcset(versao: string): string {
-	return TAMANHOS_IMAGEM.map((tamanho) => `${imagemDePerfilUrl(versao, tamanho)} ${tamanho}w`).join(
-		', '
-	);
+/** Variantes oferecidas por tamanho exibido: o cartão de 64 px nunca pede 512. */
+const SRCSET_POR_TAMANHO: Record<TamanhoImagem, readonly TamanhoImagem[]> = {
+	64: [64, 128],
+	128: [128, 512],
+	512: TAMANHOS_IMAGEM
+};
+
+/** Srcset com as variantes úteis ao tamanho de exibição, para o navegador escolher. */
+export function imagemDePerfilSrcset(versao: string, tamanho: TamanhoImagem = 512): string {
+	return SRCSET_POR_TAMANHO[tamanho]
+		.map((variante) => `${imagemDePerfilUrl(versao, variante)} ${variante}w`)
+		.join(', ');
 }
 
 export function validarImagemDePerfil(arquivo: ArquivoDeImagem | null): string | null {
@@ -79,11 +99,57 @@ export function validarImagemDePerfil(arquivo: ArquivoDeImagem | null): string |
 	return null;
 }
 
-/** Recorte quadrado do centro da imagem; 0 em dimensões inválidas. */
-export function recorteQuadrado(largura: number, altura: number): RecorteQuadrado {
+function limitar(valor: number, minimo: number, maximo: number): number {
+	return Math.min(maximo, Math.max(minimo, valor));
+}
+
+function normalizarZoom(valor: number, ladoDisponivel: number): number {
+	if (!Number.isFinite(valor) || valor < 1) return 1;
+	return Math.min(valor, ladoDisponivel);
+}
+
+function normalizarDeslocamento(valor: number): number {
+	return Number.isFinite(valor) ? limitar(valor, -1, 1) : 0;
+}
+
+/**
+ * Região quadrada da imagem original, em pixels da fonte. Sem enquadramento,
+ * recorta o centro; o zoom aproxima e o deslocamento move até a borda.
+ */
+export function recorteQuadrado(
+	largura: number,
+	altura: number,
+	enquadramento: Enquadramento = ENQUADRAMENTO_PADRAO
+): RecorteQuadrado {
 	if (!(largura > 0) || !(altura > 0)) return { x: 0, y: 0, lado: 0 };
-	const lado = Math.min(largura, altura);
-	return { x: Math.floor((largura - lado) / 2), y: Math.floor((altura - lado) / 2), lado };
+
+	const disponivel = Math.min(largura, altura);
+	const lado = Math.floor(disponivel / normalizarZoom(enquadramento.zoom, disponivel));
+	const folgaX = largura - lado;
+	const folgaY = altura - lado;
+	const deslocamentoX = normalizarDeslocamento(enquadramento.deslocamentoX);
+	const deslocamentoY = normalizarDeslocamento(enquadramento.deslocamentoY);
+
+	return {
+		x: Math.floor(limitar(folgaX / 2 + (deslocamentoX * folgaX) / 2, 0, folgaX)),
+		y: Math.floor(limitar(folgaY / 2 + (deslocamentoY * folgaY) / 2, 0, folgaY)),
+		lado: Math.max(1, lado)
+	};
+}
+
+/** Move o enquadramento pelo arraste na prévia, preservando o zoom escolhido. */
+export function deslocarEnquadramento(
+	enquadramento: Enquadramento,
+	deltaX: number,
+	deltaY: number,
+	tamanhoDaJanela: number
+): Enquadramento {
+	const escala = tamanhoDaJanela > 0 ? 2 / tamanhoDaJanela : 0;
+	return {
+		zoom: enquadramento.zoom,
+		deslocamentoX: normalizarDeslocamento(enquadramento.deslocamentoX + deltaX * escala),
+		deslocamentoY: normalizarDeslocamento(enquadramento.deslocamentoY + deltaY * escala)
+	};
 }
 
 function parseCurso(value: unknown): PerfilCurso | null {

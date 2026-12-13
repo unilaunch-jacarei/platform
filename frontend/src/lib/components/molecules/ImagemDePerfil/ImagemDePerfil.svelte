@@ -30,7 +30,7 @@
 	<img
 		class="imagem-de-perfil object-cover {classe}"
 		src={imagemDePerfilUrl(imagem.versao, tamanho)}
-		srcset={imagemDePerfilSrcset(imagem.versao)}
+		srcset={imagemDePerfilSrcset(imagem.versao, tamanho)}
 		sizes="{tamanho}px"
 		alt=""
 		width={tamanho}
