@@ -11,7 +11,7 @@ function requireToken(token: string | undefined): string {
 	return token;
 }
 
-export const load: PageServerLoad = async ({ locals }) => {
+export const load: PageServerLoad = async ({ locals, url }) => {
 	const token = requireToken(locals.token);
 	const userId = locals.user?.id ?? null;
 
@@ -44,7 +44,17 @@ export const load: PageServerLoad = async ({ locals }) => {
 			hourTotals = parseHourTotals(await hoursResponse.json().catch(() => null));
 		}
 
-		const board = boards[0] ?? null;
+		function prioridade(item: (typeof boards)[number]): number {
+			if (item.owner_id === userId) return 0;
+			const papel = item.members.find((member) => member.user_id === userId)?.role;
+			return papel === 'admin' ? 1 : papel === 'member' ? 2 : 3;
+		}
+
+		const requested = url.searchParams.get('board');
+		const ordenados = [...boards].sort(
+			(a, b) => prioridade(a) - prioridade(b) || a.title.localeCompare(b.title, 'pt-BR')
+		);
+		const board = boards.find((item) => item.id === requested) ?? ordenados[0] ?? null;
 		let boardHours: BoardHours | null = null;
 		if (board && userId) {
 			const isAdmin =

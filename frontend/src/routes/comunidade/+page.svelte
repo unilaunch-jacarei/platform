@@ -164,7 +164,7 @@
 <main class="community-page">
 	<header class="hero">
 		<div>
-			<p class="eyebrow">Comunidade</p>
+			
 			<h1>O que está acontecendo</h1>
 			<p>Acompanhe as publicações e atividades da plataforma.</p>
 		</div>
@@ -251,38 +251,33 @@
 
 <style>
 	.community-page {
-		min-height: calc(100vh - 4.4rem);
+		min-height: calc(100vh - 4rem);
 		box-sizing: border-box;
-		padding: 2.5rem clamp(1rem, 5vw, 5rem) 5rem;
+		padding: 2.75rem clamp(1rem, 5vw, 5rem) 5rem;
 		background:
-			radial-gradient(circle at 20% 0, #182150 0, transparent 30%),
-			#080a18;
-		color: #edf0fa;
+			radial-gradient(circle at 20% 0, color-mix(in srgb, var(--primary) 18%, transparent) 0, transparent 30%),
+			var(--background);
+		color: var(--foreground);
 	}
 
 	.hero {
 		max-width: 46rem;
-		margin: 0 auto 1.75rem;
-	}
-
-	.eyebrow {
-		margin: 0 0 0.3rem;
-		color: #9880ff;
-		font-size: 0.68rem;
-		font-weight: 800;
-		letter-spacing: 0.15em;
-		text-transform: uppercase;
+		margin: 0 auto 1.5rem;
+		padding-bottom: 1.5rem;
+		border-bottom: 1px solid var(--border);
 	}
 
 	h1 {
 		margin: 0;
-		font: 800 clamp(2rem, 4.5vw, 3.4rem) var(--app-font-display);
-		letter-spacing: -0.05em;
+		font: 700 clamp(2rem, 4vw, 2.75rem) var(--app-font-display);
+		letter-spacing: -0.045em;
+		line-height: 1.05;
 	}
 
-	.hero p:not(.eyebrow) {
+	.hero p {
 		margin: 0.5rem 0 0;
-		color: #8e99b7;
+		color: var(--muted-foreground);
+		font-size: 0.92rem;
 		line-height: 1.55;
 	}
 
@@ -298,11 +293,11 @@
 
 	.filters a {
 		flex: 0 0 auto;
-		border: 1px solid #2b3158;
+		border: 1px solid var(--border);
 		border-radius: 999px;
 		padding: 0.42rem 0.85rem;
-		background: #10152c;
-		color: #8f9ab5;
+		background: var(--card);
+		color: var(--muted-foreground);
 		font-size: 0.74rem;
 		font-weight: 700;
 		text-decoration: none;
@@ -313,14 +308,14 @@
 	}
 
 	.filters a:hover {
-		border-color: #4b3d9b;
-		color: #d9d2ff;
+		border-color: var(--primary);
+		color: var(--foreground);
 	}
 
 	.filters a.active {
-		border-color: #7859ff;
-		background: #241d55;
-		color: #e8e2ff;
+		border-color: var(--primary);
+		background: var(--surface-soft);
+		color: var(--foreground);
 	}
 
 	.results,
@@ -356,10 +351,10 @@
 		display: grid;
 		gap: 0.5rem;
 		justify-items: start;
-		border: 1px solid #293052;
+		border: 1px solid var(--border);
 		border-radius: 0.9rem;
 		padding: 1.5rem;
-		background: #11152b;
+		background: var(--card);
 	}
 
 	.state h2 {
@@ -369,7 +364,7 @@
 
 	.state p {
 		margin: 0;
-		color: #8490ad;
+		color: var(--muted-foreground);
 		line-height: 1.55;
 	}
 
@@ -377,8 +372,8 @@
 		margin-top: 0.4rem;
 		border-radius: 0.7rem;
 		padding: 0.55rem 0.9rem;
-		background: linear-gradient(135deg, #8164ff, #6642de);
-		color: #fff;
+		background: linear-gradient(135deg, var(--primary), var(--primary));
+		color: var(--primary-foreground);
 		font-size: 0.8rem;
 		font-weight: 750;
 		text-decoration: none;
@@ -391,11 +386,11 @@
 	}
 
 	.more-form button {
-		border: 1px solid #3a2f72;
+		border: 1px solid var(--border-strong);
 		border-radius: 0.8rem;
 		padding: 0.7rem 1.4rem;
-		background: #171436;
-		color: #d9d2ff;
+		background: var(--card);
+		color: var(--foreground);
 		cursor: pointer;
 		font: 750 0.82rem var(--app-font-display);
 		transition:
@@ -404,8 +399,8 @@
 	}
 
 	.more-form button:hover:not(:disabled) {
-		border-color: #7859ff;
-		background: #211b4d;
+		border-color: var(--primary);
+		background: var(--surface-soft);
 	}
 
 	.more-form button:disabled {
@@ -415,7 +410,7 @@
 
 	.inline-error {
 		margin-top: 1rem;
-		color: #ff9cae;
+		color: var(--destructive);
 		font-size: 0.82rem;
 	}
 

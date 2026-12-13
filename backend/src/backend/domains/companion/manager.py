@@ -3,14 +3,15 @@ from __future__ import annotations
 import hashlib
 import uuid
 from datetime import UTC, datetime, timedelta
+from zoneinfo import ZoneInfo
 
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import and_, func, or_, select, tuple_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from backend.config import Settings
-from backend.domains.boards.dependencies import get_user_board_role, has_board_role
+from backend.domains.boards.dependencies import can_view_board, get_user_board_role, has_board_role
 from backend.domains.boards.models import (
     Board,
     BoardColumn,
@@ -30,7 +31,10 @@ from backend.domains.companion.schemas import (
     CompanionUserRead,
     ScreenshotRead,
     ScreenshotTaskGroupRead,
+    WorkHoursSummaryRead,
     WorkHourTotalRead,
+    WorkSessionHistoryRead,
+    WorkSessionPage,
     WorkSessionRead,
 )
 from backend.domains.companion.storage import ScreenshotStorage
@@ -43,8 +47,19 @@ from backend.error import (
     NotFoundError,
     PayloadTooLargeError,
 )
+from backend.pagination import decode_cursor, encode_cursor
 
 _CAPTURE_CLOCK_TOLERANCE = timedelta(minutes=1)
+SAO_PAULO = ZoneInfo("America/Sao_Paulo")
+
+
+def _sao_paulo_bound(value: datetime | None) -> datetime | None:
+    """Interpreta um limite sem fuso em São Paulo e devolve sempre UTC."""
+    if value is None:
+        return None
+    if value.tzinfo is None:
+        return value.replace(tzinfo=SAO_PAULO).astimezone(UTC)
+    return value.astimezone(UTC)
 
 
 class CompanionManager:
@@ -254,26 +269,42 @@ class CompanionManager:
 
     # --- Consolidação de horas ---
 
-    async def user_hours(self, session: AsyncSession, user: User) -> list[WorkHourTotalRead]:
+    async def user_hours(
+        self,
+        session: AsyncSession,
+        user: User,
+        *,
+        start: datetime | None = None,
+        end: datetime | None = None,
+        board_id: uuid.UUID | None = None,
+    ) -> list[WorkHourTotalRead]:
         """Soma as sessões encerradas do usuário por projeto."""
-        rows = (
-            await session.execute(
-                select(
-                    WorkSession.board_id,
-                    Board.title,
-                    func.coalesce(func.sum(WorkSession.duration_seconds), 0),
-                    func.count(WorkSession.id),
-                    func.max(WorkSession.ended_at),
-                )
-                .join(Board, Board.id == WorkSession.board_id)
-                .where(
-                    WorkSession.user_id == user.id,
-                    WorkSession.ended_at.is_not(None),
-                )
-                .group_by(WorkSession.board_id, Board.title)
-                .order_by(func.max(WorkSession.ended_at).desc())
+        statement = (
+            select(
+                WorkSession.board_id,
+                Board.title,
+                func.coalesce(func.sum(WorkSession.duration_seconds), 0),
+                func.count(WorkSession.id),
+                func.max(WorkSession.ended_at),
             )
-        ).all()
+            .join(Board, Board.id == WorkSession.board_id)
+            .where(
+                WorkSession.user_id == user.id,
+                WorkSession.ended_at.is_not(None),
+            )
+            .group_by(WorkSession.board_id, Board.title)
+            .order_by(func.max(WorkSession.ended_at).desc())
+        )
+        start_utc = _sao_paulo_bound(start)
+        end_utc = _sao_paulo_bound(end)
+        if start_utc is not None:
+            statement = statement.where(WorkSession.ended_at >= start_utc)
+        if end_utc is not None:
+            statement = statement.where(WorkSession.ended_at < end_utc)
+        if board_id is not None:
+            statement = statement.where(WorkSession.board_id == board_id)
+
+        rows = (await session.execute(statement)).all()
 
         return [
             WorkHourTotalRead(
@@ -285,6 +316,86 @@ class CompanionManager:
             )
             for board_id, board_title, total, count, last_session_at in rows
         ]
+
+    async def hours_summary(
+        self,
+        session: AsyncSession,
+        user: User,
+        *,
+        start: datetime | None = None,
+        end: datetime | None = None,
+        board_id: uuid.UUID | None = None,
+    ) -> WorkHoursSummaryRead:
+        """Soma as sessões encerradas do usuário e separa os totais por projeto."""
+        if board_id is not None and not await self._can_view_board(session, user, board_id):
+            return WorkHoursSummaryRead(total_duration_seconds=0, sessions_count=0)
+        projects = await self.user_hours(session, user, start=start, end=end, board_id=board_id)
+        return WorkHoursSummaryRead(
+            total_duration_seconds=sum(project.total_duration_seconds for project in projects),
+            sessions_count=sum(project.sessions_count for project in projects),
+            projects=projects,
+        )
+
+    async def list_sessions(
+        self,
+        session: AsyncSession,
+        user: User,
+        *,
+        limit: int = 20,
+        cursor: str | None = None,
+        start: datetime | None = None,
+        end: datetime | None = None,
+        board_id: uuid.UUID | None = None,
+    ) -> WorkSessionPage:
+        """Lista as sessões encerradas do usuário, da mais recente para a mais antiga."""
+        if board_id is not None and not await self._can_view_board(session, user, board_id):
+            return WorkSessionPage()
+
+        statement = (
+            select(WorkSession, Board.title)
+            .join(Board, Board.id == WorkSession.board_id)
+            .where(
+                WorkSession.user_id == user.id,
+                WorkSession.ended_at.is_not(None),
+            )
+            .order_by(WorkSession.ended_at.desc(), WorkSession.id.desc())
+        )
+        start_utc = _sao_paulo_bound(start)
+        end_utc = _sao_paulo_bound(end)
+        if start_utc is not None:
+            statement = statement.where(WorkSession.ended_at >= start_utc)
+        if end_utc is not None:
+            statement = statement.where(WorkSession.ended_at < end_utc)
+        if board_id is not None:
+            statement = statement.where(WorkSession.board_id == board_id)
+        if cursor is not None:
+            cursor_ended_at, cursor_id = decode_cursor(cursor)
+            statement = statement.where(
+                tuple_(WorkSession.ended_at, WorkSession.id) < (cursor_ended_at, cursor_id)
+            )
+
+        rows = (await session.execute(statement.limit(limit + 1))).all()
+        has_more = len(rows) > limit
+        page_rows = rows[:limit]
+        items = [
+            WorkSessionHistoryRead(
+                id=work_session.id,
+                task_id=work_session.task_id,
+                task_title=work_session.task_title,
+                board_id=work_session.board_id,
+                board_title=board_title,
+                started_at=work_session.started_at,
+                ended_at=work_session.ended_at,
+                duration_seconds=self._session_duration(work_session),
+            )
+            for work_session, board_title in page_rows
+        ]
+        next_cursor = None
+        if has_more and page_rows:
+            last_session = page_rows[-1][0]
+            next_cursor = encode_cursor(last_session.ended_at, last_session.id)
+
+        return WorkSessionPage(items=items, next_cursor=next_cursor, has_more=has_more)
 
     async def board_hours(
         self, session: AsyncSession, user: User, board_id: uuid.UUID
@@ -543,6 +654,9 @@ class CompanionManager:
 
         if changed:
             await session.commit()
+
+    async def _can_view_board(self, session: AsyncSession, user: User, board_id: uuid.UUID) -> bool:
+        return await can_view_board(session, user, board_id)
 
     async def _get_active_session(
         self, session: AsyncSession, user_id: uuid.UUID

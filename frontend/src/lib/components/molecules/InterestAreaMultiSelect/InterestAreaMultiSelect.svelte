@@ -37,7 +37,7 @@
 			<legend class="text-[0.92rem] font-semibold text-foreground">{legend}</legend>
 			<p class="text-xs text-muted-foreground">{description}</p>
 		</div>
-		<span class:text-cyan-200={atLimit} class="shrink-0 text-xs text-muted" aria-live="polite">
+		<span class:text-cyan-200={atLimit} class="shrink-0 text-xs text-muted-foreground" aria-live="polite">
 			{selectedIds.length}/{max}
 		</span>
 	</div>
@@ -58,7 +58,7 @@
 		{/each}
 	</div>
 	{#if !options.length}
-		<p class="rounded-lg border border-dashed border-border px-3 py-3 text-sm text-muted">
+		<p class="rounded-lg border border-dashed border-border px-3 py-3 text-sm text-muted-foreground">
 			As áreas de interesse não estão disponíveis no momento.
 		</p>
 	{/if}

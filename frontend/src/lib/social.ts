@@ -1,3 +1,5 @@
+import { asCount, asRecord } from './json.ts';
+
 export type PostType = 'status' | 'task' | 'badge' | 'project' | 'validation';
 export type AuthorType = 'user' | 'system';
 
@@ -57,16 +59,6 @@ const POST_TYPE_LABELS: Record<PostType, string> = {
 	project: 'Atualização de projeto',
 	validation: 'Validação de horas'
 };
-
-type BackendRecord = Record<string, unknown>;
-
-function asRecord(value: unknown): BackendRecord | null {
-	return value && typeof value === 'object' ? (value as BackendRecord) : null;
-}
-
-function asCount(value: unknown): number {
-	return typeof value === 'number' && Number.isFinite(value) ? value : 0;
-}
 
 function parseAuthor(value: unknown): FeedAuthor | null {
 	const author = asRecord(value);

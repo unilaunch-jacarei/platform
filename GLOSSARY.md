@@ -151,3 +151,80 @@ _Avoid_: tool, comando.
 Rótulo exibido na **Atividade da tarefa** e nos **Comentários de tarefa** criados por **Ferramenta do agente**, para indicar a origem da ação.
 
 _Avoid_: via IA, feito por bot, automático.
+## Dashboard
+
+Página que reúne, para o **usuário autenticado**, os **indicadores**, a atividade semanal, as atividades recentes e as últimas conquistas. É um read model: o servidor agrega Boards, Companion, Badges e Comunidade a cada leitura, sem tabela própria, sem escrita e sem cache. Fica em `/dashboard`; o Kanban continua na raiz.
+
+_Avoid_: home, painel inicial, tela inicial, dashboard de equipe.
+
+## indicador
+
+Número agregado exibido no **Dashboard**: horas da semana e totais, **projetos ativos** e **projetos concluídos**, tarefas concluídas, conquistas e progresso médio. É calculado no servidor a partir dos dados do **usuário autenticado**; o cliente apenas formata segundos, percentuais e datas.
+
+_Avoid_: métrica, KPI, estatística, cartão.
+
+## projeto ativo
+
+Quadro acessível ao **usuário autenticado** que não está concluído. Quadro sem tarefas conta como **projeto ativo**.
+
+_Avoid_: projeto em andamento, board ativo, projeto aberto.
+
+## projeto concluído
+
+Quadro acessível ao **usuário autenticado** com pelo menos uma tarefa e todas as tarefas em coluna com status `done`. Quadro sem tarefas nunca é **projeto concluído**.
+
+_Avoid_: projeto finalizado, projeto fechado, board concluído.
+
+## Configuração
+
+Página `/configuracoes` onde o membro ajusta aparência, notificações, segurança e dados da própria conta. Reúne a **preferência** de **tema** e de notificações, a troca de senha e o e-mail somente leitura. Não é o Perfil.
+
+_Avoid_: ajustes, settings, opções, preferências (para a página).
+
+## preferência
+
+Escolha persistida por conta que muda o comportamento da plataforma, guardada na linha única de `usuario_preferencias`. A ausência de linha significa preferências padrão: **tema** escuro e os três grupos de notificação ligados. Só o próprio usuário lê e altera as suas.
+
+_Avoid_: opção, configuração individual, settings.
+
+## tema
+
+Aparência visual escolhida em **Configuração**: `light`, `dark` ou `system`. O servidor aplica o **tema** antes do primeiro desenho; `system` segue a preferência do dispositivo sem forçar paleta.
+
+_Avoid_: modo escuro, dark mode, color scheme, aparência.
+
+## Perfil
+
+Área do usuário autenticado que reúne a identidade exibida, os **dados acadêmicos** e, ao longo da Sprint 5, as horas trabalhadas e as conquistas. Existe somente para a própria pessoa: a rota de leitura não recebe identificador de usuário e não há Perfil de terceiros.
+
+_Avoid_: conta, meu perfil, página do usuário.
+
+## dados acadêmicos
+
+Curso do catálogo aprovado, semestre entre 1 e 12 e bio de até 500 caracteres, todos opcionais na conta. Aparecem apenas no **Perfil** do próprio usuário autenticado e são editáveis somente por ele.
+
+_Avoid_: dados escolares, formação, currículo.
+
+## histórico de horas
+
+Lista paginada, restrita ao **usuário autenticado**, das sessões de trabalho **encerradas** do Companion, com início, fim, duração, tarefa e projeto. O recorte opcional por período usa o fuso `America/Sao_Paulo` e considera o fim da sessão; sessões abertas ficam fora do histórico e do resumo, e a sessão ativa continua disponível pelo contrato próprio.
+
+_Avoid_: histórico de sessões, relatório de horas, timesheet, extrato de horas.
+
+## Notificação
+
+Item persistido na lista de um **destinatário** quando um evento relevante acontece com ele. Tem tipo (`badge`, `comment`, `reply`, `like`, `task_assigned` ou `task_completed`), instante, estado de leitura, **autor da ação** quando houver, contagem de eventos agregados e referências ao evento, ao quadro e à publicação de origem.
+
+_Avoid_: alerta, aviso, sino, notification.
+
+## destinatário
+
+**usuário autenticado** dono da lista de **Notificações** e a única pessoa que pode lê-la, contá-la ou marcá-la como lida. Não é o **autor da ação**.
+
+_Avoid_: dono da notificação, usuário notificado, receptor.
+
+## autor da ação
+
+Usuário que produziu o evento registrado em uma **Notificação**. Pode faltar quando a conta dele é apagada; não é o **destinatário** nem o **Autor** exibido em uma **Publicação**, **Comentário** ou **Resposta**.
+
+_Avoid_: ator, responsável pelo evento, quem curtiu.

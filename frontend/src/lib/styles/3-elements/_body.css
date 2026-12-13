@@ -3,8 +3,13 @@ html {
   color-scheme: dark;
 }
 
-html.light {
+html.light,
+html[data-tema="light"] {
   color-scheme: light;
+}
+
+html[data-tema="system"] {
+  color-scheme: light dark;
 }
 
 /* Seleção de Texto */

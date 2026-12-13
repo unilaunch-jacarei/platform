@@ -44,7 +44,7 @@
     secondary:
       "bg-surface-soft text-foreground hover:bg-surface-strong hover:-translate-y-0.5 active:translate-y-0",
     ghost: "bg-transparent text-foreground hover:bg-surface-soft",
-    link: "h-auto p-0 bg-transparent text-accent hover:underline",
+    link: "h-auto p-0 bg-transparent text-primary-text hover:underline",
   };
 
   const sizes: Record<ButtonSize, string> = {
