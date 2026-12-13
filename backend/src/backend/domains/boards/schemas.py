@@ -1,5 +1,6 @@
 import uuid
 from datetime import datetime
+from typing import Literal
 
 from pydantic import (
     BaseModel,
@@ -347,3 +348,24 @@ class TaskAuditLogResponse(BaseModel):
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class TaskActivityItemRead(BaseModel):
+    """Item da **Atividade da tarefa**: mudança de auditoria ou Comentário de tarefa."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    kind: Literal["change", "comment"]
+    action: str | None = None
+    description: str
+    actor: BoardMemberUserRead | None = None
+    created_at: datetime
+
+
+class TaskActivityPage(BaseModel):
+    """Página da **Atividade da tarefa** com cursor para continuar a navegação."""
+
+    items: list[TaskActivityItemRead] = Field(default_factory=list)
+    next_cursor: str | None = None
+    has_more: bool = False

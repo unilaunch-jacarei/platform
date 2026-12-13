@@ -1,9 +1,10 @@
 from __future__ import annotations
 
 import uuid
+from dataclasses import dataclass
 from datetime import UTC, datetime
 
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, select, tuple_, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -39,6 +40,7 @@ from backend.domains.social.models import PostEventType
 from backend.domains.social.service import create_activity_post
 from backend.domains.usuarios.models import User
 from backend.error import ConflictError, ForbiddenError, NotFoundError, UnprocessableEntityError
+from backend.pagination import decode_cursor, encode_cursor
 
 DEFAULT_BOARD_COLUMNS = [
     ("A Fazer", BoardColumnStatus.BACKLOG, 0),
@@ -64,6 +66,38 @@ TASK_PRIORITY_LABELS = {
 }
 
 AUDIT_VALUE_MAX_LENGTH = 80
+
+ACTIVITY_EXCERPT_LENGTH = 180
+
+
+@dataclass(frozen=True)
+class TaskActivityEntry:
+    """Item da Atividade da tarefa: uma mudança de auditoria ou um Comentário de tarefa."""
+
+    id: uuid.UUID
+    kind: str
+    created_at: datetime
+    description: str
+    actor: User | None
+    action: str | None = None
+
+
+@dataclass(frozen=True)
+class TaskActivitySlice:
+    """Recorte paginado da Atividade da tarefa."""
+
+    items: list[TaskActivityEntry]
+    next_cursor: str | None
+    has_more: bool
+
+
+def _activity_excerpt(content: str) -> str:
+    """Resume o Comentário em uma linha para a Atividade, sem cortar palavra ao meio."""
+    text = " ".join(content.split())
+    if len(text) <= ACTIVITY_EXCERPT_LENGTH:
+        return text
+    cut = text[: ACTIVITY_EXCERPT_LENGTH - 1].rstrip()
+    return f"{cut[: cut.rfind(' ') + 1].rstrip()}…" if " " in cut else f"{cut}…"
 
 
 def _format_audit_value(field: str, value: object, assignee_names: dict[uuid.UUID, str]) -> str:
@@ -468,6 +502,72 @@ class BoardManager:
         )
         result = await session.scalars(stmt)
         return list(result)
+
+    async def list_task_activity(
+        self,
+        session: AsyncSession,
+        task_id: uuid.UUID,
+        *,
+        limit: int,
+        cursor: str | None = None,
+    ) -> TaskActivitySlice:
+        """Une a auditoria da tarefa aos Comentários de tarefa, do mais recente ao mais antigo.
+
+        As duas origens têm tabelas próprias, então cada uma é lida já filtrada pelo
+        cursor e limitada a ``limit + 1``; a junção e o corte final são feitos aqui.
+        """
+        cursor_position = decode_cursor(cursor) if cursor is not None else None
+
+        audit_stmt = select(TaskAuditLog).where(TaskAuditLog.task_id == task_id)
+        comment_stmt = select(TaskComment).where(TaskComment.task_id == task_id)
+        if cursor_position is not None:
+            audit_stmt = audit_stmt.where(
+                tuple_(TaskAuditLog.created_at, TaskAuditLog.id) < cursor_position
+            )
+            comment_stmt = comment_stmt.where(
+                tuple_(TaskComment.created_at, TaskComment.id) < cursor_position
+            )
+
+        audit_stmt = (
+            audit_stmt.options(selectinload(TaskAuditLog.user))
+            .order_by(TaskAuditLog.created_at.desc(), TaskAuditLog.id.desc())
+            .limit(limit + 1)
+        )
+        comment_stmt = (
+            comment_stmt.options(selectinload(TaskComment.author))
+            .order_by(TaskComment.created_at.desc(), TaskComment.id.desc())
+            .limit(limit + 1)
+        )
+
+        logs = list(await session.scalars(audit_stmt))
+        comments = list(await session.scalars(comment_stmt))
+
+        entries = [
+            TaskActivityEntry(
+                id=log.id,
+                kind="change",
+                created_at=log.created_at,
+                description=log.changes or "Tarefa alterada",
+                actor=log.user,
+                action=log.action,
+            )
+            for log in logs
+        ] + [
+            TaskActivityEntry(
+                id=comment.id,
+                kind="comment",
+                created_at=comment.created_at,
+                description=_activity_excerpt(comment.content),
+                actor=comment.author,
+            )
+            for comment in comments
+        ]
+        entries.sort(key=lambda entry: (entry.created_at, entry.id), reverse=True)
+
+        has_more = len(entries) > limit
+        page = entries[:limit]
+        next_cursor = encode_cursor(page[-1].created_at, page[-1].id) if has_more and page else None
+        return TaskActivitySlice(items=page, next_cursor=next_cursor, has_more=has_more)
 
     # --- Comentários de Tarefa ---
 

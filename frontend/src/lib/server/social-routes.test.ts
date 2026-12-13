@@ -8,6 +8,7 @@ const ROUTES = [
 	'api/posts/[id]/comments/[commentId]/reply/+server.ts',
 	'api/comments/[id]/like/+server.ts',
 	'api/boards/tasks/[id]/+server.ts',
+	'api/boards/tasks/[id]/activity/+server.ts',
 	'api/boards/tasks/[id]/comments/+server.ts',
 	'api/boards/tasks/[id]/comments/[commentId]/+server.ts',
 	'comunidade/+page.server.ts'
