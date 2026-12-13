@@ -60,6 +60,7 @@ Limites aplicados hoje (SlowAPI):
 - `POST /api/v1/posts/{id}/comments`: 20/minuto
 - `POST /api/v1/posts/{id}/comments/{comment_id}/reply`: 20/minuto
 - `POST/DELETE /api/v1/comments/{id}/like`: 30/minuto
+- `POST /api/v1/markdown/preview`: 300/minuto por conta
 - `PUT /api/v1/usuarios/me/senha`: 5/minuto por conta
 - `POST /api/v1/usuarios/me/imagem`: 10/minuto por IP
 - Limite global padrão: 120/minuto por IP
@@ -74,6 +75,13 @@ As cotas do feed usam o `sub` do JWT (por conta); sem JWT válido, caem no IP as
 - A entrega passa pelo BFF autenticado, com `Cache-Control: private, max-age=31536000, immutable`, ETag e `X-Content-Type-Options: nosniff`. O ETag muda a cada troca de foto.
 - A variante é endereçada pela versão UUID já publicada na identidade do **Autor**; a rota não recebe identificador de conta e responde 404 para versão desconhecida ou malformada. A versão só chega a quem vê a **Publicação**, o **Comentário** ou a **Resposta**.
 - O BFF encaminha a requisição com o IP assinado do cliente e o limite de upload é de 10/minuto por IP.
+
+## Markdown
+
+- A descrição da Tarefa e a prévia de edição são renderizadas no servidor por [`backend/markdown.py`](../backend/src/backend/markdown.py): markdown-it-py com `html=False` e imagens desabilitadas, e nh3 com lista fechada de tags (`p`, `br`, `strong`, `em`, `ul`, `ol`, `li`, `code`, `pre`, `blockquote`, `a`, `hr`).
+- Em links sobram apenas `href` e `title`, restritos a `http`, `https` e `mailto`, sempre com `rel="nofollow noopener noreferrer"`. Scripts, imagens embutidas e HTML cru viram texto na tela.
+- O cliente só insere HTML vindo de `description_html` ou de `POST /api/v1/markdown/preview`; não existe parser de markdown no navegador.
+- A descrição aceita até 20.000 caracteres e valores acima são recusados com `422`.
 
 ## Platform Companion (cliente desktop)
 

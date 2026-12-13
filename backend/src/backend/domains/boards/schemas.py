@@ -9,7 +9,10 @@ from pydantic import (
     field_validator,
 )
 
-from backend.domains.boards.models import BoardColumnStatus, BoardRole, TaskPriority
+from backend.domains.boards.models import BoardColumnStatus, BoardRole, Task, TaskPriority
+from backend.markdown import MAX_MARKDOWN_LENGTH, render_markdown
+
+TASK_DESCRIPTION_TOO_LONG = "A descrição pode ter no máximo 20.000 caracteres."
 
 TASK_REQUIRED_FIELD_MESSAGES = {
     "title": "O título da tarefa não pode ser removido.",
@@ -70,12 +73,27 @@ class TaskCreate(BaseModel):
     due_date: datetime | None = Field(default=None)
     position: int = Field(default=0, ge=0)
 
-    @field_validator("title", "description", mode="before")
+    @field_validator("title", mode="before")
     @classmethod
     def normalize_text(cls, value: str | None) -> str | None:
         if value is None or not isinstance(value, str):
             return value
         return " ".join(value.split())
+
+    @field_validator("description", mode="before")
+    @classmethod
+    def normalize_description(cls, value: str | None) -> str | None:
+        if value is None or not isinstance(value, str):
+            return value
+        return value.strip()
+
+    @field_validator("description", mode="after")
+    @classmethod
+    def reject_long_description(cls, value: str | None) -> str | None:
+        """Recusa descrição acima do limite em vez de truncar markdown."""
+        if value is not None and len(value) > MAX_MARKDOWN_LENGTH:
+            raise ValueError(TASK_DESCRIPTION_TOO_LONG)
+        return value
 
 
 class TaskUpdate(BaseModel):
@@ -89,12 +107,27 @@ class TaskUpdate(BaseModel):
     due_date: datetime | None = None
     position: int | None = Field(default=None, ge=0)
 
-    @field_validator("title", "description", mode="before")
+    @field_validator("title", mode="before")
     @classmethod
     def normalize_text(cls, value: str | None) -> str | None:
         if value is None or not isinstance(value, str):
             return value
         return " ".join(value.split())
+
+    @field_validator("description", mode="before")
+    @classmethod
+    def normalize_description(cls, value: str | None) -> str | None:
+        if value is None or not isinstance(value, str):
+            return value
+        return value.strip()
+
+    @field_validator("description", mode="after")
+    @classmethod
+    def reject_long_description(cls, value: str | None) -> str | None:
+        """Recusa descrição acima do limite em vez de truncar markdown."""
+        if value is not None and len(value) > MAX_MARKDOWN_LENGTH:
+            raise ValueError(TASK_DESCRIPTION_TOO_LONG)
+        return value
 
     @field_validator("title", "column_id", "priority", "position", mode="after")
     @classmethod
@@ -136,6 +169,14 @@ class TaskDetailRead(TaskRead):
 
     column: TaskColumnRead
     assignee: BoardMemberUserRead | None = None
+    description_html: str | None = None
+
+    @classmethod
+    def from_task(cls, task: Task) -> "TaskDetailRead":
+        """Renderiza a descrição em markdown sanitizado na leitura."""
+        detail = cls.model_validate(task)
+        detail.description_html = render_markdown(task.description)
+        return detail
 
 
 # --- Column Schemas ---

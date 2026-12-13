@@ -19,7 +19,8 @@ const payload = {
 	created_at: '2026-12-01T09:00:00',
 	updated_at: '2026-12-13T15:40:00',
 	column: { id: 'column-done', name: 'Concluído', status: 'done' },
-	assignee: { id: 'user-1', nome: 'Ana', email: 'ana@example.com' }
+	assignee: { id: 'user-1', nome: 'Ana', email: 'ana@example.com' },
+	description_html: '<p>Abrir o cartão e ler.</p>'
 };
 
 describe('parseTaskDetail', () => {
@@ -29,6 +30,7 @@ describe('parseTaskDetail', () => {
 		expect(detail).not.toBeNull();
 		expect(detail?.title).toBe('Entregar o detalhe');
 		expect(detail?.description).toBe('Abrir o cartão e ler.');
+		expect(detail?.description_html).toBe('<p>Abrir o cartão e ler.</p>');
 		expect(detail?.column).toEqual({ id: 'column-done', name: 'Concluído', status: 'done' });
 		expect(detail?.assignee).toEqual({ id: 'user-1', nome: 'Ana', email: 'ana@example.com' });
 		expect(detail?.priority).toBe('urgent');
@@ -59,6 +61,12 @@ describe('parseTaskDetail', () => {
 		expect(detail?.due_date).toBeNull();
 		expect(detail?.completed_at).toBeNull();
 		expect(detail?.description).toBeNull();
+	});
+
+	test('ignora prévia de markdown ausente ou inválida', () => {
+		expect(parseTaskDetail({ ...payload, description_html: undefined })?.description_html).toBeNull();
+		expect(parseTaskDetail({ ...payload, description_html: 42 })?.description_html).toBeNull();
+		expect(parseTaskDetail({ ...payload, description_html: '' })?.description_html).toBeNull();
 	});
 
 	test('descarta datas e prioridade inválidas sem perder o detalhe', () => {
