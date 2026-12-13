@@ -438,14 +438,14 @@ async def test_task_authorization_allows_viewing_audit_but_not_mutations(board_c
 
     assert (
         await board_client.get(f"/api/v1/boards/tasks/{task_id}/audit", headers=outsider_headers)
-    ).status_code == 403
+    ).status_code == 404
     assert (
         await board_client.patch(
             f"/api/v1/boards/tasks/{task_id}",
             headers=outsider_headers,
             json={"title": "Outsider edit"},
         )
-    ).status_code == 403
+    ).status_code == 404
 
 
 @pytest.mark.asyncio
@@ -632,7 +632,7 @@ async def test_task_detail_route_requires_board_access(board_client: AsyncClient
     assert viewer_response.status_code == 200
     assert viewer_response.json()["title"] == "Leitura liberada"
 
-    assert (await board_client.get(detail_url, headers=outsider_headers)).status_code == 403
+    assert (await board_client.get(detail_url, headers=outsider_headers)).status_code == 404
     assert (
         await board_client.get(f"/api/v1/boards/tasks/{uuid.uuid4()}", headers=owner_headers)
     ).status_code == 404

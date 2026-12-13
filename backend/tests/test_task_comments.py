@@ -185,14 +185,27 @@ async def test_viewer_nao_escreve_e_forasteiro_nao_le(comments_client: AsyncClie
     outsider_list = await comments_client.get(
         f"/api/v1/boards/tasks/{task_id}/comments", headers=headers(outsider_token)
     )
-    assert outsider_list.status_code == 403
+    assert outsider_list.status_code == 404
 
     outsider_create = await comments_client.post(
         f"/api/v1/boards/tasks/{task_id}/comments",
         headers=headers(outsider_token),
         json={"content": "De fora"},
     )
-    assert outsider_create.status_code == 403
+    assert outsider_create.status_code == 404
+
+    outsider_edit = await comments_client.patch(
+        f"/api/v1/boards/tasks/{task_id}/comments/{comment['id']}",
+        headers=headers(outsider_token),
+        json={"content": "Edição de fora"},
+    )
+    assert outsider_edit.status_code == 404
+
+    outsider_delete = await comments_client.delete(
+        f"/api/v1/boards/tasks/{task_id}/comments/{comment['id']}",
+        headers=headers(outsider_token),
+    )
+    assert outsider_delete.status_code == 404
 
     missing_task = await comments_client.get(
         f"/api/v1/boards/tasks/{uuid.uuid4()}/comments", headers=headers(owner_token)
