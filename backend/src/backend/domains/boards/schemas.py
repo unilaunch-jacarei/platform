@@ -5,10 +5,18 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    ValidationInfo,
     field_validator,
 )
 
 from backend.domains.boards.models import BoardColumnStatus, BoardRole, TaskPriority
+
+TASK_REQUIRED_FIELD_MESSAGES = {
+    "title": "O título da tarefa não pode ser removido.",
+    "column_id": "A coluna da tarefa não pode ser removida.",
+    "priority": "A prioridade da tarefa não pode ser removida.",
+    "position": "A posição da tarefa não pode ser removida.",
+}
 
 # --- Member Schemas ---
 
@@ -87,6 +95,14 @@ class TaskUpdate(BaseModel):
         if value is None or not isinstance(value, str):
             return value
         return " ".join(value.split())
+
+    @field_validator("title", "column_id", "priority", "position", mode="after")
+    @classmethod
+    def reject_null_required(cls, value: object, info: ValidationInfo) -> object:
+        """Recusa `null` em campo obrigatório em vez de estourar no banco."""
+        if value is None:
+            raise ValueError(TASK_REQUIRED_FIELD_MESSAGES[info.field_name])
+        return value
 
 
 class TaskRead(BaseModel):

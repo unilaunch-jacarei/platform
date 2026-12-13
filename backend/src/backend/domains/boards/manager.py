@@ -16,6 +16,7 @@ from backend.domains.boards.models import (
     BoardRole,
     Task,
     TaskAuditLog,
+    TaskPriority,
 )
 from backend.domains.boards.schemas import (
     BoardColumnCreate,
@@ -42,6 +43,38 @@ DEFAULT_BOARD_COLUMNS = [
     ("Em review", BoardColumnStatus.REVIEW, 2),
     ("Concluído", BoardColumnStatus.DONE, 3),
 ]
+
+TASK_FIELD_LABELS = {
+    "title": "título",
+    "description": "descrição",
+    "assignee_id": "responsável",
+    "priority": "prioridade",
+    "due_date": "prazo",
+    "position": "posição",
+}
+
+TASK_PRIORITY_LABELS = {
+    TaskPriority.LOW: "Baixa",
+    TaskPriority.MEDIUM: "Média",
+    TaskPriority.HIGH: "Alta",
+    TaskPriority.URGENT: "Urgente",
+}
+
+AUDIT_VALUE_MAX_LENGTH = 80
+
+
+def _format_audit_value(field: str, value: object, assignee_names: dict[uuid.UUID, str]) -> str:
+    """Descreve um valor de campo para o texto da auditoria."""
+    if value is None:
+        return "vazio"
+    if field == "priority":
+        return f"'{TASK_PRIORITY_LABELS[TaskPriority(value)]}'"
+    if field == "assignee_id":
+        return f"'{assignee_names.get(value, str(value))}'"
+    text = value.date().isoformat() if isinstance(value, datetime) else str(value)
+    if len(text) > AUDIT_VALUE_MAX_LENGTH:
+        text = f"{text[: AUDIT_VALUE_MAX_LENGTH - 1]}…"
+    return f"'{text}'"
 
 
 class BoardManager:
@@ -260,12 +293,12 @@ class BoardManager:
         )
         previous_assignee_id = task.assignee_id
         update_data = data.model_dump(exclude_unset=True)
-        changes_list = []
+        changes_list: list[str] = []
         completed_board_id: uuid.UUID | None = None
 
-        if "column_id" in update_data and update_data["column_id"] is not None:
+        if "column_id" in update_data:
             target_column = await session.scalar(
-                select(BoardColumn).where(BoardColumn.id == update_data["column_id"])
+                select(BoardColumn).where(BoardColumn.id == update_data.pop("column_id"))
             )
             if target_column is None:
                 raise NotFoundError("Coluna de destino não encontrada")
@@ -289,13 +322,22 @@ class BoardManager:
                 and target_column.status != BoardColumnStatus.DONE
             ):
                 update_data["completed_at"] = None
+            task.column_id = target_column.id
             changes_list.append(f"Movida para coluna {target_column.name}")
+
+        assignee_names = await self._display_names(
+            session, {previous_assignee_id, update_data.get("assignee_id")}
+        )
 
         for key, value in update_data.items():
             if key == "completed_at":
                 setattr(task, key, value)
             elif getattr(task, key) != value:
-                changes_list.append(f"Alterado {key} de '{getattr(task, key)}' para '{value}'")
+                changes_list.append(
+                    f"Alterado {TASK_FIELD_LABELS[key]} de "
+                    f"{_format_audit_value(key, getattr(task, key), assignee_names)} para "
+                    f"{_format_audit_value(key, value, assignee_names)}"
+                )
                 setattr(task, key, value)
 
         if changes_list:
@@ -342,6 +384,17 @@ class BoardManager:
         await session.commit()
         await session.refresh(task)
         return task
+
+    @staticmethod
+    async def _display_names(
+        session: AsyncSession, user_ids: set[uuid.UUID | None]
+    ) -> dict[uuid.UUID, str]:
+        """Resolve pessoas citadas na auditoria para Nome ou e-mail público."""
+        ids = {user_id for user_id in user_ids if user_id is not None}
+        if not ids:
+            return {}
+        rows = await session.execute(select(User.id, User.nome, User.email).where(User.id.in_(ids)))
+        return {row.id: row.nome or row.email for row in rows}
 
     @staticmethod
     async def _board_owners_and_admins(
