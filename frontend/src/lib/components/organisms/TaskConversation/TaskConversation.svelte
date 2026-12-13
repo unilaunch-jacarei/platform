@@ -2,6 +2,7 @@
 	import { onMount, tick } from 'svelte';
 	import Markdown from '#lib/components/atoms/Markdown/Markdown.svelte';
 	import OwnBadge from '#lib/components/atoms/OwnBadge/OwnBadge.svelte';
+	import ImagemDePerfil from '#lib/components/molecules/ImagemDePerfil/ImagemDePerfil.svelte';
 	import type { HomeMember } from '#lib/boards.ts';
 	import { authorDisplayName, authorInitial, formatPostDate } from '#lib/social.ts';
 	import {
@@ -263,7 +264,13 @@
 
 {#snippet commentBody(comment: TaskComment, isReply: boolean)}
 	<span class="comment-avatar" class:small={isReply} aria-hidden="true">
-		{authorInitial(comment.author)}
+		<ImagemDePerfil
+			nome={comment.author.nome}
+			email={comment.author.email}
+			imagem={comment.author.imagem}
+			tamanho={isReply ? 64 : 128}
+			classe="h-full w-full"
+		/>
 	</span>
 	<article class="comment-body" aria-labelledby={`task-comment-author-${comment.id}`}>
 		{#if isReply}
@@ -654,6 +661,7 @@
 		width: 1.7rem;
 		height: 1.7rem;
 		place-items: center;
+		overflow: hidden;
 		border: 1px solid var(--border-strong);
 		border-radius: 50%;
 		background: var(--card);

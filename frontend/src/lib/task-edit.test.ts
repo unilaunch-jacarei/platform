@@ -14,7 +14,7 @@ const detail: TaskDetail = {
 	description: 'Abrir o cartão e ler.',
 	description_html: '<p>Abrir o cartão e ler.</p>',
 	column: { id: 'column-backlog', name: 'A Fazer', status: 'backlog' },
-	assignee: { id: 'user-1', nome: 'Ana', email: 'ana@example.com' },
+	assignee: { id: 'user-1', nome: 'Ana', email: 'ana@example.com', imagem: null },
 	priority: 'high',
 	due_date: '2026-12-20T12:00:00',
 	position: 1,

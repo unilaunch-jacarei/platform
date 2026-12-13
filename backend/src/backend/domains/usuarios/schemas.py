@@ -49,6 +49,16 @@ def imagem_de_perfil_do_usuario(usuario: User) -> ImagemDePerfilRead | None:
     )
 
 
+def identidade_publica_do_usuario(usuario: User) -> dict[str, object]:
+    """Campos da conta expostos ao lado de Quadro, Tarefa, Comentário e Notificação."""
+    return {
+        "id": usuario.id,
+        "email": usuario.email,
+        "nome": usuario.nome,
+        "imagem": imagem_de_perfil_do_usuario(usuario),
+    }
+
+
 class PerfilRead(BaseModel):
     id: uuid.UUID
     nome: str

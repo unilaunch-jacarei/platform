@@ -136,6 +136,31 @@ describe('parseNotificacao', () => {
 		expect(notificacao?.count).toBe(4);
 		expect(notificacao?.is_read).toBe(false);
 	});
+
+	test('lê a versão da imagem do autor, com presença, ausência e payload malformado', () => {
+		const comImagem = parseNotificacao(
+			notificacaoPayload({
+				actor: {
+					id: 'user-1',
+					nome: 'Ana',
+					email: 'ana@example.com',
+					imagem: { versao: '6f2a8c1e-0000-4000-8000-000000000004' }
+				}
+			})
+		);
+		const semImagem = parseNotificacao(notificacaoPayload());
+		const malformada = parseNotificacao(
+			notificacaoPayload({
+				actor: { id: 'user-1', nome: 'Ana', email: 'ana@example.com', imagem: ['x'] }
+			})
+		);
+
+		expect(comImagem?.actor?.imagem).toEqual({
+			versao: '6f2a8c1e-0000-4000-8000-000000000004'
+		});
+		expect(semImagem?.actor?.imagem).toBeNull();
+		expect(malformada?.actor?.imagem).toBeNull();
+	});
 });
 
 describe('parseNotificacaoContagem', () => {

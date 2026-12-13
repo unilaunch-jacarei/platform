@@ -5,11 +5,13 @@ import {
 	type HomePriority
 } from './boards.ts';
 import { asRecord } from './json.ts';
+import { parseImagemDePerfil, type ImagemDePerfil } from './perfil.ts';
 
 export type TaskAssignee = {
 	id: string;
 	nome: string | null;
 	email: string;
+	imagem: ImagemDePerfil | null;
 };
 
 export type TaskColumnRef = {
@@ -51,7 +53,8 @@ function parseAssignee(payload: unknown): TaskAssignee | null {
 	return {
 		id: assignee.id,
 		nome: typeof assignee.nome === 'string' ? assignee.nome : null,
-		email: assignee.email
+		email: assignee.email,
+		imagem: parseImagemDePerfil(assignee.imagem)
 	};
 }
 

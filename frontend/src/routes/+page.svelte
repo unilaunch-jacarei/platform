@@ -5,6 +5,7 @@
 		type HomeBoard,
 		type HomePriority as Priority
 	} from '#lib/boards.ts';
+	import ImagemDePerfil from '#lib/components/molecules/ImagemDePerfil/ImagemDePerfil.svelte';
 	import TaskDrawer from '#lib/components/organisms/TaskDrawer/TaskDrawer.svelte';
 	import { formatHours } from '#lib/hours.ts';
 	import { applyTaskChange } from '#lib/task-edit.ts';
@@ -289,6 +290,7 @@
 
 						<div class="column-body">
 							{#each column.tasks as task (task.id)}
+								{@const responsavel = memberFor(task.assignee_id)}
 								<article
 									class:dragging={draggingTaskId === task.id}
 									class="task-card"
@@ -321,6 +323,17 @@
 									{#if canEditTasks}
 										<form method="POST" action="?/assign" use:enhance class="task-assignee">
 											<input type="hidden" name="task_id" value={task.id} />
+											{#if responsavel}
+												<span class="task-assignee-foto" aria-hidden="true">
+													<ImagemDePerfil
+														nome={responsavel.nome ?? ''}
+														email={responsavel.email}
+														imagem={responsavel.imagem}
+														tamanho={64}
+														classe="h-full w-full"
+													/>
+												</span>
+											{/if}
 											<label>
 												<span class="sr-only">Responsável por {task.title}</span>
 												<select
@@ -336,9 +349,18 @@
 												</select>
 											</label>
 										</form>
-									{:else if memberFor(task.assignee_id)}
+									{:else if responsavel}
 										<p class="task-assignee-readonly">
-											◉ {memberLabel(memberFor(task.assignee_id)!)}
+											<span class="task-assignee-foto" aria-hidden="true">
+												<ImagemDePerfil
+													nome={responsavel.nome ?? ''}
+													email={responsavel.email}
+													imagem={responsavel.imagem}
+													tamanho={64}
+													classe="h-full w-full"
+												/>
+											</span>
+											{memberLabel(responsavel)}
 										</p>
 									{/if}
 									<div class="task-meta">
@@ -706,7 +728,28 @@
 	.task-assignee {
 		position: relative;
 		z-index: 1;
+		display: flex;
+		align-items: center;
+		gap: 0.45rem;
 		margin: 0.25rem 0 0.55rem;
+	}
+
+	.task-assignee label {
+		flex: 1;
+		min-width: 0;
+	}
+
+	.task-assignee-foto {
+		display: grid;
+		width: 1.45rem;
+		height: 1.45rem;
+		flex: 0 0 auto;
+		place-items: center;
+		overflow: hidden;
+		border-radius: 50%;
+		background: var(--primary);
+		color: var(--primary-foreground);
+		font: 800 0.62rem var(--app-font-display);
 	}
 
 	.task-assignee select {
@@ -726,6 +769,9 @@
 	}
 
 	.task-assignee-readonly {
+		display: flex;
+		align-items: center;
+		gap: 0.45rem;
 		margin: 0.2rem 0 0.5rem;
 		color: var(--muted-foreground);
 		font-size: 0.72rem;

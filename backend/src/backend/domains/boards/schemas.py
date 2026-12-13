@@ -8,6 +8,7 @@ from pydantic import (
     Field,
     ValidationInfo,
     field_validator,
+    model_validator,
 )
 
 from backend.domains.boards.mentions import mention_display_name
@@ -19,6 +20,8 @@ from backend.domains.boards.models import (
     TaskCommentMention,
     TaskPriority,
 )
+from backend.domains.usuarios.models import User
+from backend.domains.usuarios.schemas import ImagemDePerfilRead, identidade_publica_do_usuario
 from backend.markdown import MAX_MARKDOWN_LENGTH, render_markdown
 
 TASK_DESCRIPTION_TOO_LONG = "A descrição pode ter no máximo 20.000 caracteres."
@@ -58,6 +61,15 @@ class BoardMemberUserRead(BaseModel):
     id: uuid.UUID
     email: str
     nome: str | None = None
+    imagem: ImagemDePerfilRead | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def ler_imagem_do_usuario(cls, value: object) -> object:
+        """A versão da imagem vem do modelo de usuário, não de um campo da resposta."""
+        if isinstance(value, User):
+            return identidade_publica_do_usuario(value)
+        return value
 
 
 class BoardMemberRead(BaseModel):

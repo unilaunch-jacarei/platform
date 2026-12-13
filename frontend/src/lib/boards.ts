@@ -1,4 +1,5 @@
 import { asRecord } from './json.ts';
+import { parseImagemDePerfil, type ImagemDePerfil } from './perfil.ts';
 
 export type HomePriority = 'low' | 'medium' | 'high' | 'urgent';
 export type HomeColumnStatus = 'backlog' | 'in_progress' | 'review' | 'done';
@@ -28,6 +29,7 @@ export type HomeMember = {
 	role: 'owner' | 'admin' | 'member' | 'viewer';
 	email: string;
 	nome: string | null;
+	imagem: ImagemDePerfil | null;
 };
 
 export type HomeBoard = {
@@ -141,7 +143,8 @@ export function parseBoard(payload: unknown): HomeBoard | null {
 						user_id: member.user_id,
 						role: member.role as HomeMember['role'],
 						email: user.email,
-						nome: typeof user.nome === 'string' ? user.nome : null
+						nome: typeof user.nome === 'string' ? user.nome : null,
+						imagem: parseImagemDePerfil(user.imagem)
 					}
 				];
 			})

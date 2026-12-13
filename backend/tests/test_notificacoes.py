@@ -280,6 +280,7 @@ class TestListagem:
             "id": comentarista_id,
             "nome": "comentarista",
             "email": "comentarista@example.com",
+            "imagem": None,
         }
         assert item["count"] == 1
         assert item["path"] == "/comunidade"

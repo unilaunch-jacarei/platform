@@ -133,8 +133,8 @@ async def test_mencao_a_membro_do_quadro_registra_vinculo_com_identidade(
     )
 
     assert comment["mentions"] == [
-        {"id": str(member.id), "email": "membro@example.com", "nome": "Ana Paula"},
-        {"id": str(viewer.id), "email": "leitor@example.com", "nome": "Leitor"},
+        {"id": str(member.id), "email": "membro@example.com", "nome": "Ana Paula", "imagem": None},
+        {"id": str(viewer.id), "email": "leitor@example.com", "nome": "Leitor", "imagem": None},
     ]
     assert await stored_mentions(mentions_client) == {
         (comment["id"], str(member.id)),
@@ -201,7 +201,12 @@ async def test_resposta_mostra_o_comentario_de_topo_e_o_autor_respondido(
     assert reply["parent_id"] == top["id"]
     assert reply["parent"] == {
         "id": top["id"],
-        "author": {"id": str(member.id), "email": "membro4@example.com", "nome": "Membro"},
+        "author": {
+            "id": str(member.id),
+            "email": "membro4@example.com",
+            "nome": "Membro",
+            "imagem": None,
+        },
     }
     assert top["parent"] is None
     assert [item["id"] for item in reply["mentions"]] == [str(member.id)]

@@ -1,9 +1,11 @@
 import { asRecord } from './json.ts';
+import { parseImagemDePerfil, type ImagemDePerfil } from './perfil.ts';
 
 export type TaskCommentAuthor = {
 	id: string;
 	nome: string;
 	email: string;
+	imagem: ImagemDePerfil | null;
 };
 
 /** Comentário de topo respondido, com a identidade de quem escreveu. */
@@ -52,7 +54,8 @@ function parseAuthor(value: unknown): TaskCommentAuthor | null {
 	return {
 		id: author.id,
 		nome: typeof author.nome === 'string' ? author.nome : '',
-		email: typeof author.email === 'string' ? author.email : ''
+		email: typeof author.email === 'string' ? author.email : '',
+		imagem: parseImagemDePerfil(author.imagem)
 	};
 }
 
