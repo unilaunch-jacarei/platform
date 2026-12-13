@@ -1,0 +1,3 @@
+# Imagens de perfil com variantes
+
+A **imagem de perfil** deixa de ser apenas a inicial do **Nome**. A pessoa envia uma foto no Perfil; o servidor recorta em quadrado e grava três variantes WebP (64, 128 e 512 px) em armazenamento local, servidas por uma rota autenticada do BFF com cache e ETag. Sem foto, a interface volta à inicial, como no ADR 0003. Este ADR substitui a parte do ADR 0003 que fixava a imagem de perfil como somente a inicial. Foram consideradas a alternativa de manter só a inicial (não atende ao pedido), a de uma única imagem redimensionada no cliente (qualidade e variação de rede piores) e a de object storage/CDN desde já (custo e operação sem necessidade no MVP). A moderação de imagens fica fora desta decisão.

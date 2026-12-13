@@ -22,13 +22,13 @@ _Avoid_: post do sistema, publicação do sistema, atividade automática.
 
 ## Comentário
 
-Conteúdo textual em resposta a uma **Publicação**, seja de topo ou uma **Resposta**. Tem um **Autor**; o **Comentário** de topo pode receber **Respostas**.
+Conteúdo textual em resposta a uma **Publicação**, seja de topo ou uma **Resposta**. Tem um **Autor**; o **Comentário** de topo pode receber **Respostas**. Para a conversa em uma **Tarefa**, use **Comentário de tarefa**.
 
 _Avoid_: comentário de primeiro nível, comentário raiz, reply.
 
 ## Resposta
 
-**Comentário** de primeiro nível vinculado a um **Comentário** de topo. No MVP, uma **Resposta** não recebe outras respostas.
+**Comentário** de primeiro nível vinculado a um **Comentário** de topo. No MVP, uma **Resposta** não recebe outras respostas. Para a conversa em uma **Tarefa**, use **Resposta de tarefa**.
 
 _Avoid_: reply, resposta aninhada, subcomentário.
 
@@ -46,7 +46,7 @@ _Avoid_: username, apelido, display name.
 
 ## imagem de perfil
 
-Inicial derivada do **Nome** ou, na ausência dele, do e-mail do **Autor**. É decorativa para leitores de tela porque o **Nome** já está visível. Quando não há **Nome** nem e-mail, a inicial é "?".
+Foto enviada pela pessoa ou, na ausência dela, a inicial derivada do **Nome** ou do e-mail. É decorativa para leitores de tela quando o **Nome** já está visível. Quando não há foto, **Nome** nem e-mail, a inicial é "?".
 
 _Avoid_: avatar, foto de perfil, foto.
 
@@ -79,3 +79,75 @@ _Avoid_: viewer, usuário logado, usuário atual.
 Booleano calculado pelo servidor a partir da sessão. É `true` apenas quando o conteúdo é do usuário autenticado. Em **Publicação**, exige `author_type` igual a `user` e o mesmo `user_id`; em **Comentário** e **Resposta**, exige o mesmo autor. Ausência ou valor inválido no cliente é normalizado para `false`.
 
 _Avoid_: próprio, mine, is_mine, é_meu.
+
+## Quadro
+
+Área de trabalho com **Colunas** e **Tarefas**. É o que a interface chama de Projeto.
+
+_Avoid_: board, projeto (na documentação de domínio).
+
+## Coluna
+
+Divisão de um **Quadro** que representa um estado do fluxo de trabalho, como A Fazer, Em andamento, Em review ou Concluído.
+
+_Avoid_: column, lista, status.
+
+## Tarefa
+
+Unidade de trabalho de um **Quadro**, com título, descrição, responsável, prioridade, prazo e **Coluna**.
+
+_Avoid_: task, card, cartão, issue.
+
+## Cartão
+
+Representação visual de uma **Tarefa** no **Quadro**.
+
+_Avoid_: card.
+
+## Atividade da tarefa
+
+Registro cronológico das mudanças de uma **Tarefa** e dos seus **Comentários de tarefa**, com ator e instante.
+
+_Avoid_: histórico, timeline, log.
+
+## Comentário de tarefa
+
+Conteúdo textual em uma **Tarefa**, em markdown, que pode receber uma **Resposta de tarefa**. É distinto do **Comentário** de uma **Publicação**.
+
+_Avoid_: comentário de card, comentário do cartão.
+
+## Resposta de tarefa
+
+**Comentário de tarefa** de primeiro nível vinculado a um **Comentário de tarefa** de topo.
+
+_Avoid_: reply, resposta aninhada, subcomentário de tarefa.
+
+## Menção
+
+Referência explícita a um membro do **Quadro** dentro de um **Comentário de tarefa** ou **Resposta de tarefa**, que gera uma **Notificação** para a pessoa mencionada.
+
+_Avoid_: tag, arroba, marcação.
+
+## Agente
+
+Cliente externo que opera as **Ferramentas do agente** em nome de uma pessoa. O modelo de IA pertence ao **Agente**; a plataforma não hospeda modelo.
+
+_Avoid_: bot, assistente, IA da plataforma.
+
+## Token de agente
+
+Credencial de longa duração que autoriza um **Agente** a agir em nome de uma pessoa, com escopos de leitura e escrita.
+
+_Avoid_: API key, chave de API.
+
+## Ferramenta do agente
+
+Operação da plataforma exposta a um **Agente**, como listar, criar, editar, mover, atribuir ou comentar uma **Tarefa**.
+
+_Avoid_: tool, comando.
+
+## via agente
+
+Rótulo exibido na **Atividade da tarefa** e nos **Comentários de tarefa** criados por **Ferramenta do agente**, para indicar a origem da ação.
+
+_Avoid_: via IA, feito por bot, automático.
