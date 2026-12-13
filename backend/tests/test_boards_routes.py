@@ -105,6 +105,25 @@ async def register_user_token(client: AsyncClient, email: str) -> str:
     return login.json()["access_token"]
 
 
+async def add_board_member(
+    client: AsyncClient,
+    board_id: str,
+    owner_headers: dict[str, str],
+    email: str,
+    role: str,
+) -> User:
+    await register_user_token(client, email)
+    async with client.board_session_factory() as session:
+        user = await session.scalar(select(User).where(User.email == email))
+    response = await client.post(
+        f"/api/v1/boards/{board_id}/members",
+        headers=owner_headers,
+        json={"user_id": str(user.id), "role": role},
+    )
+    assert response.status_code == 201, response.text
+    return user
+
+
 @pytest.mark.asyncio
 async def test_boards_unauthenticated_and_forbidden_access(board_client: AsyncClient):
     # Unauthenticated
@@ -419,14 +438,14 @@ async def test_task_authorization_allows_viewing_audit_but_not_mutations(board_c
 
     assert (
         await board_client.get(f"/api/v1/boards/tasks/{task_id}/audit", headers=outsider_headers)
-    ).status_code == 403
+    ).status_code == 404
     assert (
         await board_client.patch(
             f"/api/v1/boards/tasks/{task_id}",
             headers=outsider_headers,
             json={"title": "Outsider edit"},
         )
-    ).status_code == 403
+    ).status_code == 404
 
 
 @pytest.mark.asyncio
@@ -490,6 +509,135 @@ async def test_task_movement_creates_audit_log_and_cannot_cross_boards(board_cli
     assert moved_task["column_id"] == target_column_id
 
 
+@pytest.mark.asyncio
+async def test_task_detail_route_returns_column_assignee_and_completion(
+    board_client: AsyncClient,
+):
+    owner_token = await register_user_token(board_client, "detail-owner@example.com")
+    owner_headers = {"Authorization": f"Bearer {owner_token}"}
+
+    board_response = await board_client.post(
+        "/api/v1/boards", headers=owner_headers, json={"title": "Detalhe"}
+    )
+    assert board_response.status_code == 201
+    board = board_response.json()
+    board_id = board["id"]
+    backlog_column = board["columns"][0]
+    done_column = board["columns"][3]
+
+    await register_user_token(board_client, "detail-member@example.com")
+    async with board_client.board_session_factory() as session:
+        member = await session.scalar(select(User).where(User.email == "detail-member@example.com"))
+    added = await board_client.post(
+        f"/api/v1/boards/{board_id}/members",
+        headers=owner_headers,
+        json={"user_id": str(member.id), "role": "member"},
+    )
+    assert added.status_code == 201
+
+    created = await board_client.post(
+        "/api/v1/boards/tasks",
+        headers=owner_headers,
+        json={
+            "column_id": done_column["id"],
+            "title": "Entregar o detalhe",
+            "description": "Abrir o cartão e ler.",
+            "assignee_id": str(member.id),
+            "priority": "urgent",
+            "due_date": "2026-12-20T12:00:00Z",
+            "position": 2,
+        },
+    )
+    assert created.status_code == 201
+    task_id = created.json()["id"]
+
+    response = await board_client.get(f"/api/v1/boards/tasks/{task_id}", headers=owner_headers)
+    assert response.status_code == 200
+    detail = response.json()
+    assert detail["id"] == task_id
+    assert detail["title"] == "Entregar o detalhe"
+    assert detail["description"] == "Abrir o cartão e ler."
+    assert detail["column"] == {"id": done_column["id"], "name": "Concluído", "status": "done"}
+    assert detail["assignee"] == {
+        "id": str(member.id),
+        "nome": "detail-member",
+        "email": "detail-member@example.com",
+        "imagem": None,
+    }
+    assert detail["priority"] == "urgent"
+    assert detail["due_date"].startswith("2026-12-20")
+    assert detail["position"] == 2
+    assert detail["completed_at"] is not None
+    assert detail["created_at"]
+    assert detail["updated_at"]
+
+    loose = await board_client.post(
+        "/api/v1/boards/tasks",
+        headers=owner_headers,
+        json={"column_id": backlog_column["id"], "title": "Sem responsável"},
+    )
+    assert loose.status_code == 201
+    loose_response = await board_client.get(
+        f"/api/v1/boards/tasks/{loose.json()['id']}", headers=owner_headers
+    )
+    assert loose_response.status_code == 200
+    assert loose_response.json()["assignee"] is None
+    assert loose_response.json()["completed_at"] is None
+    assert loose_response.json()["column"] == {
+        "id": backlog_column["id"],
+        "name": "A Fazer",
+        "status": "backlog",
+    }
+
+
+@pytest.mark.asyncio
+async def test_task_detail_route_requires_board_access(board_client: AsyncClient):
+    owner_token = await register_user_token(board_client, "detail-access-owner@example.com")
+    viewer_token = await register_user_token(board_client, "detail-access-viewer@example.com")
+    outsider_token = await register_user_token(board_client, "detail-access-outsider@example.com")
+    owner_headers = {"Authorization": f"Bearer {owner_token}"}
+    viewer_headers = {"Authorization": f"Bearer {viewer_token}"}
+    outsider_headers = {"Authorization": f"Bearer {outsider_token}"}
+
+    board_response = await board_client.post(
+        "/api/v1/boards", headers=owner_headers, json={"title": "Acesso ao detalhe"}
+    )
+    assert board_response.status_code == 201
+    board = board_response.json()
+    board_id = board["id"]
+
+    async with board_client.board_session_factory() as session:
+        viewer = await session.scalar(
+            select(User).where(User.email == "detail-access-viewer@example.com")
+        )
+    added = await board_client.post(
+        f"/api/v1/boards/{board_id}/members",
+        headers=owner_headers,
+        json={"user_id": str(viewer.id), "role": "viewer"},
+    )
+    assert added.status_code == 201
+
+    task_response = await board_client.post(
+        "/api/v1/boards/tasks",
+        headers=owner_headers,
+        json={"column_id": board["columns"][0]["id"], "title": "Leitura liberada"},
+    )
+    assert task_response.status_code == 201
+    task_id = task_response.json()["id"]
+    detail_url = f"/api/v1/boards/tasks/{task_id}"
+
+    assert (await board_client.get(detail_url)).status_code == 401
+
+    viewer_response = await board_client.get(detail_url, headers=viewer_headers)
+    assert viewer_response.status_code == 200
+    assert viewer_response.json()["title"] == "Leitura liberada"
+
+    assert (await board_client.get(detail_url, headers=outsider_headers)).status_code == 404
+    assert (
+        await board_client.get(f"/api/v1/boards/tasks/{uuid.uuid4()}", headers=owner_headers)
+    ).status_code == 404
+
+
 def test_boards_schemas_validators():
     # BoardCreate / BoardUpdate text validators with non-string / None
     assert BoardCreate.normalize_text(None) is None
@@ -516,3 +664,336 @@ def test_boards_schemas_validators():
     assert TaskUpdate.normalize_text(None) is None
     assert TaskUpdate.normalize_text(456) == 456
     assert TaskUpdate.normalize_text("  Updated   Title  ") == "Updated Title"
+
+
+@pytest.mark.asyncio
+async def test_task_update_accepts_partial_fields_and_clears_optional_values(
+    board_client: AsyncClient,
+):
+    owner_token = await register_user_token(board_client, "partial-owner@example.com")
+    headers = {"Authorization": f"Bearer {owner_token}"}
+
+    board_response = await board_client.post(
+        "/api/v1/boards", headers=headers, json={"title": "Edição parcial"}
+    )
+    assert board_response.status_code == 201
+    board = board_response.json()
+    column_id = board["columns"][0]["id"]
+    member = await add_board_member(
+        board_client, board["id"], headers, "partial-member@example.com", "member"
+    )
+
+    created = await board_client.post(
+        "/api/v1/boards/tasks",
+        headers=headers,
+        json={
+            "column_id": column_id,
+            "title": "Rascunho",
+            "description": "Contexto original",
+            "assignee_id": str(member.id),
+            "priority": "high",
+            "due_date": "2026-12-20T12:00:00Z",
+            "position": 1,
+        },
+    )
+    assert created.status_code == 201
+    task_id = created.json()["id"]
+    task_url = f"/api/v1/boards/tasks/{task_id}"
+
+    partial = await board_client.patch(task_url, headers=headers, json={"title": "Só o título"})
+    assert partial.status_code == 200, partial.text
+    partial_body = partial.json()
+    assert partial_body["title"] == "Só o título"
+    assert partial_body["description"] == "Contexto original"
+    assert partial_body["assignee_id"] == str(member.id)
+    assert partial_body["priority"] == "high"
+    assert partial_body["due_date"].startswith("2026-12-20")
+    assert partial_body["position"] == 1
+
+    cleared = await board_client.patch(
+        task_url,
+        headers=headers,
+        json={"description": None, "assignee_id": None, "due_date": None},
+    )
+    assert cleared.status_code == 200, cleared.text
+    cleared_body = cleared.json()
+    assert cleared_body["description"] is None
+    assert cleared_body["assignee_id"] is None
+    assert cleared_body["due_date"] is None
+    assert cleared_body["title"] == "Só o título"
+    assert cleared_body["priority"] == "high"
+
+    mensagens = {
+        "title": "título",
+        "column_id": "coluna",
+        "priority": "prioridade",
+        "position": "posição",
+    }
+    for field, trecho in mensagens.items():
+        response = await board_client.patch(task_url, headers=headers, json={field: None})
+        assert response.status_code == 422, (field, response.text)
+        assert trecho in response.text.lower()
+
+    detail = await board_client.get(task_url, headers=headers)
+    assert detail.status_code == 200
+    assert detail.json()["title"] == "Só o título"
+    assert detail.json()["priority"] == "high"
+    assert detail.json()["column_id"] == column_id
+
+
+@pytest.mark.asyncio
+async def test_task_update_by_member_records_each_field_in_audit(board_client: AsyncClient):
+    owner_token = await register_user_token(board_client, "audit-owner@example.com")
+    headers = {"Authorization": f"Bearer {owner_token}"}
+
+    board_response = await board_client.post(
+        "/api/v1/boards", headers=headers, json={"title": "Auditoria da edição"}
+    )
+    assert board_response.status_code == 201
+    board = board_response.json()
+    backlog_column_id = board["columns"][0]["id"]
+    target_column_id = board["columns"][1]["id"]
+    member = await add_board_member(
+        board_client, board["id"], headers, "audit-member@example.com", "member"
+    )
+    await add_board_member(board_client, board["id"], headers, "audit-viewer@example.com", "viewer")
+    member_headers = {
+        "Authorization": f"Bearer {await login_token(board_client, 'audit-member@example.com')}"
+    }
+    viewer_headers = {
+        "Authorization": f"Bearer {await login_token(board_client, 'audit-viewer@example.com')}"
+    }
+
+    created = await board_client.post(
+        "/api/v1/boards/tasks",
+        headers=headers,
+        json={
+            "column_id": backlog_column_id,
+            "title": "Rascunho",
+            "description": "Texto antigo",
+            "priority": "low",
+            "position": 0,
+        },
+    )
+    assert created.status_code == 201
+    task_id = created.json()["id"]
+    task_url = f"/api/v1/boards/tasks/{task_id}"
+
+    edited = await board_client.patch(
+        task_url,
+        headers=member_headers,
+        json={
+            "title": "Plano revisado",
+            "description": "Texto novo",
+            "assignee_id": str(member.id),
+            "priority": "urgent",
+            "due_date": "2026-12-20T12:00:00Z",
+            "column_id": target_column_id,
+            "position": 3,
+        },
+    )
+    assert edited.status_code == 200, edited.text
+    edited_body = edited.json()
+    assert edited_body["title"] == "Plano revisado"
+    assert edited_body["column_id"] == target_column_id
+    assert edited_body["assignee_id"] == str(member.id)
+    assert edited_body["priority"] == "urgent"
+
+    audit = await board_client.get(f"{task_url}/audit", headers=viewer_headers)
+    assert audit.status_code == 200
+    latest = audit.json()[0]
+    assert latest["action"] == "UPDATED"
+    assert latest["user_id"] == str(member.id)
+    assert "Movida para coluna Em andamento" in latest["changes"]
+    assert "título de 'Rascunho' para 'Plano revisado'" in latest["changes"]
+    assert "descrição de 'Texto antigo' para 'Texto novo'" in latest["changes"]
+    assert "prioridade de 'Baixa' para 'Urgente'" in latest["changes"]
+    assert "responsável de vazio para 'audit-member'" in latest["changes"]
+    assert "prazo de vazio para '2026-12-20'" in latest["changes"]
+    assert "posição de '0' para '3'" in latest["changes"]
+    assert "column_id" not in latest["changes"]
+
+    assert (await board_client.get(task_url, headers=viewer_headers)).status_code == 200
+    viewer_patch = await board_client.patch(
+        task_url, headers=viewer_headers, json={"title": "Tentativa do leitor"}
+    )
+    assert viewer_patch.status_code == 403
+    assert viewer_patch.json()["detail"] == (
+        "Você não possui permissão suficiente para esta operação"
+    )
+
+
+async def login_token(client: AsyncClient, email: str) -> str:
+    password = "RegularUserPassword123!"
+    login = await client.post(
+        "/api/v1/auth/jwt/login",
+        data={"username": email, "password": password},
+    )
+    return login.json()["access_token"]
+
+
+def test_task_description_normalizer_preserves_line_breaks():
+    created = TaskCreate(
+        column_id=uuid.uuid4(),
+        title="  Tarefa   com   espaços  ",
+        description="\n\nPrimeira linha\n\n- item 1\n- item 2\n\n",
+    )
+    assert created.title == "Tarefa com espaços"
+    assert created.description == "Primeira linha\n\n- item 1\n- item 2"
+
+    updated = TaskUpdate(description="  citação\n\n> combinado  ")
+    assert updated.description == "citação\n\n> combinado"
+
+    assert TaskUpdate(description=None).description is None
+    assert TaskCreate(column_id=uuid.uuid4(), title="Vazia", description="   ").description == ""
+
+
+@pytest.mark.asyncio
+async def test_task_description_route_preserves_markdown_and_renders_safely(
+    board_client: AsyncClient,
+):
+    token = await register_user_token(board_client, "markdown-owner@example.com")
+    headers = {"Authorization": f"Bearer {token}"}
+
+    board = await board_client.post(
+        "/api/v1/boards", headers=headers, json={"title": "Markdown na tarefa"}
+    )
+    assert board.status_code == 201
+    column_id = board.json()["columns"][0]["id"]
+
+    description = (
+        "  **Contexto** com *ênfase*\n\n"
+        "- item 1\n"
+        "- item 2\n\n"
+        "`código` e [documentação](https://example.com/docs)\n\n"
+        "> combinado\n\n"
+        "<script>alert('xss')</script>"
+    )
+    created = await board_client.post(
+        "/api/v1/boards/tasks",
+        headers=headers,
+        json={"column_id": column_id, "title": "Com markdown", "description": description},
+    )
+    assert created.status_code == 201, created.text
+
+    detail = await board_client.get(f"/api/v1/boards/tasks/{created.json()['id']}", headers=headers)
+    assert detail.status_code == 200
+    detail_body = detail.json()
+    assert detail_body["description"] == description.strip()
+
+    rendered = detail_body["description_html"]
+    assert "<strong>Contexto</strong>" in rendered
+    assert "<ul>" in rendered
+    assert "<code>código</code>" in rendered
+    assert "<blockquote>" in rendered
+    assert '<a href="https://example.com/docs"' in rendered
+    assert 'rel="nofollow noopener noreferrer"' in rendered
+    assert "<script" not in rendered
+    assert "&lt;script&gt;" in rendered
+
+    edited = await board_client.patch(
+        f"/api/v1/boards/tasks/{created.json()['id']}",
+        headers=headers,
+        json={"description": "linha 1\nlinha 2"},
+    )
+    assert edited.status_code == 200, edited.text
+    assert edited.json()["description"] == "linha 1\nlinha 2"
+
+
+@pytest.mark.asyncio
+async def test_task_description_refuses_more_than_20000_characters(board_client: AsyncClient):
+    token = await register_user_token(board_client, "limit-owner@example.com")
+    headers = {"Authorization": f"Bearer {token}"}
+
+    board = await board_client.post(
+        "/api/v1/boards", headers=headers, json={"title": "Limite da descrição"}
+    )
+    assert board.status_code == 201
+    column_id = board.json()["columns"][0]["id"]
+
+    accepted = await board_client.post(
+        "/api/v1/boards/tasks",
+        headers=headers,
+        json={"column_id": column_id, "title": "No limite", "description": "a" * 20_000},
+    )
+    assert accepted.status_code == 201, accepted.text
+    task_url = f"/api/v1/boards/tasks/{accepted.json()['id']}"
+
+    rejected = await board_client.post(
+        "/api/v1/boards/tasks",
+        headers=headers,
+        json={"column_id": column_id, "title": "Acima do limite", "description": "a" * 20_001},
+    )
+    assert rejected.status_code == 422, rejected.text
+    assert "20.000 caracteres" in rejected.text
+
+    rejected_patch = await board_client.patch(
+        task_url, headers=headers, json={"description": "a" * 20_001}
+    )
+    assert rejected_patch.status_code == 422, rejected_patch.text
+    assert "20.000 caracteres" in rejected_patch.text
+
+
+@pytest.mark.asyncio
+async def test_descricao_legada_acima_do_limite_continua_legivel(board_client: AsyncClient):
+    from backend.domains.boards.models import Task
+
+    token = await register_user_token(board_client, "legacy-owner@example.com")
+    headers = {"Authorization": f"Bearer {token}"}
+
+    board = await board_client.post(
+        "/api/v1/boards", headers=headers, json={"title": "Descrição legada"}
+    )
+    assert board.status_code == 201
+    column_id = board.json()["columns"][0]["id"]
+    created = await board_client.post(
+        "/api/v1/boards/tasks",
+        headers=headers,
+        json={"column_id": column_id, "title": "Antes do limite"},
+    )
+    assert created.status_code == 201, created.text
+
+    async with board_client.board_session_factory() as session:
+        task = await session.get(Task, uuid.UUID(created.json()["id"]))
+        task.description = "**antiga** " + "a" * 20_001
+        await session.commit()
+
+    response = await board_client.get(
+        f"/api/v1/boards/tasks/{created.json()['id']}", headers=headers
+    )
+    assert response.status_code == 200, response.text
+    assert "<strong>antiga</strong>" in response.json()["description_html"]
+
+
+@pytest.mark.asyncio
+async def test_markdown_preview_route_renders_sanitized_html(board_client: AsyncClient):
+    assert (
+        await board_client.post("/api/v1/markdown/preview", json={"text": "**oi**"})
+    ).status_code == 401
+
+    token = await register_user_token(board_client, "preview-user@example.com")
+    headers = {"Authorization": f"Bearer {token}"}
+
+    preview = await board_client.post(
+        "/api/v1/markdown/preview",
+        headers=headers,
+        json={"text": "**negrito**\n\n- item\n\n<img src=x onerror=alert(1)>"},
+    )
+    assert preview.status_code == 200, preview.text
+    html = preview.json()["html"]
+    assert "<strong>negrito</strong>" in html
+    assert "<li>item</li>" in html
+    assert "<img" not in html
+    assert "&lt;img" in html
+
+    empty = await board_client.post(
+        "/api/v1/markdown/preview", headers=headers, json={"text": "   "}
+    )
+    assert empty.status_code == 200
+    assert empty.json()["html"] is None
+
+    too_long = await board_client.post(
+        "/api/v1/markdown/preview", headers=headers, json={"text": "a" * 20_001}
+    )
+    assert too_long.status_code == 422, too_long.text
+    assert "20.000 caracteres" in too_long.text

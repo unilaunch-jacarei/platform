@@ -1,10 +1,12 @@
 import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from backend.config import Settings, get_settings
 from backend.database import Base, get_db
+from backend.domains.usuarios.models import User
 from backend.main import create_app
 
 TEST_DATABASE_URL = "sqlite+aiosqlite:///:memory:"
@@ -98,6 +100,88 @@ async def test_register_invalid_data(client: AsyncClient):
         json={"email": "sem_senha@teste.com", "nome": "Sem Senha"},
     )
     assert res.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_patch_me_recusa_email_e_senha(client: AsyncClient, test_session_factory):
+    email = "conta@unilaunch.org"
+    password = "SenhaSegura12345"
+    reg = await client.post(
+        "/api/v1/auth/register",
+        json={"email": email, "password": password, "nome": "Conta"},
+    )
+    assert reg.status_code == 201, reg.text
+    login = await client.post(
+        "/api/v1/auth/jwt/login",
+        data={"username": email, "password": password},
+    )
+    headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+
+    troca_email = await client.patch(
+        "/api/v1/usuarios/me",
+        headers=headers,
+        json={"email": "outro@unilaunch.org"},
+    )
+    troca_senha = await client.patch(
+        "/api/v1/usuarios/me",
+        headers=headers,
+        json={"password": "OutraSenhaSegura123"},
+    )
+    assert troca_email.status_code == 422
+    assert troca_senha.status_code == 422
+
+    nome = await client.patch(
+        "/api/v1/usuarios/me",
+        headers=headers,
+        json={"nome": "Conta Renomeada"},
+    )
+    assert nome.status_code == 200, nome.text
+    assert nome.json()["nome"] == "Conta Renomeada"
+
+    antiga = await client.post(
+        "/api/v1/auth/jwt/login", data={"username": email, "password": password}
+    )
+    nova = await client.post(
+        "/api/v1/auth/jwt/login",
+        data={"username": "outro@unilaunch.org", "password": password},
+    )
+    assert antiga.status_code == 200, "a senha não mudou pela rota da própria conta"
+    assert nova.status_code == 400, "o e-mail não mudou pela rota da própria conta"
+
+
+@pytest.mark.asyncio
+async def test_superusuario_ainda_edita_outra_conta(client: AsyncClient, test_session_factory):
+    senha = "SenhaSegura12345"
+    await client.post(
+        "/api/v1/auth/register",
+        json={"email": "admin@unilaunch.org", "password": senha, "nome": "Admin"},
+    )
+    await client.post(
+        "/api/v1/auth/register",
+        json={"email": "alvo@unilaunch.org", "password": senha, "nome": "Alvo"},
+    )
+
+    async with test_session_factory() as session:
+        admin = await session.scalar(select(User).where(User.email == "admin@unilaunch.org"))
+        alvo = await session.scalar(select(User).where(User.email == "alvo@unilaunch.org"))
+        assert admin is not None and alvo is not None
+        admin.is_superuser = True
+        await session.commit()
+        alvo_id = alvo.id
+
+    login = await client.post(
+        "/api/v1/auth/jwt/login",
+        data={"username": "admin@unilaunch.org", "password": senha},
+    )
+    headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+
+    atualizado = await client.patch(
+        f"/api/v1/usuarios/{alvo_id}",
+        headers=headers,
+        json={"nome": "Alvo Editado"},
+    )
+    assert atualizado.status_code == 200, atualizado.text
+    assert atualizado.json()["nome"] == "Alvo Editado"
 
 
 @pytest.mark.asyncio

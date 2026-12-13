@@ -1,3 +1,6 @@
+import { asRecord } from './json.ts';
+import { parseImagemDePerfil, type ImagemDePerfil } from './perfil.ts';
+
 export type HomePriority = 'low' | 'medium' | 'high' | 'urgent';
 export type HomeColumnStatus = 'backlog' | 'in_progress' | 'review' | 'done';
 
@@ -26,6 +29,7 @@ export type HomeMember = {
 	role: 'owner' | 'admin' | 'member' | 'viewer';
 	email: string;
 	nome: string | null;
+	imagem: ImagemDePerfil | null;
 };
 
 export type HomeBoard = {
@@ -36,6 +40,20 @@ export type HomeBoard = {
 	columns: HomeColumn[];
 	members: HomeMember[];
 };
+
+export const PRIORITY_LABELS: Record<HomePriority, string> = {
+	low: 'Baixa',
+	medium: 'Média',
+	high: 'Alta',
+	urgent: 'Urgente'
+};
+
+export const PRIORITY_OPTIONS: readonly { value: HomePriority; label: string }[] = [
+	{ value: 'low', label: PRIORITY_LABELS.low },
+	{ value: 'medium', label: PRIORITY_LABELS.medium },
+	{ value: 'high', label: PRIORITY_LABELS.high },
+	{ value: 'urgent', label: PRIORITY_LABELS.urgent }
+];
 
 const PRIORITIES: HomePriority[] = ['low', 'medium', 'high', 'urgent'];
 const COLUMN_STATUSES: HomeColumnStatus[] = ['backlog', 'in_progress', 'review', 'done'];
@@ -57,12 +75,6 @@ function inferColumnStatus(name: string): HomeColumnStatus {
 		return 'in_progress';
 	}
 	return 'backlog';
-}
-
-type BackendRecord = Record<string, unknown>;
-
-function asRecord(value: unknown): BackendRecord | null {
-	return value && typeof value === 'object' ? (value as BackendRecord) : null;
 }
 
 function parseTask(payload: unknown): HomeTask | null {
@@ -101,9 +113,7 @@ function parseColumn(payload: unknown): HomeColumn | null {
 			})
 		: [];
 
-	const status = COLUMN_STATUSES.includes(column.status as HomeColumnStatus)
-		? (column.status as HomeColumnStatus)
-		: inferColumnStatus(column.name);
+	const status = parseColumnStatus(column.status, column.name);
 
 	return {
 		id: column.id,
@@ -147,7 +157,8 @@ export function parseBoard(payload: unknown): HomeBoard | null {
 						user_id: member.user_id,
 						role: member.role as HomeMember['role'],
 						email: user.email,
-						nome: typeof user.nome === 'string' ? user.nome : null
+						nome: typeof user.nome === 'string' ? user.nome : null,
+						imagem: parseImagemDePerfil(user.imagem)
 					}
 				];
 			})
@@ -174,6 +185,13 @@ export function parsePriority(value: unknown): HomePriority {
 	return PRIORITIES.includes(value as HomePriority) ? (value as HomePriority) : 'medium';
 }
 
+/** Aceita o status do backend e, sem ele, deduz pelo nome da coluna. */
+export function parseColumnStatus(value: unknown, name = ''): HomeColumnStatus {
+	return COLUMN_STATUSES.includes(value as HomeColumnStatus)
+		? (value as HomeColumnStatus)
+		: inferColumnStatus(name);
+}
+
 export function boardProgress(columns: readonly HomeColumn[]): number {
 	let totalTasks = 0;
 	let completedTasks = 0;
@@ -182,4 +200,15 @@ export function boardProgress(columns: readonly HomeColumn[]): number {
 		if (column.status === 'done') completedTasks += column.tasks.length;
 	}
 	return totalTasks ? Math.round((completedTasks / totalTasks) * 100) : 0;
+}
+
+export function resolveDeepLinkTask(
+	board: HomeBoard | null,
+	taskId: string | null | undefined
+): string | null {
+	if (!board || !taskId) return null;
+	const encontrada = board.columns.some((column) =>
+		column.tasks.some((task) => task.id === taskId)
+	);
+	return encontrada ? taskId : null;
 }

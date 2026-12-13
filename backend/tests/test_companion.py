@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 
 from backend.config import Settings, get_settings
 from backend.database import Base, get_db
+from backend.domains.companion.manager import companion_manager
 from backend.domains.companion.models import Screenshot, WorkSession
 from backend.domains.usuarios.models import User
 from backend.infra.limiter import limiter
@@ -199,6 +200,8 @@ async def test_companion_requires_authentication(companion_client: AsyncClient):
         ("get", "/api/v1/companion/tasks"),
         ("get", "/api/v1/companion/sessions/active"),
         ("get", "/api/v1/companion/hours"),
+        ("get", "/api/v1/companion/hours/resumo"),
+        ("get", "/api/v1/companion/sessions"),
         ("get", "/api/v1/companion/boards/00000000-0000-0000-0000-000000000000/hours"),
         ("post", "/api/v1/companion/sessions"),
         ("get", "/api/v1/boards/00000000-0000-0000-0000-000000000000/screenshots"),
@@ -637,18 +640,47 @@ async def close_session_with_duration(
     headers: dict[str, str],
     task_id: str,
     seconds: int,
+    *,
+    ended_at: datetime | None = None,
 ) -> str:
     """Cria e encerra uma sessão com duração determinística."""
     started = await start_work(client, headers, task_id)
     assert started.status_code == 201, started.text
     session_id = uuid.UUID(started.json()["id"])
+    end = ended_at or datetime.now(UTC)
     async with client.session_factory() as session:
         work_session = await session.get(WorkSession, session_id)
         assert work_session is not None
-        work_session.ended_at = datetime.now(UTC)
+        work_session.started_at = end - timedelta(seconds=seconds)
+        work_session.ended_at = end
         work_session.duration_seconds = seconds
         await session.commit()
     return str(session_id)
+
+
+async def create_project_with_task(
+    client: AsyncClient,
+    headers: dict[str, str],
+    *,
+    title: str,
+    assignee_id: str,
+) -> tuple[str, str]:
+    """Cria um quadro com uma tarefa em andamento atribuída ao usuário."""
+    board_response = await client.post(
+        "/api/v1/boards",
+        headers=headers,
+        json={"title": title, "description": None},
+    )
+    assert board_response.status_code == 201, board_response.text
+    board = board_response.json()
+    column = next(item for item in board["columns"] if item["status"] == "in_progress")
+    task_response = await client.post(
+        "/api/v1/boards/tasks",
+        headers=headers,
+        json={"column_id": column["id"], "title": f"Tarefa de {title}", "assignee_id": assignee_id},
+    )
+    assert task_response.status_code == 201, task_response.text
+    return board["id"], task_response.json()["id"]
 
 
 @pytest.mark.asyncio
@@ -719,3 +751,414 @@ async def test_board_hours_group_by_member_and_require_admin(companion_client: A
         f"/api/v1/companion/boards/{uuid.uuid4()}/hours", headers=scenario["owner"]
     )
     assert missing.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_hours_summary_totals_by_project(companion_client: AsyncClient):
+    scenario = await build_scenario(companion_client)
+    now = datetime.now(UTC)
+    await close_session_with_duration(
+        companion_client, scenario["dev"], scenario["task"]["id"], 3600, ended_at=now
+    )
+    await close_session_with_duration(
+        companion_client,
+        scenario["dev"],
+        scenario["task"]["id"],
+        1800,
+        ended_at=now - timedelta(hours=2),
+    )
+    board_id, task_id = await create_project_with_task(
+        companion_client, scenario["dev"], title="Outro projeto", assignee_id=scenario["dev_id"]
+    )
+    await close_session_with_duration(
+        companion_client, scenario["dev"], task_id, 900, ended_at=now - timedelta(hours=1)
+    )
+
+    response = await companion_client.get("/api/v1/companion/hours/resumo", headers=scenario["dev"])
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["total_duration_seconds"] == 6300
+    assert body["sessions_count"] == 3
+    assert len(body["projects"]) == 2
+    totals = {project["board_id"]: project for project in body["projects"]}
+    assert totals[scenario["board"]["id"]]["board_title"] == "Produto X"
+    assert totals[scenario["board"]["id"]]["total_duration_seconds"] == 5400
+    assert totals[scenario["board"]["id"]]["sessions_count"] == 2
+    assert totals[board_id]["board_title"] == "Outro projeto"
+    assert totals[board_id]["total_duration_seconds"] == 900
+    assert totals[board_id]["sessions_count"] == 1
+
+
+@pytest.mark.asyncio
+async def test_hours_summary_filters_by_period_in_sao_paulo(companion_client: AsyncClient):
+    scenario = await build_scenario(companion_client)
+    task_id = scenario["task"]["id"]
+    await close_session_with_duration(
+        companion_client,
+        scenario["dev"],
+        task_id,
+        600,
+        ended_at=datetime(2026, 1, 10, 12, 0, tzinfo=UTC),
+    )
+    await close_session_with_duration(
+        companion_client,
+        scenario["dev"],
+        task_id,
+        1200,
+        ended_at=datetime(2026, 1, 15, 2, 0, tzinfo=UTC),
+    )
+    await close_session_with_duration(
+        companion_client,
+        scenario["dev"],
+        task_id,
+        1800,
+        ended_at=datetime(2026, 1, 15, 3, 0, tzinfo=UTC),
+    )
+
+    response = await companion_client.get(
+        "/api/v1/companion/hours/resumo",
+        headers=scenario["dev"],
+        params={"inicio": "2026-01-14T00:00:00", "fim": "2026-01-15T00:00:00"},
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["total_duration_seconds"] == 1200
+    assert body["sessions_count"] == 1
+
+    since = await companion_client.get(
+        "/api/v1/companion/hours/resumo",
+        headers=scenario["dev"],
+        params={"inicio": "2026-01-15T00:00:00"},
+    )
+    assert since.json()["total_duration_seconds"] == 1800
+
+    until = await companion_client.get(
+        "/api/v1/companion/hours/resumo",
+        headers=scenario["dev"],
+        params={"fim": "2026-01-15T00:00:00"},
+    )
+    assert until.json()["total_duration_seconds"] == 1800
+
+
+@pytest.mark.asyncio
+async def test_hours_summary_filters_by_project_without_leaking(companion_client: AsyncClient):
+    scenario = await build_scenario(companion_client)
+    now = datetime.now(UTC)
+    await close_session_with_duration(
+        companion_client, scenario["dev"], scenario["task"]["id"], 1200, ended_at=now
+    )
+    board_id, task_id = await create_project_with_task(
+        companion_client, scenario["dev"], title="Outro projeto", assignee_id=scenario["dev_id"]
+    )
+    await close_session_with_duration(
+        companion_client, scenario["dev"], task_id, 600, ended_at=now - timedelta(hours=1)
+    )
+
+    filtered = await companion_client.get(
+        "/api/v1/companion/hours/resumo",
+        headers=scenario["dev"],
+        params={"projeto": board_id},
+    )
+    assert filtered.status_code == 200, filtered.text
+    body = filtered.json()
+    assert body["total_duration_seconds"] == 600
+    assert body["sessions_count"] == 1
+    assert [project["board_id"] for project in body["projects"]] == [board_id]
+
+    removed = await companion_client.delete(
+        f"/api/v1/boards/{scenario['board']['id']}/members/{scenario['dev_id']}",
+        headers=scenario["owner"],
+    )
+    assert removed.status_code == 204
+
+    empty = {"total_duration_seconds": 0, "sessions_count": 0, "projects": []}
+    hidden = await companion_client.get(
+        "/api/v1/companion/hours/resumo",
+        headers=scenario["dev"],
+        params={"projeto": scenario["board"]["id"]},
+    )
+    assert hidden.status_code == 200
+    assert hidden.json() == empty
+
+    missing = await companion_client.get(
+        "/api/v1/companion/hours/resumo",
+        headers=scenario["dev"],
+        params={"projeto": str(uuid.uuid4())},
+    )
+    assert missing.status_code == 200
+    assert missing.json() == empty
+
+
+@pytest.mark.asyncio
+async def test_hours_summary_ignores_active_sessions_and_other_users(
+    companion_client: AsyncClient,
+):
+    scenario = await build_scenario(companion_client)
+    await close_session_with_duration(
+        companion_client, scenario["dev"], scenario["task"]["id"], 600
+    )
+    active = await start_work(companion_client, scenario["dev"], scenario["task"]["id"])
+    assert active.status_code == 201
+
+    owner_id = await user_id_for(companion_client, scenario["owner_email"])
+    owner_task = await companion_client.post(
+        "/api/v1/boards/tasks",
+        headers=scenario["owner"],
+        json={
+            "column_id": scenario["in_progress_column"]["id"],
+            "title": "Tarefa do dono",
+            "assignee_id": owner_id,
+        },
+    )
+    assert owner_task.status_code == 201
+    await close_session_with_duration(
+        companion_client, scenario["owner"], owner_task.json()["id"], 1200
+    )
+
+    response = await companion_client.get("/api/v1/companion/hours/resumo", headers=scenario["dev"])
+    assert response.status_code == 200
+    assert response.json()["total_duration_seconds"] == 600
+    assert response.json()["sessions_count"] == 1
+
+    owner_summary = await companion_client.get(
+        "/api/v1/companion/hours/resumo", headers=scenario["owner"]
+    )
+    assert owner_summary.json()["total_duration_seconds"] == 1200
+    assert owner_summary.json()["sessions_count"] == 1
+
+    for headers in (scenario["viewer"], scenario["outsider"]):
+        other = await companion_client.get("/api/v1/companion/hours/resumo", headers=headers)
+        assert other.status_code == 200
+        assert other.json() == {"total_duration_seconds": 0, "sessions_count": 0, "projects": []}
+
+
+@pytest.mark.asyncio
+async def test_sessions_history_lists_finished_sessions_newest_first(
+    companion_client: AsyncClient,
+):
+    scenario = await build_scenario(companion_client)
+    older = datetime(2026, 1, 10, 12, 0, tzinfo=UTC)
+    newer = datetime(2026, 1, 10, 15, 0, tzinfo=UTC)
+    await close_session_with_duration(
+        companion_client, scenario["dev"], scenario["task"]["id"], 600, ended_at=older
+    )
+    board_id, task_id = await create_project_with_task(
+        companion_client, scenario["dev"], title="Outro projeto", assignee_id=scenario["dev_id"]
+    )
+    await close_session_with_duration(
+        companion_client, scenario["dev"], task_id, 1200, ended_at=newer
+    )
+    active = await start_work(companion_client, scenario["dev"], scenario["task"]["id"])
+    assert active.status_code == 201
+
+    response = await companion_client.get("/api/v1/companion/sessions", headers=scenario["dev"])
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["has_more"] is False
+    assert body["next_cursor"] is None
+    items = body["items"]
+    assert len(items) == 2
+    assert [item["duration_seconds"] for item in items] == [1200, 600]
+    newest, oldest = items
+    assert newest["board_id"] == board_id
+    assert newest["board_title"] == "Outro projeto"
+    assert newest["task_id"] == task_id
+    assert newest["task_title"] == "Tarefa de Outro projeto"
+    assert datetime.fromisoformat(newest["started_at"]) == newer - timedelta(seconds=1200)
+    assert datetime.fromisoformat(newest["ended_at"]) == newer
+    assert oldest["board_title"] == "Produto X"
+    assert oldest["task_title"] == "Implementar login"
+
+
+@pytest.mark.asyncio
+async def test_sessions_history_paginates_by_cursor(companion_client: AsyncClient):
+    scenario = await build_scenario(companion_client)
+    base = datetime(2026, 1, 10, 12, 0, tzinfo=UTC)
+    expected = []
+    for index in range(5):
+        ended_at = base + timedelta(hours=index)
+        await close_session_with_duration(
+            companion_client,
+            scenario["dev"],
+            scenario["task"]["id"],
+            600 + index,
+            ended_at=ended_at,
+        )
+        expected.append(ended_at)
+
+    first = await companion_client.get(
+        "/api/v1/companion/sessions", headers=scenario["dev"], params={"limit": 2}
+    )
+    assert first.status_code == 200, first.text
+    body = first.json()
+    assert body["has_more"] is True
+    assert body["next_cursor"] is not None
+    assert [item["duration_seconds"] for item in body["items"]] == [604, 603]
+
+    second = await companion_client.get(
+        "/api/v1/companion/sessions",
+        headers=scenario["dev"],
+        params={"limit": 2, "cursor": body["next_cursor"]},
+    )
+    assert second.status_code == 200
+    assert second.json()["has_more"] is True
+    assert [item["duration_seconds"] for item in second.json()["items"]] == [602, 601]
+
+    third = await companion_client.get(
+        "/api/v1/companion/sessions",
+        headers=scenario["dev"],
+        params={"limit": 2, "cursor": second.json()["next_cursor"]},
+    )
+    assert third.status_code == 200
+    assert third.json()["has_more"] is False
+    assert third.json()["next_cursor"] is None
+    assert [item["duration_seconds"] for item in third.json()["items"]] == [600]
+
+    collected = []
+    for page in (body, second.json(), third.json()):
+        collected.extend(item["ended_at"] for item in page["items"])
+    assert [datetime.fromisoformat(value) for value in collected] == list(reversed(expected))
+
+    invalid = await companion_client.get(
+        "/api/v1/companion/sessions", headers=scenario["dev"], params={"cursor": "not-a-cursor"}
+    )
+    assert invalid.status_code == 422
+
+    for limit in (0, 101):
+        out_of_range = await companion_client.get(
+            "/api/v1/companion/sessions", headers=scenario["dev"], params={"limit": limit}
+        )
+        assert out_of_range.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_sessions_history_filters_by_period_project_and_user(companion_client: AsyncClient):
+    scenario = await build_scenario(companion_client)
+    await close_session_with_duration(
+        companion_client,
+        scenario["dev"],
+        scenario["task"]["id"],
+        600,
+        ended_at=datetime(2026, 1, 15, 2, 0, tzinfo=UTC),
+    )
+    board_id, task_id = await create_project_with_task(
+        companion_client, scenario["dev"], title="Outro projeto", assignee_id=scenario["dev_id"]
+    )
+    await close_session_with_duration(
+        companion_client,
+        scenario["dev"],
+        task_id,
+        900,
+        ended_at=datetime(2026, 2, 1, 2, 0, tzinfo=UTC),
+    )
+
+    owner_id = await user_id_for(companion_client, scenario["owner_email"])
+    owner_task = await companion_client.post(
+        "/api/v1/boards/tasks",
+        headers=scenario["owner"],
+        json={
+            "column_id": scenario["in_progress_column"]["id"],
+            "title": "Tarefa do dono",
+            "assignee_id": owner_id,
+        },
+    )
+    assert owner_task.status_code == 201
+    await close_session_with_duration(
+        companion_client,
+        scenario["owner"],
+        owner_task.json()["id"],
+        300,
+        ended_at=datetime(2026, 1, 15, 2, 0, tzinfo=UTC),
+    )
+
+    # 2026-02-01T02:00Z é 31/01 23:00 em São Paulo: entra na janela de janeiro local.
+    january = await companion_client.get(
+        "/api/v1/companion/sessions",
+        headers=scenario["dev"],
+        params={"inicio": "2026-01-01T00:00:00", "fim": "2026-02-01T00:00:00"},
+    )
+    assert january.status_code == 200, january.text
+    assert [item["duration_seconds"] for item in january.json()["items"]] == [900, 600]
+
+    first_week = await companion_client.get(
+        "/api/v1/companion/sessions",
+        headers=scenario["dev"],
+        params={"inicio": "2026-01-01T00:00:00", "fim": "2026-01-31T00:00:00"},
+    )
+    assert [item["duration_seconds"] for item in first_week.json()["items"]] == [600]
+
+    by_project = await companion_client.get(
+        "/api/v1/companion/sessions",
+        headers=scenario["dev"],
+        params={"projeto": board_id},
+    )
+    assert [item["board_id"] for item in by_project.json()["items"]] == [board_id]
+
+    removed = await companion_client.delete(
+        f"/api/v1/boards/{scenario['board']['id']}/members/{scenario['dev_id']}",
+        headers=scenario["owner"],
+    )
+    assert removed.status_code == 204
+
+    empty_page = {"items": [], "next_cursor": None, "has_more": False}
+    hidden = await companion_client.get(
+        "/api/v1/companion/sessions",
+        headers=scenario["dev"],
+        params={"projeto": scenario["board"]["id"]},
+    )
+    assert hidden.status_code == 200
+    assert hidden.json() == empty_page
+
+    missing = await companion_client.get(
+        "/api/v1/companion/sessions",
+        headers=scenario["dev"],
+        params={"projeto": str(uuid.uuid4())},
+    )
+    assert missing.status_code == 200
+    assert missing.json() == empty_page
+
+    viewer = await companion_client.get("/api/v1/companion/sessions", headers=scenario["viewer"])
+    assert viewer.status_code == 200
+    assert viewer.json() == empty_page
+
+
+@pytest.mark.asyncio
+async def test_manager_interpreta_limites_sem_fuso_em_sao_paulo(companion_client: AsyncClient):
+    scenario = await build_scenario(companion_client)
+    await close_session_with_duration(
+        companion_client,
+        scenario["dev"],
+        scenario["task"]["id"],
+        600,
+        ended_at=datetime(2026, 1, 15, 2, 0, tzinfo=UTC),
+    )
+
+    async with companion_client.session_factory() as session:
+        user = await session.scalar(select(User).where(User.email == "dev@example.com"))
+        assert user is not None
+
+        january_14 = await companion_manager.hours_summary(
+            session,
+            user,
+            start=datetime(2026, 1, 14, 0, 0),
+            end=datetime(2026, 1, 15, 0, 0),
+        )
+        assert january_14.total_duration_seconds == 600
+
+        january_15 = await companion_manager.hours_summary(
+            session,
+            user,
+            start=datetime(2026, 1, 15, 0, 0),
+            end=datetime(2026, 1, 16, 0, 0),
+        )
+        assert january_15.total_duration_seconds == 0
+
+        page = await companion_manager.list_sessions(
+            session,
+            user,
+            limit=1,
+            start=datetime(2026, 1, 14, 0, 0),
+            end=datetime(2026, 1, 15, 0, 0),
+        )
+        assert [item.duration_seconds for item in page.items] == [600]
+        assert page.has_more is False

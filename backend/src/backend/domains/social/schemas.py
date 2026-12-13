@@ -1,9 +1,16 @@
+from __future__ import annotations
+
 import uuid
 from datetime import UTC, datetime
+from typing import TYPE_CHECKING
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from backend.domains.social.models import PostAuthorType, PostEventType, PostType
+from backend.domains.usuarios.schemas import IdentidadePublicaRead
+
+if TYPE_CHECKING:
+    from backend.domains.usuarios.models import User
 
 
 class PostCreate(BaseModel):
@@ -22,12 +29,12 @@ class PostCreate(BaseModel):
         return " ".join(value.split())
 
 
-class PostAuthorRead(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
+class PostAuthorRead(IdentidadePublicaRead):
+    """Autor de **Publicação** e **Comentário** com a identidade pública."""
 
-    id: uuid.UUID
-    nome: str
-    email: str
+    @classmethod
+    def from_user(cls, user: User) -> PostAuthorRead:
+        return cls.model_validate(user)
 
 
 class PostProjectRead(BaseModel):
@@ -101,7 +108,7 @@ class CommentRead(BaseModel):
     likes_count: int
     liked: bool
     is_own: bool
-    replies: list["CommentRead"] = Field(default_factory=list)
+    replies: list[CommentRead] = Field(default_factory=list)
     created_at: datetime
     updated_at: datetime
 

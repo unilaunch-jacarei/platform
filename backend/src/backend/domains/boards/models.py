@@ -8,6 +8,7 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     String,
     Text,
@@ -168,6 +169,7 @@ class Task(Base):
             "priority IN ('low', 'medium', 'high', 'urgent')",
             name="ck_tasks_priority",
         ),
+        Index("ix_tasks_assignee_completed", "assignee_id", "completed_at"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(GUID(), primary_key=True, default=uuid.uuid4)
@@ -193,6 +195,7 @@ class Task(Base):
     )
     due_date: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     position: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=datetime.now, server_default=func.now(), nullable=False
     )
@@ -208,8 +211,85 @@ class Task(Base):
     assignee: Mapped["User | None"] = relationship(lazy="raise")
 
 
+class TaskComment(Base):
+    """Comentário de tarefa: markdown cru, renderizado e sanitizado na leitura."""
+
+    __tablename__ = "task_comments"
+    __table_args__ = (Index("ix_task_comments_task_created", "task_id", "created_at"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(GUID(), primary_key=True, default=uuid.uuid4)
+    task_id: Mapped[uuid.UUID] = mapped_column(
+        GUID(),
+        ForeignKey("tasks.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    author_id: Mapped[uuid.UUID] = mapped_column(
+        GUID(),
+        ForeignKey("usuarios.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    parent_id: Mapped[uuid.UUID | None] = mapped_column(
+        GUID(),
+        ForeignKey("task_comments.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
+    )
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    # Origem opcional: o agente que escreveu o texto; humano fica em NULL.
+    source: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=datetime.now, server_default=func.now(), nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=datetime.now,
+        server_default=func.now(),
+        onupdate=func.now(),
+        nullable=False,
+    )
+
+    task: Mapped[Task] = relationship(lazy="raise")
+    author: Mapped["User"] = relationship(lazy="raise")
+    parent: Mapped["TaskComment | None"] = relationship(remote_side="TaskComment.id", lazy="raise")
+    mentions: Mapped[list["TaskCommentMention"]] = relationship(
+        back_populates="comment", lazy="raise"
+    )
+
+
+class TaskCommentMention(Base):
+    """Menção de um Comentário de tarefa a um membro do Quadro."""
+
+    __tablename__ = "task_comment_mentions"
+    __table_args__ = (
+        UniqueConstraint("comment_id", "user_id", name="uq_task_comment_mentions_comment_user"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(GUID(), primary_key=True, default=uuid.uuid4)
+    comment_id: Mapped[uuid.UUID] = mapped_column(
+        GUID(),
+        ForeignKey("task_comments.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        GUID(),
+        ForeignKey("usuarios.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=datetime.now, server_default=func.now(), nullable=False
+    )
+
+    comment: Mapped[TaskComment] = relationship(back_populates="mentions", lazy="raise")
+    user: Mapped["User"] = relationship(lazy="raise")
+
+
 class TaskAuditLog(Base):
     __tablename__ = "task_audit_logs"
+    __table_args__ = (Index("ix_task_audit_logs_user_created", "user_id", "created_at"),)
 
     id: Mapped[uuid.UUID] = mapped_column(GUID(), primary_key=True, default=uuid.uuid4)
     task_id: Mapped[uuid.UUID | None] = mapped_column(

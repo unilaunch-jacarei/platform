@@ -53,11 +53,11 @@
 						<svg class="size-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4L19 6" /></svg>
 					</div>
 					<h2 class="text-xl font-bold text-foreground">Perfil recebido</h2>
-					<p class="mt-2 max-w-sm text-sm leading-6 text-muted">Obrigado pelo interesse. Avisaremos quando encontrarmos uma oportunidade compatível.</p>
+					<p class="mt-2 max-w-sm text-sm leading-6 text-muted-foreground">Obrigado pelo interesse. Avisaremos quando encontrarmos uma oportunidade compatível.</p>
 				</div>
 			{:else}
 				<div class="mb-6 flex items-end justify-between gap-4">
-					<div><h2 class="text-xl font-bold tracking-tight text-foreground">Conte sobre sua jornada</h2><p class="mt-1 text-sm text-muted">Leva menos de dois minutos.</p></div>
+					<div><h2 class="text-xl font-bold tracking-tight text-foreground">Conte sobre sua jornada</h2><p class="mt-1 text-sm text-muted-foreground">Leva menos de dois minutos.</p></div>
 					<span class="shrink-0 text-xs text-muted-foreground"><span class="text-destructive">*</span> obrigatórios</span>
 				</div>
 

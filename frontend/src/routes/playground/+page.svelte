@@ -358,7 +358,7 @@
             Este quadrado representa o container base reutilizável de layout.
           </Typography>
           <div
-            class="h-20 w-full rounded bg-accent/20 border border-accent/40 flex items-center justify-center text-accent font-semibold text-xs"
+            class="h-20 w-full rounded bg-accent/20 border border-accent/40 flex items-center justify-center text-primary-text font-semibold text-xs"
           >
             Slot Content / Mock Element
           </div>

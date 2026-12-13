@@ -1,17 +1,23 @@
 import { fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
-import { parseBoard, parsePriority } from '#lib/boards.ts';
+import { parseBoard, parsePriority, resolveDeepLinkTask } from '#lib/boards.ts';
 import { parseBoardHours, parseHourTotals, type BoardHours, type HourTotal } from '#lib/hours.ts';
 import { backendFetch } from '#lib/server/backend.ts';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+function boardUrl(formData: FormData): string {
+	const boardId = String(formData.get('board_id') ?? '');
+	return UUID_PATTERN.test(boardId) ? `/?board=${boardId}` : '/';
+}
+
 
 function requireToken(token: string | undefined): string {
 	if (!token) redirect(303, '/login');
 	return token;
 }
 
-export const load: PageServerLoad = async ({ locals }) => {
+export const load: PageServerLoad = async ({ locals, url }) => {
 	const token = requireToken(locals.token);
 	const userId = locals.user?.id ?? null;
 
@@ -24,6 +30,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 		if (!boardsResponse.ok) {
 			return {
 				board: null,
+				taskId: null as string | null,
 				hourTotals: [] as HourTotal[],
 				boardHours: null as BoardHours | null,
 				unavailable: true,
@@ -44,7 +51,17 @@ export const load: PageServerLoad = async ({ locals }) => {
 			hourTotals = parseHourTotals(await hoursResponse.json().catch(() => null));
 		}
 
-		const board = boards[0] ?? null;
+		function prioridade(item: (typeof boards)[number]): number {
+			if (item.owner_id === userId) return 0;
+			const papel = item.members.find((member) => member.user_id === userId)?.role;
+			return papel === 'admin' ? 1 : papel === 'member' ? 2 : 3;
+		}
+
+		const requested = url.searchParams.get('board');
+		const ordenados = [...boards].sort(
+			(a, b) => prioridade(a) - prioridade(b) || a.title.localeCompare(b.title, 'pt-BR')
+		);
+		const board = boards.find((item) => item.id === requested) ?? ordenados[0] ?? null;
 		let boardHours: BoardHours | null = null;
 		if (board && userId) {
 			const isAdmin =
@@ -63,10 +80,13 @@ export const load: PageServerLoad = async ({ locals }) => {
 			}
 		}
 
-		return { board, hourTotals, boardHours, unavailable: false, userId };
+		const taskId = resolveDeepLinkTask(board, url.searchParams.get('task'));
+
+		return { board, taskId, hourTotals, boardHours, unavailable: false, userId };
 	} catch {
 		return {
 			board: null,
+			taskId: null as string | null,
 			hourTotals: [] as HourTotal[],
 			boardHours: null as BoardHours | null,
 			unavailable: true,
@@ -144,7 +164,7 @@ export const actions: Actions = {
 			});
 		}
 
-		return { message: 'Tarefa criada.', success: true };
+		return redirect(303, boardUrl(formData));
 	},
 
 	move: async ({ request, locals }) => {
@@ -170,7 +190,7 @@ export const actions: Actions = {
 			return fail(503, { error: 'Não foi possível mover a tarefa. Tente novamente.' });
 		}
 
-		return { message: 'Tarefa movida.' };
+		return redirect(303, boardUrl(formData));
 	},
 
 	assign: async ({ request, locals }) => {
@@ -199,7 +219,7 @@ export const actions: Actions = {
 			return fail(503, { error: 'Não foi possível definir o responsável. Tente novamente.' });
 		}
 
-		return { message: 'Responsável atualizado.' };
+		return redirect(303, boardUrl(formData));
 	},
 
 	delete: async ({ request, locals }) => {
@@ -222,7 +242,7 @@ export const actions: Actions = {
 			return fail(503, { error: 'Não foi possível excluir a tarefa. Tente novamente.' });
 		}
 
-		return { message: 'Tarefa excluída.' };
+		return redirect(303, boardUrl(formData));
 	},
 
 
