@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
+	import Markdown from '#lib/components/atoms/Markdown/Markdown.svelte';
 	import type { HomeColumn, HomeMember, HomePriority } from '#lib/boards.ts';
+	import { fetchMarkdownPreview } from '#lib/markdown.ts';
 	import { authorDisplayName, authorInitial } from '#lib/social.ts';
 	import { fetchTaskDetail, updateTask } from '#lib/task-api.ts';
 	import {
@@ -58,6 +60,10 @@
 	let errors = $state<TaskFormErrors>({});
 	let saveError = $state('');
 	let saveNotice = $state('');
+	let previewHtml = $state<string | null>(null);
+	let previewError = $state('');
+	let previewTimer: ReturnType<typeof setTimeout> | null = null;
+	let previewSequence = 0;
 
 	let assigneeName = $derived(
 		detail?.assignee
@@ -97,6 +103,30 @@
 		if (event.target === dialog) close();
 	}
 
+	async function renderPreview(text: string) {
+		const sequence = ++previewSequence;
+		if (!text.trim()) {
+			previewHtml = null;
+			previewError = '';
+			return;
+		}
+
+		const result = await fetchMarkdownPreview(text);
+		if (sequence !== previewSequence) return;
+		if (!result.ok) {
+			previewError = result.error;
+			return;
+		}
+
+		previewError = '';
+		previewHtml = result.html;
+	}
+
+	function schedulePreview(text: string) {
+		if (previewTimer) clearTimeout(previewTimer);
+		previewTimer = setTimeout(() => void renderPreview(text), 400);
+	}
+
 	function startEditing() {
 		if (!detail || !canEdit) return;
 		formValues = taskFormFromDetail(detail);
@@ -104,6 +134,7 @@
 		saveError = '';
 		saveNotice = '';
 		editing = true;
+		void renderPreview(formValues.description);
 		void tick().then(() => document.getElementById('task-edit-title')?.focus());
 	}
 
@@ -111,6 +142,8 @@
 		editing = false;
 		errors = {};
 		saveError = '';
+		previewError = '';
+		previewHtml = null;
 		if (detail) formValues = taskFormFromDetail(detail);
 	}
 
@@ -136,8 +169,8 @@
 		saving = true;
 		saveError = '';
 		const result = await updateTask(detail.id, taskPatchFromForm(formValues));
-		saving = false;
 		if (!result.ok) {
+			saving = false;
 			saveError = result.error;
 			return;
 		}
@@ -148,7 +181,7 @@
 			? members.find((item) => item.user_id === task.assignee_id)
 			: undefined;
 
-		detail = {
+		const updated: TaskDetail = {
 			...detail,
 			title: task.title,
 			description: task.description,
@@ -166,6 +199,9 @@
 			completed_at: task.completed_at,
 			updated_at: task.updated_at
 		};
+		// O HTML da descrição é gerado na leitura: relê para não mostrar markdown antigo.
+		detail = (await fetchTaskDetail(task.id)) ?? { ...updated, description_html: null };
+		saving = false;
 		formValues = taskFormFromDetail(detail);
 		editing = false;
 		saveNotice = 'Alterações salvas.';
@@ -178,6 +214,9 @@
 
 	onMount(() => {
 		void load();
+		return () => {
+			if (previewTimer) clearTimeout(previewTimer);
+		};
 	});
 </script>
 
@@ -287,10 +326,13 @@
 								aria-describedby={errors.description
 									? 'task-edit-description-error'
 									: 'task-edit-description-hint'}
-								oninput={() => clearError('description')}
+								oninput={() => {
+									clearError('description');
+									if (formValues) schedulePreview(formValues.description);
+								}}
 							></textarea>
 							<div class="field-hint" id="task-edit-description-hint">
-								<span>Texto puro nesta versão.</span>
+								<span>Markdown: negrito, itálico, listas, código, links e citações.</span>
 								<span class="counter">
 									{formValues.description.length}/{MAX_TASK_DESCRIPTION}
 								</span>
@@ -298,6 +340,16 @@
 							{#if errors.description}
 								<p id="task-edit-description-error" class="field-error">{errors.description}</p>
 							{/if}
+							<section class="edit-preview" aria-labelledby="task-edit-preview-heading">
+								<h3 id="task-edit-preview-heading" class="preview-heading">Prévia</h3>
+								{#if previewError}
+									<p class="field-error" role="alert">{previewError}</p>
+								{:else if previewHtml}
+									<Markdown html={previewHtml} />
+								{:else}
+									<p class="preview-empty">A prévia aparece enquanto você escreve.</p>
+								{/if}
+							</section>
 						</div>
 
 						<div class="edit-meta">
@@ -368,10 +420,15 @@
 						<i aria-hidden="true"></i>{detail.column.name}
 					</p>
 
-					<p class="drawer-description" class:empty={!detail.description}>
-						{detail.description ?? 'Esta tarefa ainda não tem descrição.'}
-					</p>
-
+					{#if detail.description_html}
+						<div class="drawer-description">
+							<Markdown html={detail.description_html} />
+						</div>
+					{:else if detail.description}
+						<p class="drawer-description plain">{detail.description}</p>
+					{:else}
+						<p class="drawer-description empty">Esta tarefa ainda não tem descrição.</p>
+					{/if}
 					<dl class="drawer-fields">
 						<div>
 							<dt>Responsável</dt>
@@ -627,12 +684,37 @@
 		margin: 1.1rem 0 0;
 		color: var(--foreground);
 		font: 400 0.9rem/1.65 var(--app-font-body);
-		white-space: pre-wrap;
 		overflow-wrap: anywhere;
+	}
+
+	.drawer-description.plain {
+		white-space: pre-wrap;
 	}
 
 	.drawer-description.empty {
 		color: var(--muted-foreground);
+	}
+
+	.edit-preview {
+		display: grid;
+		gap: 0.45rem;
+		margin-top: 0.5rem;
+		border-left: 3px solid var(--border-strong);
+		padding: 0.15rem 0 0.15rem 0.9rem;
+	}
+
+	.preview-heading {
+		margin: 0;
+		color: var(--muted-foreground);
+		font: 700 0.68rem var(--app-font-display);
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+	}
+
+	.preview-empty {
+		margin: 0;
+		color: var(--muted-foreground);
+		font-size: 0.78rem;
 	}
 
 	.drawer-fields {

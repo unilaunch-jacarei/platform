@@ -22,6 +22,7 @@ export type TaskDetail = {
 	id: string;
 	title: string;
 	description: string | null;
+	description_html: string | null;
 	column: TaskColumnRef;
 	assignee: TaskAssignee | null;
 	priority: HomePriority;
@@ -66,6 +67,7 @@ export function parseTaskDetail(payload: unknown): TaskDetail | null {
 		id: task.id,
 		title: task.title,
 		description: asText(task.description),
+		description_html: asText(task.description_html),
 		column: {
 			id: column.id,
 			name: column.name,
