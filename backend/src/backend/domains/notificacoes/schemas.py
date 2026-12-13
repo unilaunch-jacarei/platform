@@ -3,31 +3,15 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, field_validator, model_validator
+from pydantic import BaseModel, field_validator
 
 from backend.domains.notificacoes.models import NotificacaoTipo
-from backend.domains.usuarios.models import User
-from backend.domains.usuarios.schemas import ImagemDePerfilRead, identidade_publica_do_usuario
+from backend.domains.usuarios.schemas import IdentidadePublicaRead
 from backend.durations import as_utc
 
 
-class NotificacaoActorRead(BaseModel):
+class NotificacaoActorRead(IdentidadePublicaRead):
     """Autor da ação exibido na notificação, quando houver."""
-
-    model_config = ConfigDict(from_attributes=True)
-
-    id: uuid.UUID
-    nome: str
-    email: str
-    imagem: ImagemDePerfilRead | None = None
-
-    @model_validator(mode="before")
-    @classmethod
-    def ler_imagem_do_usuario(cls, value: object) -> object:
-        """A versão da imagem vem do modelo de usuário, não de um campo da resposta."""
-        if isinstance(value, User):
-            return identidade_publica_do_usuario(value)
-        return value
 
 
 class NotificacaoRead(BaseModel):

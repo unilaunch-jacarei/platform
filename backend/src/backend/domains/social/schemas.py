@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from backend.domains.social.models import PostAuthorType, PostEventType, PostType
-from backend.domains.usuarios.schemas import ImagemDePerfilRead, imagem_de_perfil_do_usuario
+from backend.domains.usuarios.schemas import IdentidadePublicaRead
 
 if TYPE_CHECKING:
     from backend.domains.usuarios.models import User
@@ -29,22 +29,12 @@ class PostCreate(BaseModel):
         return " ".join(value.split())
 
 
-class PostAuthorRead(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    id: uuid.UUID
-    nome: str
-    email: str
-    imagem: ImagemDePerfilRead | None = None
+class PostAuthorRead(IdentidadePublicaRead):
+    """Autor de **Publicação** e **Comentário** com a identidade pública."""
 
     @classmethod
     def from_user(cls, user: User) -> PostAuthorRead:
-        return cls(
-            id=user.id,
-            nome=user.nome,
-            email=user.email,
-            imagem=imagem_de_perfil_do_usuario(user),
-        )
+        return cls.model_validate(user)
 
 
 class PostProjectRead(BaseModel):

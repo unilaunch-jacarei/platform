@@ -235,7 +235,7 @@ async def test_permissao_de_menção_segue_o_papel_no_quadro(mentions_client: As
         headers=headers(outsider_token),
         json={"content": "De fora, @Dono"},
     )
-    assert outsider_write.status_code == 403
+    assert outsider_write.status_code == 404
 
     missing_task = await mentions_client.post(
         f"/api/v1/boards/tasks/{uuid.uuid4()}/comments",

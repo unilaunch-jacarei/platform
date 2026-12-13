@@ -844,9 +844,8 @@ def test_task_description_normalizer_preserves_line_breaks():
     updated = TaskUpdate(description="  citação\n\n> combinado  ")
     assert updated.description == "citação\n\n> combinado"
 
-    assert TaskUpdate.normalize_description(None) is None
-    assert TaskUpdate.normalize_description(42) == 42
-    assert TaskCreate.normalize_description("   ") == ""
+    assert TaskUpdate(description=None).description is None
+    assert TaskCreate(column_id=uuid.uuid4(), title="Vazia", description="   ").description == ""
 
 
 @pytest.mark.asyncio

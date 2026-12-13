@@ -3,6 +3,7 @@ from __future__ import annotations
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from typing import Literal
 
 from sqlalchemy import delete, select, tuple_, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -34,7 +35,7 @@ from backend.domains.boards.schemas import (
     BoardMemberUpdate,
     BoardUpdate,
     TaskCommentCreate,
-    TaskCommentUpdate,
+    TaskCommentWrite,
     TaskCreate,
     TaskUpdate,
 )
@@ -89,7 +90,7 @@ class TaskActivityEntry:
     """Item da Atividade da tarefa: uma mudança de auditoria ou um Comentário de tarefa."""
 
     id: uuid.UUID
-    kind: str
+    kind: Literal["change", "comment"]
     created_at: datetime
     description: str
     actor: User | None
@@ -676,7 +677,7 @@ class BoardManager:
         session: AsyncSession,
         task_id: uuid.UUID,
         comment_id: uuid.UUID,
-        data: TaskCommentUpdate,
+        data: TaskCommentWrite,
         user_id: uuid.UUID,
     ) -> TaskComment:
         """Edita o comentário do próprio Autor e registra o instante da edição."""

@@ -30,7 +30,7 @@ from backend.domains.boards.schemas import (
     TaskAuditLogResponse,
     TaskCommentCreate,
     TaskCommentRead,
-    TaskCommentUpdate,
+    TaskCommentWrite,
     TaskCreate,
     TaskDetailRead,
     TaskRead,
@@ -395,7 +395,7 @@ async def update_task_comment(
     request: Request,
     task_id: uuid.UUID,
     comment_id: uuid.UUID,
-    data: TaskCommentUpdate,
+    data: TaskCommentWrite,
     current_user: Annotated[User, Depends(current_active_user)],
     session: Annotated[AsyncSession, Depends(get_db)],
 ) -> TaskCommentRead:

@@ -2,13 +2,11 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
-from typing import TYPE_CHECKING
 
 from fastapi_users import schemas
-from pydantic import BaseModel, ConfigDict, EmailStr
+from pydantic import BaseModel, ConfigDict, EmailStr, model_validator
 
-if TYPE_CHECKING:
-    from backend.domains.usuarios.models import User
+from backend.domains.usuarios.models import User
 
 
 class UserRead(schemas.BaseUser[uuid.UUID]):
@@ -57,6 +55,25 @@ def identidade_publica_do_usuario(usuario: User) -> dict[str, object]:
         "nome": usuario.nome,
         "imagem": imagem_de_perfil_do_usuario(usuario),
     }
+
+
+class IdentidadePublicaRead(BaseModel):
+    """Identidade pública de um Autor: identificador, Nome, e-mail e versão da imagem."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    nome: str
+    email: str
+    imagem: ImagemDePerfilRead | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def ler_imagem_do_usuario(cls, value: object) -> object:
+        """A versão da imagem vem do modelo de usuário, não de um campo da resposta."""
+        if isinstance(value, User):
+            return identidade_publica_do_usuario(value)
+        return value
 
 
 class PerfilRead(BaseModel):
