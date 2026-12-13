@@ -1,3 +1,4 @@
+import { INTERNAL_SECRET } from '$app/env/private';
 import { fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { parseBadgeOverview } from '#lib/badges.ts';
@@ -10,8 +11,15 @@ import {
 	parseSessionPage,
 	type PeriodoPreset
 } from '#lib/hours.ts';
-import { lerValoresPerfil, parsePerfil, payloadPerfil, validarPerfil } from '#lib/perfil.ts';
+import {
+	lerValoresPerfil,
+	MAX_IMAGEM_BYTES,
+	parsePerfil,
+	payloadPerfil,
+	validarPerfil
+} from '#lib/perfil.ts';
 import { backendFetch } from '#lib/server/backend.ts';
+import { clientIpHeaders } from '#lib/server/client-ip.ts';
 import { mensagemDoBackend } from '#lib/server/mensagem.ts';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -113,6 +121,58 @@ export const actions: Actions = {
 			return fail(503, {
 				values,
 				erro: 'O serviço do Perfil está indisponível. Tente novamente em instantes.'
+			});
+		}
+	},
+
+	imagem: async ({ request, locals, getClientAddress }) => {
+		const token = requireToken(locals.token);
+		const form = await request.formData();
+		const arquivo = form.get('imagem');
+		if (!(arquivo instanceof File) || arquivo.size === 0) {
+			return fail(400, { erroImagem: 'Escolha uma imagem para enviar.' });
+		}
+		if (arquivo.size > MAX_IMAGEM_BYTES) {
+			return fail(413, { erroImagem: 'A imagem deve ter no máximo 2 MB.' });
+		}
+
+		const enviado = new FormData();
+		enviado.set('file', arquivo, arquivo.name || 'foto');
+		try {
+			const resposta = await backendFetch('/api/v1/usuarios/me/imagem', token, {
+				method: 'POST',
+				headers: clientIpHeaders(getClientAddress(), INTERNAL_SECRET),
+				body: enviado
+			});
+			if (!resposta.ok) {
+				return fail(resposta.status, {
+					erroImagem: await mensagemDoBackend(resposta, 'Não foi possível enviar sua foto.')
+				});
+			}
+			return { sucessoImagem: 'Foto atualizada.' };
+		} catch {
+			return fail(503, {
+				erroImagem: 'O serviço do Perfil está indisponível. Tente novamente em instantes.'
+			});
+		}
+	},
+
+	removerImagem: async ({ locals, getClientAddress }) => {
+		const token = requireToken(locals.token);
+		try {
+			const resposta = await backendFetch('/api/v1/usuarios/me/imagem', token, {
+				method: 'DELETE',
+				headers: clientIpHeaders(getClientAddress(), INTERNAL_SECRET)
+			});
+			if (!resposta.ok) {
+				return fail(resposta.status, {
+					erroImagem: await mensagemDoBackend(resposta, 'Não foi possível remover sua foto.')
+				});
+			}
+			return { sucessoImagem: 'Foto removida. Sua identidade voltou a usar a inicial do nome.' };
+		} catch {
+			return fail(503, {
+				erroImagem: 'O serviço do Perfil está indisponível. Tente novamente em instantes.'
 			});
 		}
 	},

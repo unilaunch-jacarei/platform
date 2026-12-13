@@ -4,9 +4,15 @@
 	import { page } from '$app/state';
 	import { badgeProgress, formatBadgeDate } from '#lib/badges.ts';
 	import { formatHours, formatarDataHora, PERIODOS, type PeriodoPreset, type SessionHistory } from '#lib/hours.ts';
-	import type { PerfilErros, PerfilFormValues } from '#lib/perfil.ts';
+	import {
+		imagemDePerfilSrcset,
+		imagemDePerfilUrl,
+		type PerfilErros,
+		type PerfilFormValues
+	} from '#lib/perfil.ts';
 	import { authorDisplayName, authorInitial } from '#lib/social.ts';
 	import type { ActionData, PageData } from './$types';
+	import ImagemDePerfilEditor from './ImagemDePerfilEditor.svelte';
 	import PerfilForm from './PerfilForm.svelte';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
@@ -16,6 +22,11 @@
 		erros?: PerfilErros;
 		erro?: string;
 		sucesso?: string;
+	};
+
+	type ResultadoImagem = {
+		erroImagem?: string;
+		sucessoImagem?: string;
 	};
 
 	let sessoesExtras = $state<SessionHistory[]>([]);
@@ -52,6 +63,13 @@
 		if (!resultado || typeof resultado !== 'object') return null;
 		return 'values' in resultado || 'erros' in resultado || 'sucesso' in resultado
 			? (resultado as ResultadoSalvar)
+			: null;
+	});
+	const resultadoImagem = $derived.by<ResultadoImagem | null>(() => {
+		const resultado = form as Record<string, unknown> | null | undefined;
+		if (!resultado || typeof resultado !== 'object') return null;
+		return 'erroImagem' in resultado || 'sucessoImagem' in resultado
+			? (resultado as ResultadoImagem)
 			: null;
 	});
 
@@ -119,7 +137,19 @@
 <main class="perfil-page">
 	{#if identidade}
 		<header class="identity">
-			<span class="initial" aria-hidden="true">{authorInitial(identidade)}</span>
+			{#if data.perfil?.imagem}
+				<img
+					class="initial"
+					src={imagemDePerfilUrl(data.perfil.imagem.versao, 512)}
+					srcset={imagemDePerfilSrcset(data.perfil.imagem.versao)}
+					sizes="4.5rem"
+					alt=""
+					width="512"
+					height="512"
+				/>
+			{:else}
+				<span class="initial" aria-hidden="true">{authorInitial(identidade)}</span>
+			{/if}
 			<div class="identity-copy">
 				<h1>{authorDisplayName(identidade)}</h1>
 				<p class="identity-email">{identidade.email}</p>
@@ -141,6 +171,7 @@
 			<a class="text-link" href={page.url.pathname + page.url.search}>Tentar novamente</a>
 		</section>
 	{:else}
+		<ImagemDePerfilEditor perfil={data.perfil} form={resultadoImagem} />
 		<PerfilForm perfil={data.perfil} form={resultadoSalvar} />
 	{/if}
 
@@ -381,7 +412,13 @@
 		place-items: center;
 		border-radius: 50%;
 		background: rgba(255, 255, 255, 0.16);
+		object-fit: cover;
 		font: 700 1.9rem var(--app-font-display);
+	}
+
+	img.initial {
+		border: 1px solid rgba(255, 255, 255, 0.35);
+		background: #170c33;
 	}
 
 	.identity-copy {

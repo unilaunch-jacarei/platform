@@ -15,14 +15,13 @@ export const handle: Handle = async ({ event, resolve }) => {
 	}
 
 	const sessionToken = event.cookies.get('session_token');
-	const isScreenshotContent = pathname.startsWith('/api/screenshots/');
+	const conteúdoSemSessão = pathname.startsWith('/api/screenshots/') || pathname.startsWith('/api/perfil/imagem/');
 	let sessionUnavailable = false;
 	event.locals.user = null;
 
 	if (sessionToken) {
-		if (isScreenshotContent) {
-			// O backend valida o JWT e a participação no quadro ao servir a imagem.
-			// Evita um GET /usuarios/me por imagem e o respectivo rate limit.
+		if (conteúdoSemSessão) {
+			// O backend valida o JWT e serve a imagem; evita um /usuarios/me por imagem.
 			event.locals.token = sessionToken;
 		} else {
 			const session = await resolveSession<User>(sessionToken, (token) =>

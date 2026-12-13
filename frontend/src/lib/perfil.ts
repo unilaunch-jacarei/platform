@@ -5,6 +5,10 @@ export type PerfilCurso = {
 	nome: string;
 };
 
+export type ImagemDePerfil = {
+	versao: string;
+};
+
 export type Perfil = {
 	id: string;
 	nome: string;
@@ -12,6 +16,7 @@ export type Perfil = {
 	curso: PerfilCurso | null;
 	semestre: number | null;
 	bio: string | null;
+	imagem: ImagemDePerfil | null;
 };
 
 export type PerfilFormValues = {
@@ -26,6 +31,59 @@ export type PerfilErros = Partial<Record<'nome' | 'curso' | 'semestre' | 'bio', 
 
 export const MAX_NOME = 255;
 export const MAX_BIO = 500;
+export const MAX_IMAGEM_BYTES = 2 * 1024 * 1024;
+export const TAMANHOS_IMAGEM = [64, 128, 512] as const;
+export const FORMATOS_IMAGEM = ['image/jpeg', 'image/png', 'image/webp'] as const;
+
+export type TamanhoImagem = (typeof TAMANHOS_IMAGEM)[number];
+
+export type ArquivoDeImagem = {
+	type: string;
+	size: number;
+};
+
+export type RecorteQuadrado = {
+	x: number;
+	y: number;
+	lado: number;
+};
+
+function parseImagemDePerfil(value: unknown): ImagemDePerfil | null {
+	const imagem = asRecord(value);
+	if (!imagem || typeof imagem.versao !== 'string' || !imagem.versao) {
+		return null;
+	}
+	return { versao: imagem.versao };
+}
+
+/** URL da variante entregue pelo BFF; a versão invalida o cache longo. */
+export function imagemDePerfilUrl(versao: string, tamanho: TamanhoImagem): string {
+	return `/api/perfil/imagem/${tamanho}?v=${encodeURIComponent(versao)}`;
+}
+
+/** Srcset com as três variantes para o navegador escolher pelo tamanho de exibição. */
+export function imagemDePerfilSrcset(versao: string): string {
+	return TAMANHOS_IMAGEM.map((tamanho) => `${imagemDePerfilUrl(versao, tamanho)} ${tamanho}w`).join(
+		', '
+	);
+}
+
+export function validarImagemDePerfil(arquivo: ArquivoDeImagem | null): string | null {
+	if (!arquivo) return 'Escolha uma imagem.';
+	if (!arquivo.size) return 'O arquivo está vazio.';
+	if (!(FORMATOS_IMAGEM as readonly string[]).includes(arquivo.type.toLowerCase())) {
+		return 'Envie uma imagem JPEG, PNG ou WebP.';
+	}
+	if (arquivo.size > MAX_IMAGEM_BYTES) return 'A imagem deve ter no máximo 2 MB.';
+	return null;
+}
+
+/** Recorte quadrado do centro da imagem; 0 em dimensões inválidas. */
+export function recorteQuadrado(largura: number, altura: number): RecorteQuadrado {
+	if (!(largura > 0) || !(altura > 0)) return { x: 0, y: 0, lado: 0 };
+	const lado = Math.min(largura, altura);
+	return { x: Math.floor((largura - lado) / 2), y: Math.floor((altura - lado) / 2), lado };
+}
 
 function parseCurso(value: unknown): PerfilCurso | null {
 	const curso = asRecord(value);
@@ -53,7 +111,8 @@ export function parsePerfil(payload: unknown): Perfil | null {
 		email: perfil.email,
 		curso: parseCurso(perfil.curso),
 		semestre: parseSemestre(perfil.semestre),
-		bio: typeof perfil.bio === 'string' ? perfil.bio : null
+		bio: typeof perfil.bio === 'string' ? perfil.bio : null,
+		imagem: parseImagemDePerfil(perfil.imagem)
 	};
 }
 

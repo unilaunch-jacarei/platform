@@ -61,9 +61,18 @@ Limites aplicados hoje (SlowAPI):
 - `POST /api/v1/posts/{id}/comments/{comment_id}/reply`: 20/minuto
 - `POST/DELETE /api/v1/comments/{id}/like`: 30/minuto
 - `PUT /api/v1/usuarios/me/senha`: 5/minuto por conta
+- `POST /api/v1/usuarios/me/imagem`: 10/minuto por IP
 - Limite global padrão: 120/minuto por IP
 
 As cotas do feed usam o `sub` do JWT (por conta); sem JWT válido, caem no IP assinado do cliente. O limite global do SlowAPI não alcança as rotas registradas via `include_router` no FastAPI atual, então login e cadastro ainda não têm limite dedicado. Em múltiplas réplicas o storage compartilhado deve usar Redis (`RATE_LIMIT_STORAGE_URI`).
+
+## Imagens de perfil
+
+- O upload exige JWT e aceita apenas JPEG, PNG ou WebP de até 2 MB.
+- O servidor abre a imagem com Pillow e ignora `Content-Type` e nome do arquivo; formatos desconhecidos, arquivos corrompidos e dimensões fora do limite são recusados com mensagem clara.
+- O recorte é quadrado e centralizado. As variantes WebP (64, 128 e 512 px) ficam em `PROFILE_IMAGE_DIR`, fora da árvore pública, sob uma versão UUID gerada pelo servidor.
+- A entrega passa pelo BFF autenticado, com `Cache-Control: private, max-age=31536000, immutable`, ETag e `X-Content-Type-Options: nosniff`. O ETag muda a cada troca de foto.
+- O BFF encaminha a requisição com o IP assinado do cliente e o limite de upload é de 10/minuto por IP.
 
 ## Platform Companion (cliente desktop)
 
