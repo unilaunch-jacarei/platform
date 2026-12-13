@@ -239,3 +239,30 @@ async def test_notificacao_expoe_a_versao_da_imagem_do_autor_da_acao(
 
     assert item["type"] == "task_assigned"
     assert item["actor"]["imagem"]["versao"] == versao
+
+
+async def test_atividade_expoe_a_versao_da_imagem_do_ator(cliente: AsyncClient) -> None:
+    dona = await registrar(cliente, "dona@example.com", "Dona do Quadro")
+    versao = await enviar_foto(cliente, dona)
+    board = await criar_quadro(cliente, dona)
+    resposta_tarefa = await cliente.post(
+        "/api/v1/boards/tasks",
+        headers=auth(dona),
+        json={"column_id": board["columns"][0]["id"], "title": "Atividade"},
+    )
+    assert resposta_tarefa.status_code == 201, resposta_tarefa.text
+    tarefa_id = resposta_tarefa.json()["id"]
+
+    comentario = await cliente.post(
+        f"/api/v1/boards/tasks/{tarefa_id}/comments",
+        headers=auth(dona),
+        json={"content": "Registro da atividade"},
+    )
+    assert comentario.status_code == 201, comentario.text
+
+    resposta = await cliente.get(f"/api/v1/boards/tasks/{tarefa_id}/activity", headers=auth(dona))
+    assert resposta.status_code == 200, resposta.text
+    item = resposta.json()["items"][0]
+
+    assert item["kind"] == "comment"
+    assert item["actor"]["imagem"]["versao"] == versao
