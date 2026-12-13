@@ -631,11 +631,6 @@
 		gap: 1.25rem;
 	}
 
-	.kanban-column.in-progress {
-		border-color: var(--border);
-		background: rgba(120, 89, 255, 0.06);
-	}
-
 	.sr-only {
 		position: absolute;
 		width: 1px;
