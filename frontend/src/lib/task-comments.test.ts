@@ -92,7 +92,7 @@ describe('taskCommentError', () => {
 
 	test('recusa acima de 5.000 caracteres', () => {
 		expect(taskCommentError('a'.repeat(MAX_TASK_COMMENT + 1))).toBe(
-			'O comentário pode ter no máximo 5000 caracteres.'
+			'O comentário pode ter no máximo 5.000 caracteres.'
 		);
 	});
 });
@@ -121,5 +121,15 @@ describe('replaceTaskComment e removeTaskComment', () => {
 		const list = [comment({ id: 'a' }), comment({ id: 'b' })];
 
 		expect(removeTaskComment(list, 'a').map((item) => item.id)).toEqual(['b']);
+	});
+
+	test('remove as respostas do comentário apagado', () => {
+		const list = [
+			comment({ id: 'a' }),
+			comment({ id: 'b', parent_id: 'a' }),
+			comment({ id: 'c' })
+		];
+
+		expect(removeTaskComment(list, 'a').map((item) => item.id)).toEqual(['c']);
 	});
 });

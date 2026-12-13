@@ -87,7 +87,7 @@ export function taskCommentError(value: string): string | null {
 	const content = value.trim();
 	if (!content) return 'Escreva um comentário.';
 	if (content.length > MAX_TASK_COMMENT) {
-		return `O comentário pode ter no máximo ${MAX_TASK_COMMENT} caracteres.`;
+		return 'O comentário pode ter no máximo 5.000 caracteres.';
 	}
 	return null;
 }
@@ -97,6 +97,7 @@ export function replaceTaskComment(comments: TaskComment[], updated: TaskComment
 	return comments.map((comment) => (comment.id === updated.id ? updated : comment));
 }
 
+/** Remove o comentário e as respostas dele, como o servidor faz em cascata. */
 export function removeTaskComment(comments: TaskComment[], id: string): TaskComment[] {
-	return comments.filter((comment) => comment.id !== id);
+	return comments.filter((comment) => comment.id !== id && comment.parent_id !== id);
 }
