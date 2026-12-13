@@ -30,6 +30,13 @@ _FORMATOS = {"JPEG", "PNG", "WEBP"}
 _IMAGEM_NAO_ENCONTRADA = "Imagem de perfil não encontrada"
 
 
+def validar_tamanho(tamanho: int) -> int:
+    """Aceita apenas as variantes geradas no upload."""
+    if tamanho not in TAMANHOS:
+        raise UnprocessableEntityError("Tamanho de imagem não suportado. Use 64, 128 ou 512.")
+    return tamanho
+
+
 def gerar_variantes(raw: bytes) -> dict[int, bytes]:
     """Valida a imagem recebida e devolve as variantes WebP recortadas no centro."""
     if not raw:

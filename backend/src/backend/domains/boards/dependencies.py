@@ -9,7 +9,7 @@ from backend.database import get_db
 from backend.domains.boards.models import Board, BoardColumn, BoardMember, BoardRole, Task
 from backend.domains.usuarios.auth import current_active_user
 from backend.domains.usuarios.models import User
-from backend.error import UnprocessableEntityError
+from backend.error import NotFoundError, UnprocessableEntityError
 
 ROLE_HIERARCHY: dict[BoardRole, int] = {
     BoardRole.VIEWER: 1,
@@ -181,6 +181,20 @@ async def get_task_board_id(session: AsyncSession, task_id: uuid.UUID) -> uuid.U
             detail="Tarefa não encontrada",
         )
     return board_id
+
+
+async def require_task_board_role(
+    session: AsyncSession,
+    task_id: uuid.UUID,
+    current_user: User,
+    allowed_roles: Sequence[BoardRole],
+) -> BoardRole:
+    """Papel no Quadro da Tarefa; sem acesso ao Quadro, a Tarefa não existe."""
+    board_id = await get_task_board_id(session, task_id)
+    user_role = await get_user_board_role(session, board_id, current_user)
+    if user_role is None:
+        raise NotFoundError("Tarefa não encontrada")
+    return _ensure_allowed_role(user_role, allowed_roles)
 
 
 def require_board_role(

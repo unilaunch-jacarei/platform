@@ -1,7 +1,7 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, Response, status
+from fastapi import APIRouter, Depends, Query, Request, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.database import get_db
@@ -10,6 +10,7 @@ from backend.domains.boards.dependencies import (
     get_column_board_id,
     get_task_board_id,
     require_board_role,
+    require_task_board_role,
     require_user_board_role,
 )
 from backend.domains.boards.manager import board_manager
@@ -29,7 +30,7 @@ from backend.domains.boards.schemas import (
     TaskAuditLogResponse,
     TaskCommentCreate,
     TaskCommentRead,
-    TaskCommentUpdate,
+    TaskCommentWrite,
     TaskCreate,
     TaskDetailRead,
     TaskRead,
@@ -37,6 +38,7 @@ from backend.domains.boards.schemas import (
 )
 from backend.domains.usuarios.auth import current_active_user, current_superuser
 from backend.domains.usuarios.models import User
+from backend.infra.limiter import get_user_or_client_address, limiter
 
 boards_router = APIRouter(prefix="/boards", tags=["boards"])
 
@@ -259,10 +261,9 @@ async def get_task(
     session: Annotated[AsyncSession, Depends(get_db)],
 ) -> TaskDetailRead:
     """Lê uma tarefa do quadro com coluna, responsável e datas."""
-    board_id = await get_task_board_id(session, task_id)
-    await require_user_board_role(
+    await require_task_board_role(
         session,
-        board_id,
+        task_id,
         current_user,
         [BoardRole.VIEWER, BoardRole.MEMBER, BoardRole.ADMIN, BoardRole.OWNER],
     )
@@ -279,8 +280,8 @@ async def update_task(
 ) -> TaskRead:
     """Atualiza dados de uma tarefa e registra auditoria das alterações."""
     board_id = await get_task_board_id(session, task_id)
-    await require_user_board_role(
-        session, board_id, current_user, [BoardRole.MEMBER, BoardRole.ADMIN, BoardRole.OWNER]
+    await require_task_board_role(
+        session, task_id, current_user, [BoardRole.MEMBER, BoardRole.ADMIN, BoardRole.OWNER]
     )
     if "assignee_id" in data.model_fields_set and data.assignee_id is not None:
         await ensure_assignable_user(session, board_id, data.assignee_id)
@@ -295,9 +296,8 @@ async def delete_task(
     session: Annotated[AsyncSession, Depends(get_db)],
 ) -> Response:
     """Remove uma tarefa do quadro registrando auditoria."""
-    board_id = await get_task_board_id(session, task_id)
-    await require_user_board_role(
-        session, board_id, current_user, [BoardRole.MEMBER, BoardRole.ADMIN, BoardRole.OWNER]
+    await require_task_board_role(
+        session, task_id, current_user, [BoardRole.MEMBER, BoardRole.ADMIN, BoardRole.OWNER]
     )
     await board_manager.delete_task(session, task_id, user_id=current_user.id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
@@ -306,15 +306,14 @@ async def delete_task(
 @boards_router.get("/tasks/{task_id}/audit", response_model=list[TaskAuditLogResponse])
 async def list_task_audit_logs(
     task_id: uuid.UUID,
-    _user: Annotated[User, Depends(current_active_user)],
+    current_user: Annotated[User, Depends(current_active_user)],
     session: Annotated[AsyncSession, Depends(get_db)],
 ) -> list[TaskAuditLogResponse]:
     """Lista o histórico imutável de alterações de uma tarefa."""
-    board_id = await get_task_board_id(session, task_id)
-    await require_user_board_role(
+    await require_task_board_role(
         session,
-        board_id,
-        _user,
+        task_id,
+        current_user,
         [BoardRole.VIEWER, BoardRole.MEMBER, BoardRole.ADMIN, BoardRole.OWNER],
     )
     logs = await board_manager.list_task_audit_logs(session, task_id)
@@ -330,10 +329,9 @@ async def list_task_activity(
     cursor: str | None = None,
 ) -> TaskActivityPage:
     """Lê a Atividade da tarefa unindo auditoria e Comentários, do mais recente ao mais antigo."""
-    board_id = await get_task_board_id(session, task_id)
-    await require_user_board_role(
+    await require_task_board_role(
         session,
-        board_id,
+        task_id,
         current_user,
         [BoardRole.VIEWER, BoardRole.MEMBER, BoardRole.ADMIN, BoardRole.OWNER],
     )
@@ -355,10 +353,9 @@ async def list_task_comments(
     session: Annotated[AsyncSession, Depends(get_db)],
 ) -> list[TaskCommentRead]:
     """Lista os comentários de uma tarefa em ordem cronológica."""
-    board_id = await get_task_board_id(session, task_id)
-    await require_user_board_role(
+    await require_task_board_role(
         session,
-        board_id,
+        task_id,
         current_user,
         [BoardRole.VIEWER, BoardRole.MEMBER, BoardRole.ADMIN, BoardRole.OWNER],
     )
@@ -371,16 +368,17 @@ async def list_task_comments(
     response_model=TaskCommentRead,
     status_code=status.HTTP_201_CREATED,
 )
+@limiter.limit("20/minute", key_func=get_user_or_client_address)
 async def create_task_comment(
+    request: Request,
     task_id: uuid.UUID,
     data: TaskCommentCreate,
     current_user: Annotated[User, Depends(current_active_user)],
     session: Annotated[AsyncSession, Depends(get_db)],
 ) -> TaskCommentRead:
     """Escreve um comentário de tarefa."""
-    board_id = await get_task_board_id(session, task_id)
-    await require_user_board_role(
-        session, board_id, current_user, [BoardRole.MEMBER, BoardRole.ADMIN, BoardRole.OWNER]
+    await require_task_board_role(
+        session, task_id, current_user, [BoardRole.MEMBER, BoardRole.ADMIN, BoardRole.OWNER]
     )
     comment = await board_manager.create_task_comment(
         session, task_id, data, author_id=current_user.id
@@ -392,17 +390,18 @@ async def create_task_comment(
     "/tasks/{task_id}/comments/{comment_id}",
     response_model=TaskCommentRead,
 )
+@limiter.limit("20/minute", key_func=get_user_or_client_address)
 async def update_task_comment(
+    request: Request,
     task_id: uuid.UUID,
     comment_id: uuid.UUID,
-    data: TaskCommentUpdate,
+    data: TaskCommentWrite,
     current_user: Annotated[User, Depends(current_active_user)],
     session: Annotated[AsyncSession, Depends(get_db)],
 ) -> TaskCommentRead:
     """Edita o comentário do próprio autor."""
-    board_id = await get_task_board_id(session, task_id)
-    await require_user_board_role(
-        session, board_id, current_user, [BoardRole.MEMBER, BoardRole.ADMIN, BoardRole.OWNER]
+    await require_task_board_role(
+        session, task_id, current_user, [BoardRole.MEMBER, BoardRole.ADMIN, BoardRole.OWNER]
     )
     comment = await board_manager.update_task_comment(
         session, task_id, comment_id, data, user_id=current_user.id
@@ -414,16 +413,17 @@ async def update_task_comment(
     "/tasks/{task_id}/comments/{comment_id}",
     status_code=status.HTTP_204_NO_CONTENT,
 )
+@limiter.limit("20/minute", key_func=get_user_or_client_address)
 async def delete_task_comment(
+    request: Request,
     task_id: uuid.UUID,
     comment_id: uuid.UUID,
     current_user: Annotated[User, Depends(current_active_user)],
     session: Annotated[AsyncSession, Depends(get_db)],
 ) -> Response:
     """Apaga um comentário: o autor apaga o próprio, `admin/owner` apaga qualquer um."""
-    board_id = await get_task_board_id(session, task_id)
-    role = await require_user_board_role(
-        session, board_id, current_user, [BoardRole.MEMBER, BoardRole.ADMIN, BoardRole.OWNER]
+    role = await require_task_board_role(
+        session, task_id, current_user, [BoardRole.MEMBER, BoardRole.ADMIN, BoardRole.OWNER]
     )
     await board_manager.delete_task_comment(
         session, task_id, comment_id, user_id=current_user.id, role=role

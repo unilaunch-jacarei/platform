@@ -1,4 +1,4 @@
-"""Mapa único de cada tipo de Notificação: grupo de preferência e caminho."""
+"""Mapa único de cada tipo de Notificação: grupo de preferência, caminho e descrição."""
 
 import uuid
 from dataclasses import dataclass
@@ -11,20 +11,41 @@ GrupoDePreferencia = Literal["interacoes", "badges", "tarefas"]
 
 @dataclass(frozen=True)
 class DefinicaoDeNotificacao:
+    """Descrição com ``{alvo}``: nome da conquista ou título da Tarefa."""
+
     grupo: GrupoDePreferencia
     caminho: str
+    descricao: str
 
 
 DEFINICOES: dict[NotificacaoTipo, DefinicaoDeNotificacao] = {
-    NotificacaoTipo.BADGE: DefinicaoDeNotificacao("badges", "/conquistas"),
-    NotificacaoTipo.COMMENT: DefinicaoDeNotificacao("interacoes", "/comunidade"),
-    NotificacaoTipo.REPLY: DefinicaoDeNotificacao("interacoes", "/comunidade"),
-    NotificacaoTipo.LIKE: DefinicaoDeNotificacao("interacoes", "/comunidade"),
-    NotificacaoTipo.TASK_ASSIGNED: DefinicaoDeNotificacao("tarefas", "/"),
-    NotificacaoTipo.TASK_COMPLETED: DefinicaoDeNotificacao("tarefas", "/"),
-    NotificacaoTipo.TASK_COMMENT: DefinicaoDeNotificacao("tarefas", "/"),
-    NotificacaoTipo.TASK_REPLY: DefinicaoDeNotificacao("tarefas", "/"),
-    NotificacaoTipo.TASK_MENTION: DefinicaoDeNotificacao("tarefas", "/"),
+    NotificacaoTipo.BADGE: DefinicaoDeNotificacao(
+        "badges", "/conquistas", "Você recebeu a conquista “{alvo}”."
+    ),
+    NotificacaoTipo.COMMENT: DefinicaoDeNotificacao(
+        "interacoes", "/comunidade", "Comentou na sua publicação."
+    ),
+    NotificacaoTipo.REPLY: DefinicaoDeNotificacao(
+        "interacoes", "/comunidade", "Respondeu ao seu comentário."
+    ),
+    NotificacaoTipo.LIKE: DefinicaoDeNotificacao(
+        "interacoes", "/comunidade", "Curtiu a sua publicação."
+    ),
+    NotificacaoTipo.TASK_ASSIGNED: DefinicaoDeNotificacao(
+        "tarefas", "/", "Atribuiu a tarefa “{alvo}” a você."
+    ),
+    NotificacaoTipo.TASK_COMPLETED: DefinicaoDeNotificacao(
+        "tarefas", "/", "Concluiu a tarefa “{alvo}”."
+    ),
+    NotificacaoTipo.TASK_COMMENT: DefinicaoDeNotificacao(
+        "tarefas", "/", "Comentou na tarefa “{alvo}”."
+    ),
+    NotificacaoTipo.TASK_REPLY: DefinicaoDeNotificacao(
+        "tarefas", "/", "Respondeu ao seu comentário na tarefa “{alvo}”."
+    ),
+    NotificacaoTipo.TASK_MENTION: DefinicaoDeNotificacao(
+        "tarefas", "/", "Mencionou você na tarefa “{alvo}”."
+    ),
 }
 
 _TIPOS_QUE_ABREM_A_TAREFA = frozenset(

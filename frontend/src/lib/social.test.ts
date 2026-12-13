@@ -176,6 +176,12 @@ describe('authorDisplayName', () => {
 	test('usa "Pessoa da comunidade" quando não há nome nem e-mail', () => {
 		expect(authorDisplayName({ id: '1', nome: '  ', email: '' })).toBe('Pessoa da comunidade');
 	});
+
+	test('aceita Nome nulo de membro do Quadro', () => {
+		expect(authorDisplayName({ id: '1', nome: null, email: 'ana@example.com' })).toBe(
+			'ana@example.com'
+		);
+	});
 });
 
 describe('authorInitial', () => {
@@ -189,6 +195,7 @@ describe('authorInitial', () => {
 
 	test('usa interrogação quando não há nome nem e-mail', () => {
 		expect(authorInitial({ id: '1', nome: '', email: '' })).toBe('?');
+		expect(authorInitial({ id: '1', nome: null, email: '' })).toBe('?');
 	});
 });
 

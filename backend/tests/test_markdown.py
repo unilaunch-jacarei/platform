@@ -1,5 +1,3 @@
-import pytest
-
 from backend.markdown import render_markdown
 
 
@@ -82,6 +80,9 @@ def test_texto_vazio_vira_none() -> None:
     assert render_markdown("   \n\n  ") is None
 
 
-def test_recusa_texto_acima_do_limite() -> None:
-    with pytest.raises(ValueError, match="20.000"):
-        render_markdown("a" * 20_001)
+def test_renderiza_texto_legado_acima_do_limite_de_escrita() -> None:
+    html = render_markdown("a" * 20_001)
+
+    assert html is not None
+    assert html.startswith("<p>")
+    assert len(html) >= 20_001

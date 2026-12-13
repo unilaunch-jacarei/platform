@@ -1,5 +1,7 @@
 import { expect, test } from 'bun:test';
 import {
+	deslocarEnquadramento,
+	ENQUADRAMENTO_PADRAO,
 	imagemDePerfilSrcset,
 	imagemDePerfilUrl,
 	lerValoresPerfil,
@@ -170,4 +172,83 @@ test('recorta o quadrado central de uma imagem em paisagem ou retrato', () => {
 	expect(recorteQuadrado(200, 200)).toEqual({ x: 0, y: 0, lado: 200 });
 	expect(recorteQuadrado(0, 100)).toEqual({ x: 0, y: 0, lado: 0 });
 	expect(recorteQuadrado(Number.NaN, 100)).toEqual({ x: 0, y: 0, lado: 0 });
+	expect(recorteQuadrado(300, 100)).toEqual(
+		recorteQuadrado(300, 100, ENQUADRAMENTO_PADRAO)
+	);
+});
+
+test('enquadra o recorte pelo zoom e pelo deslocamento', () => {
+	expect(recorteQuadrado(300, 100, { deslocamentoX: 1, deslocamentoY: 0, zoom: 1 })).toEqual({
+		x: 200,
+		y: 0,
+		lado: 100
+	});
+	expect(recorteQuadrado(300, 100, { deslocamentoX: -1, deslocamentoY: 0, zoom: 1 })).toEqual({
+		x: 0,
+		y: 0,
+		lado: 100
+	});
+	expect(recorteQuadrado(300, 100, { deslocamentoX: 0, deslocamentoY: 0, zoom: 2 })).toEqual({
+		x: 125,
+		y: 25,
+		lado: 50
+	});
+	expect(recorteQuadrado(200, 200, { deslocamentoX: 1, deslocamentoY: 1, zoom: 1 })).toEqual({
+		x: 0,
+		y: 0,
+		lado: 200
+	});
+	expect(recorteQuadrado(300, 100, { deslocamentoX: 5, deslocamentoY: 0, zoom: 1 })).toEqual(
+		recorteQuadrado(300, 100, { deslocamentoX: 1, deslocamentoY: 0, zoom: 1 })
+	);
+});
+
+test('ignora zoom e deslocamento fora da faixa', () => {
+	expect(
+		recorteQuadrado(300, 100, {
+			deslocamentoX: Number.NaN,
+			deslocamentoY: Number.NaN,
+			zoom: Number.NaN
+		})
+	).toEqual({ x: 100, y: 0, lado: 100 });
+	expect(recorteQuadrado(300, 100, { deslocamentoX: 0, deslocamentoY: 0, zoom: 0 })).toEqual({
+		x: 100,
+		y: 0,
+		lado: 100
+	});
+	expect(
+		recorteQuadrado(300, 100, { deslocamentoX: 0, deslocamentoY: 0, zoom: 1000 })
+	).toEqual({ x: 149, y: 49, lado: 1 });
+});
+
+test('arrasta o enquadramento em fração da prévia', () => {
+	expect(
+		deslocarEnquadramento({ deslocamentoX: 0, deslocamentoY: 0, zoom: 2 }, 50, 0, 100)
+	).toEqual({ deslocamentoX: 1, deslocamentoY: 0, zoom: 2 });
+
+	const movido = deslocarEnquadramento(
+		{ deslocamentoX: 0, deslocamentoY: 0, zoom: 2 },
+		-20,
+		10,
+		100
+	);
+	expect(movido.deslocamentoX).toBeCloseTo(-0.4);
+	expect(movido.deslocamentoY).toBeCloseTo(0.2);
+	expect(movido.zoom).toBe(2);
+
+	expect(
+		deslocarEnquadramento({ deslocamentoX: 0.9, deslocamentoY: -0.9, zoom: 2 }, 20, -20, 100)
+	).toEqual({ deslocamentoX: 1, deslocamentoY: -1, zoom: 2 });
+	expect(
+		deslocarEnquadramento({ deslocamentoX: 0, deslocamentoY: 0, zoom: 2 }, 10, 10, 0)
+	).toEqual({ deslocamentoX: 0, deslocamentoY: 0, zoom: 2 });
+});
+
+test('monta o srcset com as variantes úteis ao tamanho exibido', () => {
+	expect(imagemDePerfilSrcset('abc-123', 64)).toBe(
+		'/api/perfil/imagem/64?v=abc-123 64w, /api/perfil/imagem/128?v=abc-123 128w'
+	);
+	expect(imagemDePerfilSrcset('abc-123', 128)).toBe(
+		'/api/perfil/imagem/128?v=abc-123 128w, /api/perfil/imagem/512?v=abc-123 512w'
+	);
 });

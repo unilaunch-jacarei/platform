@@ -218,7 +218,7 @@ async def test_atividade_respeita_o_acesso_ao_quadro(activity_client: AsyncClien
     outsider_activity = await activity_client.get(
         f"{task_url}/activity", headers=headers(outsider_token)
     )
-    assert outsider_activity.status_code == 403
+    assert outsider_activity.status_code == 404
 
     missing_task = await activity_client.get(
         f"/api/v1/boards/tasks/{uuid.uuid4()}/activity", headers=owner_headers

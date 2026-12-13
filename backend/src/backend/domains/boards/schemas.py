@@ -8,7 +8,6 @@ from pydantic import (
     Field,
     ValidationInfo,
     field_validator,
-    model_validator,
 )
 
 from backend.domains.boards.mentions import mention_display_name
@@ -21,7 +20,7 @@ from backend.domains.boards.models import (
     TaskPriority,
 )
 from backend.domains.usuarios.models import User
-from backend.domains.usuarios.schemas import ImagemDePerfilRead, identidade_publica_do_usuario
+from backend.domains.usuarios.schemas import IdentidadePublicaRead
 from backend.markdown import MAX_MARKDOWN_LENGTH, render_markdown
 
 TASK_DESCRIPTION_TOO_LONG = "A descrição pode ter no máximo 20.000 caracteres."
@@ -36,6 +35,21 @@ TASK_REQUIRED_FIELD_MESSAGES = {
     "priority": "A prioridade da tarefa não pode ser removida.",
     "position": "A posição da tarefa não pode ser removida.",
 }
+
+
+def normalizar_descricao(value: str | None) -> str | None:
+    """Apara as pontas preservando as quebras de linha do markdown."""
+    if value is None or not isinstance(value, str):
+        return value
+    return value.strip()
+
+
+def recusar_descricao_longa(value: str | None) -> str | None:
+    """Recusa descrição acima do limite em vez de truncar markdown."""
+    if value is not None and len(value) > MAX_MARKDOWN_LENGTH:
+        raise ValueError(TASK_DESCRIPTION_TOO_LONG)
+    return value
+
 
 # --- Member Schemas ---
 
@@ -53,23 +67,8 @@ class BoardMemberUpdate(BaseModel):
     role: BoardRole
 
 
-class BoardMemberUserRead(BaseModel):
+class BoardMemberUserRead(IdentidadePublicaRead):
     """Informações resumidas do usuário ao retornar dados de membro."""
-
-    model_config = ConfigDict(from_attributes=True)
-
-    id: uuid.UUID
-    email: str
-    nome: str | None = None
-    imagem: ImagemDePerfilRead | None = None
-
-    @model_validator(mode="before")
-    @classmethod
-    def ler_imagem_do_usuario(cls, value: object) -> object:
-        """A versão da imagem vem do modelo de usuário, não de um campo da resposta."""
-        if isinstance(value, User):
-            return identidade_publica_do_usuario(value)
-        return value
 
 
 class BoardMemberRead(BaseModel):
@@ -105,20 +104,8 @@ class TaskCreate(BaseModel):
             return value
         return " ".join(value.split())
 
-    @field_validator("description", mode="before")
-    @classmethod
-    def normalize_description(cls, value: str | None) -> str | None:
-        if value is None or not isinstance(value, str):
-            return value
-        return value.strip()
-
-    @field_validator("description", mode="after")
-    @classmethod
-    def reject_long_description(cls, value: str | None) -> str | None:
-        """Recusa descrição acima do limite em vez de truncar markdown."""
-        if value is not None and len(value) > MAX_MARKDOWN_LENGTH:
-            raise ValueError(TASK_DESCRIPTION_TOO_LONG)
-        return value
+    _normalizar_descricao = field_validator("description", mode="before")(normalizar_descricao)
+    _recusar_descricao_longa = field_validator("description", mode="after")(recusar_descricao_longa)
 
 
 class TaskUpdate(BaseModel):
@@ -139,20 +126,8 @@ class TaskUpdate(BaseModel):
             return value
         return " ".join(value.split())
 
-    @field_validator("description", mode="before")
-    @classmethod
-    def normalize_description(cls, value: str | None) -> str | None:
-        if value is None or not isinstance(value, str):
-            return value
-        return value.strip()
-
-    @field_validator("description", mode="after")
-    @classmethod
-    def reject_long_description(cls, value: str | None) -> str | None:
-        """Recusa descrição acima do limite em vez de truncar markdown."""
-        if value is not None and len(value) > MAX_MARKDOWN_LENGTH:
-            raise ValueError(TASK_DESCRIPTION_TOO_LONG)
-        return value
+    _normalizar_descricao = field_validator("description", mode="before")(normalizar_descricao)
+    _recusar_descricao_longa = field_validator("description", mode="after")(recusar_descricao_longa)
 
     @field_validator("title", "column_id", "priority", "position", mode="after")
     @classmethod
@@ -232,10 +207,6 @@ class TaskCommentCreate(TaskCommentWrite):
     parent_id: uuid.UUID | None = None
 
 
-class TaskCommentUpdate(TaskCommentWrite):
-    pass
-
-
 class TaskCommentParentRead(BaseModel):
     """Comentário de topo respondido, com a identidade de quem escreveu."""
 
@@ -254,6 +225,7 @@ class TaskCommentRead(BaseModel):
     parent: TaskCommentParentRead | None = None
     content: str
     content_html: str | None = None
+    source: str | None = None
     author: BoardMemberUserRead | None = None
     mentions: list[BoardMemberUserRead] = Field(default_factory=list)
     is_own: bool = False
@@ -271,12 +243,11 @@ class TaskCommentRead(BaseModel):
         users = [
             mention.user if isinstance(mention, TaskCommentMention) else mention
             for mention in value
+            if isinstance(mention, (TaskCommentMention, User))
         ]
         return sorted(
             users,
-            key=lambda user: mention_display_name(
-                getattr(user, "nome", None), getattr(user, "email", "")
-            ).lower(),
+            key=lambda user: mention_display_name(user.nome, user.email).lower(),
         )
 
     @classmethod

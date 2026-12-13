@@ -213,70 +213,7 @@ async def notificar_tarefa_concluida(
     )
 
 
-async def notificar_comentario_de_tarefa(
-    session: AsyncSession,
-    *,
-    task_id: uuid.UUID,
-    board_id: uuid.UUID,
-    comment_id: uuid.UUID,
-    recipients: Iterable[uuid.UUID],
-    actor_id: uuid.UUID,
-) -> None:
-    """Notifica o responsável e o criador da Tarefa sobre um comentário de topo."""
-    await _notificar_conversa_de_tarefa(
-        session,
-        tipo=NotificacaoTipo.TASK_COMMENT,
-        task_id=task_id,
-        board_id=board_id,
-        comment_id=comment_id,
-        recipients=recipients,
-        actor_id=actor_id,
-    )
-
-
-async def notificar_resposta_de_tarefa(
-    session: AsyncSession,
-    *,
-    task_id: uuid.UUID,
-    board_id: uuid.UUID,
-    comment_id: uuid.UUID,
-    recipients: Iterable[uuid.UUID],
-    actor_id: uuid.UUID,
-) -> None:
-    """Notifica o autor do Comentário de tarefa respondido."""
-    await _notificar_conversa_de_tarefa(
-        session,
-        tipo=NotificacaoTipo.TASK_REPLY,
-        task_id=task_id,
-        board_id=board_id,
-        comment_id=comment_id,
-        recipients=recipients,
-        actor_id=actor_id,
-    )
-
-
-async def notificar_mencao_de_tarefa(
-    session: AsyncSession,
-    *,
-    task_id: uuid.UUID,
-    board_id: uuid.UUID,
-    comment_id: uuid.UUID,
-    recipients: Iterable[uuid.UUID],
-    actor_id: uuid.UUID,
-) -> None:
-    """Notifica as pessoas mencionadas no Comentário de tarefa."""
-    await _notificar_conversa_de_tarefa(
-        session,
-        tipo=NotificacaoTipo.TASK_MENTION,
-        task_id=task_id,
-        board_id=board_id,
-        comment_id=comment_id,
-        recipients=recipients,
-        actor_id=actor_id,
-    )
-
-
-async def _notificar_conversa_de_tarefa(
+async def notificar_conversa_de_tarefa(
     session: AsyncSession,
     *,
     tipo: NotificacaoTipo,
@@ -286,6 +223,7 @@ async def _notificar_conversa_de_tarefa(
     recipients: Iterable[uuid.UUID],
     actor_id: uuid.UUID,
 ) -> None:
+    """Notifica os destinatários de um Comentário de tarefa no tipo já resolvido."""
     await _notificar_varios(
         session,
         recipients=recipients,

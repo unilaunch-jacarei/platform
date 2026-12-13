@@ -3,6 +3,7 @@ from __future__ import annotations
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from typing import Literal
 
 from sqlalchemy import delete, select, tuple_, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -34,15 +35,13 @@ from backend.domains.boards.schemas import (
     BoardMemberUpdate,
     BoardUpdate,
     TaskCommentCreate,
-    TaskCommentUpdate,
+    TaskCommentWrite,
     TaskCreate,
     TaskUpdate,
 )
 from backend.domains.notificacoes.models import NotificacaoTipo
 from backend.domains.notificacoes.service import (
-    notificar_comentario_de_tarefa,
-    notificar_mencao_de_tarefa,
-    notificar_resposta_de_tarefa,
+    notificar_conversa_de_tarefa,
     notificar_tarefa_atribuida,
     notificar_tarefa_concluida,
 )
@@ -91,7 +90,7 @@ class TaskActivityEntry:
     """Item da Atividade da tarefa: uma mudança de auditoria ou um Comentário de tarefa."""
 
     id: uuid.UUID
-    kind: str
+    kind: Literal["change", "comment"]
     created_at: datetime
     description: str
     actor: User | None
@@ -678,7 +677,7 @@ class BoardManager:
         session: AsyncSession,
         task_id: uuid.UUID,
         comment_id: uuid.UUID,
-        data: TaskCommentUpdate,
+        data: TaskCommentWrite,
         user_id: uuid.UUID,
     ) -> TaskComment:
         """Edita o comentário do próprio Autor e registra o instante da edição."""
@@ -785,14 +784,10 @@ class BoardManager:
         for user_id, tipo in destinatarios.items():
             por_tipo.setdefault(tipo, []).append(user_id)
 
-        envios = {
-            NotificacaoTipo.TASK_MENTION: notificar_mencao_de_tarefa,
-            NotificacaoTipo.TASK_REPLY: notificar_resposta_de_tarefa,
-            NotificacaoTipo.TASK_COMMENT: notificar_comentario_de_tarefa,
-        }
         for tipo, recipients in por_tipo.items():
-            await envios[tipo](
+            await notificar_conversa_de_tarefa(
                 session,
+                tipo=tipo,
                 task_id=comment.task_id,
                 board_id=board_id,
                 comment_id=comment.id,

@@ -1,6 +1,6 @@
 import type { BadgeTier } from './badges.ts';
 import { formatarDataHoraSaoPaulo, partesDaDuracao } from './formato.ts';
-import { asCount, asRecord } from './json.ts';
+import { asCount, asDate, asRecord, asText } from './json.ts';
 
 export type DashboardSummary = {
 	hours_total_seconds: number;
@@ -48,15 +48,6 @@ export type Dashboard = {
 
 const ACTIVITY_KINDS: readonly RecentActivityKind[] = ['task', 'badge', 'publication'];
 const BADGE_TIERS: readonly BadgeTier[] = ['common', 'rare', 'legendary'];
-
-function asText(value: unknown): string | null {
-	return typeof value === 'string' && value.trim() !== '' ? value : null;
-}
-
-function asDate(value: unknown): string | null {
-	if (typeof value !== 'string') return null;
-	return Number.isNaN(new Date(value).getTime()) ? null : value;
-}
 
 function asIsoDay(value: unknown): string | null {
 	if (typeof value !== 'string') return null;

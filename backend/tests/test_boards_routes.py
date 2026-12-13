@@ -438,14 +438,14 @@ async def test_task_authorization_allows_viewing_audit_but_not_mutations(board_c
 
     assert (
         await board_client.get(f"/api/v1/boards/tasks/{task_id}/audit", headers=outsider_headers)
-    ).status_code == 403
+    ).status_code == 404
     assert (
         await board_client.patch(
             f"/api/v1/boards/tasks/{task_id}",
             headers=outsider_headers,
             json={"title": "Outsider edit"},
         )
-    ).status_code == 403
+    ).status_code == 404
 
 
 @pytest.mark.asyncio
@@ -632,7 +632,7 @@ async def test_task_detail_route_requires_board_access(board_client: AsyncClient
     assert viewer_response.status_code == 200
     assert viewer_response.json()["title"] == "Leitura liberada"
 
-    assert (await board_client.get(detail_url, headers=outsider_headers)).status_code == 403
+    assert (await board_client.get(detail_url, headers=outsider_headers)).status_code == 404
     assert (
         await board_client.get(f"/api/v1/boards/tasks/{uuid.uuid4()}", headers=owner_headers)
     ).status_code == 404
@@ -844,9 +844,8 @@ def test_task_description_normalizer_preserves_line_breaks():
     updated = TaskUpdate(description="  citação\n\n> combinado  ")
     assert updated.description == "citação\n\n> combinado"
 
-    assert TaskUpdate.normalize_description(None) is None
-    assert TaskUpdate.normalize_description(42) == 42
-    assert TaskCreate.normalize_description("   ") == ""
+    assert TaskUpdate(description=None).description is None
+    assert TaskCreate(column_id=uuid.uuid4(), title="Vazia", description="   ").description == ""
 
 
 @pytest.mark.asyncio
@@ -933,6 +932,37 @@ async def test_task_description_refuses_more_than_20000_characters(board_client:
     )
     assert rejected_patch.status_code == 422, rejected_patch.text
     assert "20.000 caracteres" in rejected_patch.text
+
+
+@pytest.mark.asyncio
+async def test_descricao_legada_acima_do_limite_continua_legivel(board_client: AsyncClient):
+    from backend.domains.boards.models import Task
+
+    token = await register_user_token(board_client, "legacy-owner@example.com")
+    headers = {"Authorization": f"Bearer {token}"}
+
+    board = await board_client.post(
+        "/api/v1/boards", headers=headers, json={"title": "Descrição legada"}
+    )
+    assert board.status_code == 201
+    column_id = board.json()["columns"][0]["id"]
+    created = await board_client.post(
+        "/api/v1/boards/tasks",
+        headers=headers,
+        json={"column_id": column_id, "title": "Antes do limite"},
+    )
+    assert created.status_code == 201, created.text
+
+    async with board_client.board_session_factory() as session:
+        task = await session.get(Task, uuid.UUID(created.json()["id"]))
+        task.description = "**antiga** " + "a" * 20_001
+        await session.commit()
+
+    response = await board_client.get(
+        f"/api/v1/boards/tasks/{created.json()['id']}", headers=headers
+    )
+    assert response.status_code == 200, response.text
+    assert "<strong>antiga</strong>" in response.json()["description_html"]
 
 
 @pytest.mark.asyncio

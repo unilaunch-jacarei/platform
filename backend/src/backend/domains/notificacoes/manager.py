@@ -18,7 +18,7 @@ from backend.domains.notificacoes.schemas import (
     NotificacaoPage,
     NotificacaoRead,
 )
-from backend.domains.notificacoes.tipos import caminho_da_notificacao
+from backend.domains.notificacoes.tipos import DEFINICOES, caminho_da_notificacao
 from backend.domains.social.models import Post, PostVisibility
 from backend.domains.usuarios.models import User
 from backend.error import NotFoundError
@@ -220,25 +220,12 @@ class NotificacaoManager:
         badge_names: dict[uuid.UUID, str],
         task_titles: dict[uuid.UUID, str],
     ) -> str:
-        if tipo == NotificacaoTipo.BADGE:
-            nome = badge_names.get(notificacao.event_id, "conquista")
-            return f"Você recebeu a conquista “{nome}”."
-        if tipo == NotificacaoTipo.COMMENT:
-            return "Comentou na sua publicação."
-        if tipo == NotificacaoTipo.REPLY:
-            return "Respondeu ao seu comentário."
-        if tipo == NotificacaoTipo.LIKE:
-            return "Curtiu a sua publicação."
-        titulo = task_titles.get(notificacao.task_id, "tarefa")
-        if tipo == NotificacaoTipo.TASK_ASSIGNED:
-            return f"Atribuiu a tarefa “{titulo}” a você."
-        if tipo == NotificacaoTipo.TASK_COMPLETED:
-            return f"Concluiu a tarefa “{titulo}”."
-        if tipo == NotificacaoTipo.TASK_COMMENT:
-            return f"Comentou na tarefa “{titulo}”."
-        if tipo == NotificacaoTipo.TASK_REPLY:
-            return f"Respondeu ao seu comentário na tarefa “{titulo}”."
-        return f"Mencionou você na tarefa “{titulo}”."
+        alvo = (
+            badge_names.get(notificacao.event_id, "conquista")
+            if tipo == NotificacaoTipo.BADGE
+            else task_titles.get(notificacao.task_id, "tarefa")
+        )
+        return DEFINICOES[tipo].descricao.format(alvo=alvo)
 
 
 notificacao_manager = NotificacaoManager()

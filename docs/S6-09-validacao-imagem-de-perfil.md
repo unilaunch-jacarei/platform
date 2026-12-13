@@ -21,22 +21,28 @@ percebido e os estados visuais.
 
 1. Entre e abra `/perfil`. Esperado: seção “Sua foto” com a moldura quadrada
    exibindo a inicial do Nome e o botão “Enviar foto”.
-2. Escolha o JPEG em paisagem. Esperado: a moldura troca para a prévia do
-   recorte quadrado central, com o selo “Prévia do recorte”, o nome do arquivo e
-   os botões “Salvar foto” e “Cancelar”. Evidência: captura da seção.
-3. Clique em “Cancelar”. Esperado: a moldura volta à inicial e o seletor de
-   arquivo fica limpo.
-4. Repita a escolha e clique em “Salvar foto”. Esperado: mensagem “Foto
-   atualizada”, a cabeça do Perfil e a moldura mostram a foto (variante 512) e o
-   botão passa a “Trocar foto”. Evidência: capturas antes/depois.
-5. Recarregue sem cache limpo. Esperado: a foto vem da rota autenticada do BFF
+2. Escolha o JPEG em paisagem. Esperado: a moldura cresce e mostra a prévia do
+   recorte quadrado, com o selo “Prévia do recorte”, o nome do arquivo, o
+   controle “Zoom”, os botões de mover o enquadramento e os botões “Salvar foto”
+   e “Cancelar”. Evidência: captura da seção.
+3. Arraste a foto dentro da moldura para as laterais, aumente o “Zoom” e use os
+   botões de mover. Esperado: a prévia acompanha o enquadramento e mantém o
+   quadrado; “Centralizar” volta ao centro com zoom 1.
+4. Clique em “Cancelar”. Esperado: a moldura volta ao tamanho e à inicial, e o
+   seletor de arquivo fica limpo.
+5. Repita a escolha, escolha um enquadramento e clique em “Salvar foto”.
+   Esperado: o envio leva o recorte já feito no navegador, a mensagem “Foto
+   atualizada” aparece, a cabeça do Perfil e a moldura mostram a foto (variante
+   512) e o botão passa a “Trocar foto”. Evidência: capturas antes/depois.
+6. Recarregue sem cache limpo. Esperado: a foto vem da rota autenticada do BFF
    com `Cache-Control: private` e `ETag` (aba Network) e a segunda visita recebe
    `304`.
 
 ### 2. Trocar e remover
 
 1. Clique em “Trocar foto” e envie o PNG em retrato. Esperado: o recorte continua
-   quadrado e centralizado; a foto anterior é substituída.
+   quadrado, agora com o enquadramento que você escolher; a foto anterior é
+   substituída.
 2. Clique em “Remover foto”. Esperado: primeiro aparece a confirmação “Remover a
    foto e voltar à inicial?”; “Manter foto” desfaz a intenção.
 3. Confirme com “Sim, remover”. Esperado: mensagem de sucesso, a moldura e a
@@ -55,19 +61,20 @@ percebido e os estados visuais.
 
 1. Escolha um GIF. Esperado: “Envie uma imagem JPEG, PNG ou WebP.” antes de
    qualquer envio; a moldura não muda.
-2. Escolha um arquivo de texto renomeado para `.png`. Esperado: o backend recusa
-   com “Não foi possível ler a imagem…” e a prévia continua visível para nova
-   tentativa.
+2. Escolha um arquivo de texto renomeado para `.png`. Esperado: o navegador
+   recusa antes do envio com “Não foi possível ler a imagem. Envie outro
+   arquivo.” e a moldura volta ao estado anterior.
 3. Escolha uma imagem acima de 2 MB. Esperado: “A imagem deve ter no máximo
    2 MB.”, sem chamada ao backend.
 4. Com o backend parado, tente salvar. Esperado: “O serviço do Perfil está
-   indisponível. Tente novamente em instantes.”, sem perder a prévia.
+   indisponível. Tente novamente em instantes.”, sem perder o enquadramento.
 
 ### 5. Teclado, leitor de tela e temas
 
 1. Percorra a seção apenas com Tab. Esperado: o seletor de arquivo recebe foco
-   visível, “Salvar foto”, “Cancelar” e “Remover foto” também; a confirmação
-   anuncia o texto antes dos botões.
+   visível, o “Zoom”, os botões de mover, “Centralizar”, “Salvar foto”,
+   “Cancelar” e “Remover foto” também; a confirmação anuncia o texto antes dos
+   botões.
 2. Com o leitor de tela, confirme que “Sua foto”, o estado (“Foto atual”, “Você
    ainda não enviou uma foto”, “Prévia de …”) e as mensagens de erro são
    anunciados (`role="alert"`/`aria-live`).
@@ -86,8 +93,10 @@ conversa, a variante carregada e a decoratividade.
 2. Abra os comentários e comente com outra conta que também tem foto. Esperado: o
    **Comentário** e a **Resposta** mostram a foto de cada **Autor**.
 3. Na aba Network, confira a variante entregue por `/api/perfil/imagem/{tamanho}?v=…`:
-   64 para o card, 128 para o comentário e 64 para a **Resposta**. Esperado: as
-   URLs mudam quando a pessoa troca a foto, e o `ETag` invalida o cache antigo.
+   64 para o card, 128 para o comentário e 64 para a **Resposta**. O `srcset` só
+   oferece 64/128 no card e na **Resposta** e 128/512 no comentário, então em tela
+   de 64 px a variante de 512 nem é pedida. Esperado: as URLs mudam quando a
+   pessoa troca a foto, e o `ETag` invalida o cache antigo.
 4. Remova a foto de um dos autores e recarregue o feed. Esperado: o card e a
    conversa voltam à inicial do **Nome**; com **Nome** e e-mail vazios, aparece `?`.
 5. Com o leitor de tela, confirme que a foto é decorativa (o **Nome** é anunciado

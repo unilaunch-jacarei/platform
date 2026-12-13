@@ -66,11 +66,7 @@
 	const mentionOptions = $derived<MentionOption[]>(
 		boardMembers.map((member) => ({
 			id: member.user_id,
-			name: authorDisplayName({
-				id: member.user_id,
-				nome: member.nome ?? '',
-				email: member.email
-			})
+			name: authorDisplayName(member)
 		}))
 	);
 	const suggestions = $derived(
@@ -286,6 +282,9 @@
 			</span>
 			{#if comment.is_own}
 				<OwnBadge />
+			{/if}
+			{#if comment.source}
+				<span class="agent-badge" title={`Origem: ${comment.source}`}>via agente</span>
 			{/if}
 			<time
 				class="comment-time"
@@ -697,6 +696,15 @@
 		flex-wrap: wrap;
 		align-items: center;
 		gap: 0.3rem 0.45rem;
+	}
+
+	.agent-badge {
+		border: 1px solid var(--border-strong);
+		border-radius: 2rem;
+		padding: 0 0.4rem;
+		color: var(--muted-foreground);
+		font: 600 0.62rem var(--app-font-display);
+		letter-spacing: 0.02em;
 	}
 
 	.comment-author {

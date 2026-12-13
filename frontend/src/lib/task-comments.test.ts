@@ -81,6 +81,13 @@ describe('parseTaskComment', () => {
 		expect(parseTaskCommentList({ items: [] })).toEqual([]);
 	});
 
+	test('lê a origem do comentário criado por agente', () => {
+		expect(parseTaskComment(payload)?.source).toBeNull();
+		expect(parseTaskComment({ ...payload, source: 'OpenCode' })?.source).toBe('OpenCode');
+		expect(parseTaskComment({ ...payload, source: '   ' })?.source).toBeNull();
+		expect(parseTaskComment({ ...payload, source: 42 })?.source).toBeNull();
+	});
+
 	test('lê a versão da imagem do autor, com presença, ausência e payload malformado', () => {
 		const comImagem = parseTaskComment({
 			...payload,

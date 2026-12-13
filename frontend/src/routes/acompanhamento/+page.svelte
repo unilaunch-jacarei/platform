@@ -6,6 +6,7 @@
 		screenshotContentUrl,
 		type ScreenshotItem
 	} from '#lib/screenshots.ts';
+	import { authorDisplayName } from '#lib/social.ts';
 
 	let { data }: { data: PageData } = $props();
 	let activeScreenshot = $state<ScreenshotItem | null>(null);
@@ -107,7 +108,7 @@
 									{/if}
 									{#if task.assignee}
 										<span class="tag assignee">
-											◉ {task.assignee.nome || task.assignee.email}
+											◉ {authorDisplayName(task.assignee)}
 										</span>
 									{:else if task.taskId}
 										<span class="tag">Sem responsável</span>
@@ -140,7 +141,7 @@
 										/>
 										<span class="capture-footer">
 											<span>{formatCapturedAt(screenshot.capturedAt)}</span>
-											<span>{screenshot.user.nome || screenshot.user.email}</span>
+											<span>{authorDisplayName(screenshot.user)}</span>
 										</span>
 									</button>
 								</li>

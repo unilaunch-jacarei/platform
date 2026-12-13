@@ -1,4 +1,4 @@
-import { asRecord } from '#lib/json.ts';
+import { validationMessage } from '#lib/json.ts';
 import {
 	parseTaskDetail,
 	parseTaskMutation,
@@ -23,21 +23,6 @@ export async function fetchTaskDetail(taskId: string): Promise<TaskDetail | null
 export type TaskSaveResult =
 	| { ok: true; task: TaskMutation }
 	| { ok: false; error: string };
-
-function validationMessage(payload: unknown): string | null {
-	const body = asRecord(payload);
-	if (!body) return null;
-	if (typeof body.error === 'string') return body.error;
-	if (typeof body.detail === 'string') return body.detail;
-	if (!Array.isArray(body.detail)) return null;
-
-	const messages = body.detail.flatMap((item) => {
-		const entry = asRecord(item);
-		if (!entry || typeof entry.msg !== 'string') return [];
-		return [entry.msg.replace(/^Value error, /, '')];
-	});
-	return messages.length ? messages.join(' ') : null;
-}
 
 async function saveErrorMessage(response: Response): Promise<string> {
 	if (response.status === 401) {
