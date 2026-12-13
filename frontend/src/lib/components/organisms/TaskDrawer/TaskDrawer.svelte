@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
 	import Markdown from '#lib/components/atoms/Markdown/Markdown.svelte';
+	import TaskConversation from '#lib/components/organisms/TaskConversation/TaskConversation.svelte';
 	import type { HomeColumn, HomeMember, HomePriority } from '#lib/boards.ts';
 	import { fetchMarkdownPreview } from '#lib/markdown.ts';
 	import { authorDisplayName, authorInitial } from '#lib/social.ts';
@@ -26,6 +27,7 @@
 		columns,
 		members,
 		canEdit,
+		canModerate,
 		onClose,
 		onSaved
 	}: {
@@ -33,6 +35,7 @@
 		columns: HomeColumn[];
 		members: HomeMember[];
 		canEdit: boolean;
+		canModerate: boolean;
 		onClose: () => void;
 		onSaved: (task: TaskMutation) => void;
 	} = $props();
@@ -469,6 +472,8 @@
 						<span>Criada em {formatTaskDate(detail.created_at) ?? 'data desconhecida'}</span>
 						<span>Atualizada em {formatTaskDate(detail.updated_at) ?? 'data desconhecida'}</span>
 					</footer>
+
+					<TaskConversation taskId={detail.id} canWrite={canEdit} {canModerate} />
 				{/if}
 			{/if}
 		</div>

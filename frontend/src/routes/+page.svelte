@@ -376,6 +376,7 @@
 		{columns}
 		{members}
 		canEdit={canEditTasks}
+		canModerate={currentRole === 'owner' || currentRole === 'admin'}
 		onClose={closeTask}
 		onSaved={reflectTaskChange}
 	/>
