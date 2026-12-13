@@ -1,5 +1,10 @@
 import { describe, expect, test } from 'bun:test';
-import { formatTaskDate, formatTaskDateTime, parseTaskDetail } from './task-detail';
+import {
+	formatTaskDate,
+	formatTaskDateTime,
+	parseTaskDetail,
+	parseTaskMutation
+} from './task-detail';
 
 const payload = {
 	id: 'task-1',
@@ -81,8 +86,46 @@ describe('parseTaskDetail', () => {
 	});
 });
 
-describe('datas do detalhe', () => {
-	test('formata o dia com ano para prazo e conclusão', () => {
+describe('parseTaskMutation', () => {
+	test('lê a tarefa devolvida pelo PATCH', () => {
+		const task = parseTaskMutation({
+			...payload,
+			column_id: 'column-backlog',
+			assignee_id: null,
+			assignee: undefined
+		});
+
+		expect(task?.id).toBe('task-1');
+		expect(task?.column_id).toBe('column-backlog');
+		expect(task?.title).toBe('Entregar o detalhe');
+		expect(task?.priority).toBe('urgent');
+		expect(task?.assignee_id).toBeNull();
+		expect(task?.position).toBe(2);
+		expect(task?.completed_at).toBe('2026-12-13T15:40:00');
+	});
+
+	test('descarta resposta sem identificador, coluna ou título', () => {
+		expect(parseTaskMutation(null)).toBeNull();
+		expect(parseTaskMutation({ ...payload, id: undefined })).toBeNull();
+		expect(parseTaskMutation({ ...payload, column_id: undefined })).toBeNull();
+		expect(parseTaskMutation({ ...payload, title: 42 })).toBeNull();
+	});
+
+	test('normaliza prioridade e datas inválidas', () => {
+		const task = parseTaskMutation({
+			...payload,
+			priority: 'super_urgente',
+			due_date: 'ontem',
+			updated_at: 12
+		});
+
+		expect(task?.priority).toBe('medium');
+		expect(task?.due_date).toBeNull();
+		expect(task?.updated_at).toBeNull();
+	});
+});
+
+describe('datas do detalhe', () => {	test('formata o dia com ano para prazo e conclusão', () => {
 		expect(formatTaskDate('2026-12-20T12:00:00')).toBe('20/12/2026');
 		expect(formatTaskDate('2026-01-05T23:30:00')).toBe('05/01/2026');
 	});

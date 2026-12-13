@@ -17,3 +17,17 @@ export const GET: RequestHandler = async ({ params, locals, request, getClientAd
 		clientIpHeaders(getClientAddress(), INTERNAL_SECRET)
 	);
 };
+
+export const PATCH: RequestHandler = async ({ params, locals, request, getClientAddress }) => {
+	if (!isUuid(params.id)) {
+		return Response.json({ error: 'tarefa inválida' }, { status: 404 });
+	}
+
+	return forwardJson(
+		locals.token,
+		`/api/v1/boards/tasks/${params.id}`,
+		request,
+		backendFetch,
+		clientIpHeaders(getClientAddress(), INTERNAL_SECRET)
+	);
+};

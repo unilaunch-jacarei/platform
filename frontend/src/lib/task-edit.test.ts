@@ -1,0 +1,211 @@
+import { describe, expect, test } from 'bun:test';
+import type { HomeColumn } from './boards.ts';
+import type { TaskDetail, TaskMutation } from './task-detail.ts';
+import {
+	applyTaskChange,
+	taskFormFromDetail,
+	taskPatchFromForm,
+	validateTaskForm
+} from './task-edit.ts';
+
+const detail: TaskDetail = {
+	id: 'task-1',
+	title: 'Entregar o detalhe',
+	description: 'Abrir o cartão e ler.',
+	column: { id: 'column-backlog', name: 'A Fazer', status: 'backlog' },
+	assignee: { id: 'user-1', nome: 'Ana', email: 'ana@example.com' },
+	priority: 'high',
+	due_date: '2026-12-20T12:00:00',
+	position: 1,
+	created_at: '2026-12-01T09:00:00',
+	updated_at: '2026-12-01T09:00:00',
+	completed_at: null
+};
+
+function columnsFixture(): HomeColumn[] {
+	return [
+		{
+			id: 'column-backlog',
+			name: 'A Fazer',
+			status: 'backlog',
+			position: 0,
+			tasks: [
+				{
+					id: 'task-1',
+					column_id: 'column-backlog',
+					title: 'Entregar o detalhe',
+					description: 'Abrir o cartão e ler.',
+					assignee_id: 'user-1',
+					priority: 'high',
+					due_date: '2026-12-20T12:00:00',
+					position: 1
+				},
+				{
+					id: 'task-2',
+					column_id: 'column-backlog',
+					title: 'Outra tarefa',
+					description: null,
+					assignee_id: null,
+					priority: 'low',
+					due_date: null,
+					position: 0
+				}
+			]
+		},
+		{
+			id: 'column-done',
+			name: 'Concluído',
+			status: 'done',
+			position: 1,
+			tasks: []
+		}
+	];
+}
+
+function mutation(overrides: Partial<TaskMutation> = {}): TaskMutation {
+	return {
+		id: 'task-1',
+		column_id: 'column-done',
+		title: 'Entregar o detalhe revisado',
+		description: null,
+		assignee_id: null,
+		priority: 'urgent',
+		due_date: null,
+		position: 1,
+		created_at: '2026-12-01T09:00:00',
+		updated_at: '2026-12-13T10:00:00',
+		completed_at: '2026-12-13T10:00:00',
+		...overrides
+	};
+}
+
+describe('taskFormFromDetail', () => {
+	test('leva o detalhe para o formulário com prazo no formato do campo de data', () => {
+		expect(taskFormFromDetail(detail)).toEqual({
+			title: 'Entregar o detalhe',
+			description: 'Abrir o cartão e ler.',
+			assignee_id: 'user-1',
+			priority: 'high',
+			due_date: '2026-12-20',
+			column_id: 'column-backlog'
+		});
+	});
+
+	test('normaliza campos opcionais ausentes', () => {
+		const form = taskFormFromDetail({ ...detail, description: null, assignee: null, due_date: null });
+
+		expect(form.description).toBe('');
+		expect(form.assignee_id).toBe('');
+		expect(form.due_date).toBe('');
+	});
+});
+
+describe('validateTaskForm', () => {
+	const valid = {
+		title: 'Plano revisado',
+		description: 'Texto novo',
+		assignee_id: '',
+		priority: 'medium' as const,
+		due_date: '2026-12-20',
+		column_id: 'column-backlog'
+	};
+
+	test('aceita um formulário completo', () => {
+		expect(validateTaskForm(valid)).toEqual({});
+	});
+
+	test('exige título e coluna', () => {
+		const errors = validateTaskForm({ ...valid, title: '   ', column_id: '' });
+
+		expect(errors.title).toBe('Informe um título para a tarefa.');
+		expect(errors.column_id).toBe('Selecione uma coluna para a tarefa.');
+	});
+
+	test('limita o tamanho do título e da descrição', () => {
+		const errors = validateTaskForm({
+			...valid,
+			title: 'a'.repeat(256),
+			description: 'b'.repeat(20001)
+		});
+
+		expect(errors.title).toBe('O título pode ter no máximo 255 caracteres.');
+		expect(errors.description).toBe('A descrição pode ter no máximo 20.000 caracteres.');
+	});
+
+	test('recusa prazo fora do calendário', () => {
+		expect(validateTaskForm({ ...valid, due_date: '2026-13-40' }).due_date).toBe(
+			'Informe um prazo válido.'
+		);
+		expect(validateTaskForm({ ...valid, due_date: '' }).due_date).toBeUndefined();
+	});
+});
+
+describe('taskPatchFromForm', () => {
+	test('apara texto e transforma campo vazio em nulo', () => {
+		expect(
+			taskPatchFromForm({
+				title: '  Plano revisado  ',
+				description: '   ',
+				assignee_id: '',
+				priority: 'urgent',
+				due_date: '',
+				column_id: 'column-done'
+			})
+		).toEqual({
+			title: 'Plano revisado',
+			description: null,
+			assignee_id: null,
+			priority: 'urgent',
+			due_date: null,
+			column_id: 'column-done'
+		});
+	});
+
+	test('envia o prazo como instante do dia escolhido', () => {
+		expect(
+			taskPatchFromForm({
+				title: 'Plano',
+				description: 'Texto',
+				assignee_id: 'user-1',
+				priority: 'medium',
+				due_date: '2026-12-20',
+				column_id: 'column-done'
+			}).due_date
+		).toBe('2026-12-20T12:00:00.000Z');
+	});
+});
+
+describe('applyTaskChange', () => {
+	test('move a tarefa para a coluna de destino e aplica os campos', () => {
+		const columns = applyTaskChange(columnsFixture(), mutation());
+
+		const backlog = columns.find((column) => column.id === 'column-backlog');
+		const done = columns.find((column) => column.id === 'column-done');
+
+		expect(backlog?.tasks.map((task) => task.id)).toEqual(['task-2']);
+		expect(done?.tasks.map((task) => task.id)).toEqual(['task-1']);
+		expect(done?.tasks[0]).toMatchObject({
+			title: 'Entregar o detalhe revisado',
+			description: null,
+			assignee_id: null,
+			priority: 'urgent',
+			due_date: null,
+			column_id: 'column-done'
+		});
+	});
+
+	test('atualiza os campos mantendo a tarefa na mesma coluna', () => {
+		const columns = applyTaskChange(columnsFixture(), mutation({ column_id: 'column-backlog' }));
+
+		expect(columns[0].tasks.map((task) => task.id)).toEqual(['task-2', 'task-1']);
+		expect(columns[0].tasks[1].title).toBe('Entregar o detalhe revisado');
+	});
+
+	test('ignora uma coluna de destino desconhecida', () => {
+		const original = columnsFixture();
+
+		expect(applyTaskChange(original, mutation({ column_id: 'coluna-fantasma' }))).toEqual(
+			original
+		);
+	});
+});

@@ -1,9 +1,15 @@
 <script lang="ts">
 	import { enhance, type SubmitFunction } from '$app/forms';
-	import { boardProgress, type HomePriority as Priority } from '#lib/boards.ts';
+	import {
+		boardProgress,
+		type HomeBoard,
+		type HomePriority as Priority
+	} from '#lib/boards.ts';
 	import TaskDrawer from '#lib/components/organisms/TaskDrawer/TaskDrawer.svelte';
 	import { formatHours } from '#lib/hours.ts';
-	import { tick } from 'svelte';
+	import { applyTaskChange } from '#lib/task-edit.ts';
+	import type { TaskMutation } from '#lib/task-detail.ts';
+	import { tick, untrack } from 'svelte';
 	import type { ActionData, PageData } from './$types';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
@@ -22,7 +28,10 @@
 		{ value: 'urgent', label: 'Urgente' }
 	];
 
-	let board = $derived(data.board);
+	let board = $state<HomeBoard | null>(untrack(() => data.board));
+	$effect(() => {
+		board = data.board;
+	});
 	let columns = $derived(board?.columns ?? []);
 	let members = $derived(
 		(board?.members ?? []).filter((member) => member.role !== 'viewer')
@@ -144,6 +153,11 @@
 		await tick();
 		if (!taskId) return;
 		document.querySelector<HTMLElement>(`[data-task-open="${taskId}"]`)?.focus();
+	}
+
+	function reflectTaskChange(task: TaskMutation) {
+		if (!board) return;
+		board = { ...board, columns: applyTaskChange(board.columns, task) };
 	}
 </script>
 
@@ -357,7 +371,14 @@
 </main>
 
 {#if openTaskId}
-	<TaskDrawer taskId={openTaskId} onClose={closeTask} />
+	<TaskDrawer
+		taskId={openTaskId}
+		{columns}
+		{members}
+		canEdit={canEditTasks}
+		onClose={closeTask}
+		onSaved={reflectTaskChange}
+	/>
 {/if}
 
 {#if isModalOpen}
