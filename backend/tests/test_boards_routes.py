@@ -1143,3 +1143,199 @@ async def test_ultima_movimentacao_aparece_no_quadro_e_no_detalhe_e_so_muda_ao_t
     assert movida > antigo
     assert movida.tzinfo is not None
     assert movida.utcoffset() == UTC.utcoffset(None)
+
+
+async def _preparar_quadro_com_membros(
+    client: AsyncClient, titulo: str, *emails: str
+) -> tuple[dict, dict[str, User]]:
+    owner_token = await register_user_token(client, f"{titulo}@example.com")
+    owner_headers = {"Authorization": f"Bearer {owner_token}"}
+    board_response = await client.post(
+        "/api/v1/boards", headers=owner_headers, json={"title": titulo}
+    )
+    assert board_response.status_code == 201, board_response.text
+    board = board_response.json()
+    usuarios: dict[str, User] = {}
+    for email in emails:
+        usuarios[email] = await add_board_member(
+            client, board["id"], owner_headers, email, "member"
+        )
+    return board, usuarios
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("source_status", ["backlog", "refinement", "todo"])
+async def test_mover_da_pre_trabalho_para_em_andamento_atribui_quem_moveu_na_rota(
+    board_client: AsyncClient, source_status: str
+):
+    board, usuarios = await _preparar_quadro_com_membros(
+        board_client, f"rota-{source_status}", f"membro-{source_status}@example.com"
+    )
+    email_membro = f"membro-{source_status}@example.com"
+    membro = usuarios[email_membro]
+    membro_token = await login_token(board_client, email_membro)
+    membro_headers = {"Authorization": f"Bearer {membro_token}"}
+    origem = next(column for column in board["columns"] if column["status"] == source_status)
+    destino = next(column for column in board["columns"] if column["status"] == "in_progress")
+
+    owner_token = await login_token(board_client, f"rota-{source_status}@example.com")
+    owner_headers = {"Authorization": f"Bearer {owner_token}"}
+    created = await board_client.post(
+        "/api/v1/boards/tasks",
+        headers=owner_headers,
+        json={"column_id": origem["id"], "title": "Puxar pela rota"},
+    )
+    assert created.status_code == 201
+    task_id = created.json()["id"]
+
+    moved = await board_client.patch(
+        f"/api/v1/boards/tasks/{task_id}",
+        headers=membro_headers,
+        json={"column_id": destino["id"]},
+    )
+    assert moved.status_code == 200, moved.text
+    assert moved.json()["assignee_id"] == str(membro.id)
+
+    activity = await board_client.get(
+        f"/api/v1/boards/tasks/{task_id}/activity", headers=membro_headers
+    )
+    assert activity.status_code == 200, activity.text
+    item = activity.json()["items"][0]
+    assert "Movida para coluna Em andamento" in item["description"]
+    assert "Responsável definido automaticamente" in item["description"]
+    assert item["actor"]["id"] == str(membro.id)
+
+    notifications = await board_client.get("/api/v1/notificacoes", headers=membro_headers)
+    assert notifications.status_code == 200
+    assert notifications.json()["items"] == []
+
+
+@pytest.mark.asyncio
+async def test_mover_com_responsavel_existente_mantem_no_quadro(board_client: AsyncClient):
+    board, usuarios = await _preparar_quadro_com_membros(
+        board_client,
+        "rota-existente",
+        "responsavel-existente@example.com",
+        "movedor-existente@example.com",
+    )
+    owner_token = await login_token(board_client, "rota-existente@example.com")
+    owner_headers = {"Authorization": f"Bearer {owner_token}"}
+    movedor_token = await login_token(board_client, "movedor-existente@example.com")
+    movedor_headers = {"Authorization": f"Bearer {movedor_token}"}
+    origem = next(column for column in board["columns"] if column["status"] == "todo")
+    destino = next(column for column in board["columns"] if column["status"] == "in_progress")
+    created = await board_client.post(
+        "/api/v1/boards/tasks",
+        headers=owner_headers,
+        json={
+            "column_id": origem["id"],
+            "title": "Responsável existente",
+            "assignee_id": str(usuarios["responsavel-existente@example.com"].id),
+        },
+    )
+    assert created.status_code == 201
+    task_id = created.json()["id"]
+
+    moved = await board_client.patch(
+        f"/api/v1/boards/tasks/{task_id}",
+        headers=movedor_headers,
+        json={"column_id": destino["id"]},
+    )
+    assert moved.status_code == 200, moved.text
+    assert moved.json()["assignee_id"] == str(usuarios["responsavel-existente@example.com"].id)
+
+    activity = await board_client.get(
+        f"/api/v1/boards/tasks/{task_id}/activity", headers=owner_headers
+    )
+    assert "Responsável definido automaticamente" not in activity.json()["items"][0]["description"]
+
+
+@pytest.mark.asyncio
+async def test_responsavel_explicito_no_patch_precede_o_auto_assign_na_rota(
+    board_client: AsyncClient,
+):
+    board, usuarios = await _preparar_quadro_com_membros(
+        board_client,
+        "rota-explicito",
+        "responsavel-explicito@example.com",
+        "movedor-explicito@example.com",
+    )
+    owner_token = await login_token(board_client, "rota-explicito@example.com")
+    owner_headers = {"Authorization": f"Bearer {owner_token}"}
+    movedor_token = await login_token(board_client, "movedor-explicito@example.com")
+    movedor_headers = {"Authorization": f"Bearer {movedor_token}"}
+    origem = next(column for column in board["columns"] if column["status"] == "backlog")
+    destino = next(column for column in board["columns"] if column["status"] == "in_progress")
+    created = await board_client.post(
+        "/api/v1/boards/tasks",
+        headers=owner_headers,
+        json={"column_id": origem["id"], "title": "Atribuição explícita"},
+    )
+    assert created.status_code == 201
+    task_id = created.json()["id"]
+    responsavel_id = str(usuarios["responsavel-explicito@example.com"].id)
+
+    moved = await board_client.patch(
+        f"/api/v1/boards/tasks/{task_id}",
+        headers=movedor_headers,
+        json={"column_id": destino["id"], "assignee_id": responsavel_id},
+    )
+    assert moved.status_code == 200, moved.text
+    assert moved.json()["assignee_id"] == responsavel_id
+
+    activity = await board_client.get(
+        f"/api/v1/boards/tasks/{task_id}/activity", headers=owner_headers
+    )
+    assert "Responsável definido automaticamente" not in activity.json()["items"][0]["description"]
+
+    responsavel_token = await login_token(board_client, "responsavel-explicito@example.com")
+    notificacoes = await board_client.get(
+        "/api/v1/notificacoes",
+        headers={"Authorization": f"Bearer {responsavel_token}"},
+    )
+    assert notificacoes.status_code == 200
+    enums = notificacoes.json()["items"]
+    assert [item["type"] for item in enums] == ["task_assigned"]
+    assert enums[0]["actor"]["email"] == "movedor-explicito@example.com"
+
+    movedor_notificacoes = await board_client.get("/api/v1/notificacoes", headers=movedor_headers)
+    assert movedor_notificacoes.json()["items"] == []
+
+
+@pytest.mark.asyncio
+async def test_viewer_nao_pode_mover_para_em_andamento(board_client: AsyncClient):
+    owner_token = await register_user_token(board_client, "viewer-owner@example.com")
+    owner_headers = {"Authorization": f"Bearer {owner_token}"}
+    board_response = await board_client.post(
+        "/api/v1/boards", headers=owner_headers, json={"title": "Viewer bloqueado"}
+    )
+    assert board_response.status_code == 201
+    board = board_response.json()
+    viewer = await add_board_member(
+        board_client, board["id"], owner_headers, "viewer-bloqueado@example.com", "viewer"
+    )
+    viewer_token = await login_token(board_client, "viewer-bloqueado@example.com")
+    viewer_headers = {"Authorization": f"Bearer {viewer_token}"}
+    origem = next(column for column in board["columns"] if column["status"] == "todo")
+    destino = next(column for column in board["columns"] if column["status"] == "in_progress")
+    created = await board_client.post(
+        "/api/v1/boards/tasks",
+        headers=owner_headers,
+        json={"column_id": origem["id"], "title": "Protegida"},
+    )
+    assert created.status_code == 201
+    task_id = created.json()["id"]
+
+    response = await board_client.patch(
+        f"/api/v1/boards/tasks/{task_id}",
+        headers=viewer_headers,
+        json={"column_id": destino["id"]},
+    )
+    assert response.status_code == 403
+    assert response.json()["detail"] == ("Você não possui permissão suficiente para esta operação")
+
+    detail = await board_client.get(f"/api/v1/boards/tasks/{task_id}", headers=viewer_headers)
+    assert detail.status_code == 200
+    assert detail.json()["column_id"] == origem["id"]
+    assert detail.json()["assignee_id"] is None
+    assert detail.json()["assignee_id"] != str(viewer.id)

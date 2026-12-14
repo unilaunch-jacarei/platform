@@ -8,11 +8,17 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 
 from backend.database import Base
 from backend.domains.boards.manager import BoardManager
-from backend.domains.boards.models import BoardColumnStatus, TaskAuditLog, TaskPriority
+from backend.domains.boards.models import (
+    BoardColumnStatus,
+    BoardRole,
+    TaskAuditLog,
+    TaskPriority,
+)
 from backend.domains.boards.schemas import (
     BoardColumnCreate,
     BoardColumnUpdate,
     BoardCreate,
+    BoardMemberCreate,
     BoardUpdate,
     TaskCreate,
     TaskUpdate,
@@ -472,3 +478,202 @@ async def test_ultima_movimentacao_e_definida_na_criacao_e_so_muda_com_coluna(
         board_session, task.id, TaskUpdate(column_id=destino.id), user_id=board_user.id
     )
     assert as_utc(movida.moved_at) > anterior
+
+
+async def _criar_usuario(board_session: AsyncSession, email: str) -> User:
+    user = User(
+        email=email,
+        hashed_password="hashed_dummy_password",
+        nome=email.split("@")[0],
+        is_active=True,
+        is_superuser=False,
+    )
+    board_session.add(user)
+    await board_session.commit()
+    await board_session.refresh(user)
+    return user
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "source_status",
+    [
+        BoardColumnStatus.BACKLOG,
+        BoardColumnStatus.REFINEMENT,
+        BoardColumnStatus.TODO,
+    ],
+)
+async def test_mover_da_pre_trabalho_para_em_andamento_atribui_quem_moveu(
+    board_session: AsyncSession, board_user: User, source_status: BoardColumnStatus
+):
+    manager = BoardManager()
+    membro = await _criar_usuario(board_session, f"{source_status.value}@example.com")
+    board = await manager.create(
+        board_session, BoardCreate(title="Auto-assign"), owner_id=board_user.id
+    )
+    await manager.add_member(
+        board_session, board.id, BoardMemberCreate(user_id=membro.id, role=BoardRole.MEMBER)
+    )
+    origem = next(column for column in board.columns if column.status == source_status)
+    destino = next(
+        column for column in board.columns if column.status == BoardColumnStatus.IN_PROGRESS
+    )
+    task = await manager.create_task(
+        board_session,
+        TaskCreate(column_id=origem.id, title="Puxar trabalho"),
+        user_id=board_user.id,
+    )
+    assert task.assignee_id is None
+
+    movida = await manager.update_task(
+        board_session, task.id, TaskUpdate(column_id=destino.id), user_id=membro.id
+    )
+
+    assert movida.assignee_id == membro.id
+    logs = await manager.list_task_audit_logs(board_session, task.id)
+    assert "Responsável definido automaticamente" in (logs[0].changes or "")
+    atividade = await manager.list_task_activity(board_session, task.id, limit=20)
+    assert "Responsável definido automaticamente" in atividade.items[0].description
+    assert atividade.items[0].actor is not None
+    assert atividade.items[0].actor.id == membro.id
+
+
+@pytest.mark.asyncio
+async def test_mover_para_em_andamento_mantem_responsavel_existente(
+    board_session: AsyncSession, board_user: User
+):
+    manager = BoardManager()
+    responsavel = await _criar_usuario(board_session, "responsavel@example.com")
+    quem_move = await _criar_usuario(board_session, "quem-move@example.com")
+    board = await manager.create(
+        board_session, BoardCreate(title="Responsável existente"), owner_id=board_user.id
+    )
+    await manager.add_member(
+        board_session, board.id, BoardMemberCreate(user_id=responsavel.id, role=BoardRole.MEMBER)
+    )
+    await manager.add_member(
+        board_session, board.id, BoardMemberCreate(user_id=quem_move.id, role=BoardRole.MEMBER)
+    )
+    origem = next(column for column in board.columns if column.status == BoardColumnStatus.TODO)
+    destino = next(
+        column for column in board.columns if column.status == BoardColumnStatus.IN_PROGRESS
+    )
+    task = await manager.create_task(
+        board_session,
+        TaskCreate(column_id=origem.id, title="Já atribuída", assignee_id=responsavel.id),
+        user_id=board_user.id,
+    )
+
+    movida = await manager.update_task(
+        board_session, task.id, TaskUpdate(column_id=destino.id), user_id=quem_move.id
+    )
+
+    assert movida.assignee_id == responsavel.id
+    logs = await manager.list_task_audit_logs(board_session, task.id)
+    assert "Responsável definido automaticamente" not in (logs[0].changes or "")
+
+
+@pytest.mark.asyncio
+async def test_responsavel_explicito_no_patch_prevalece_sobre_auto_assign(
+    board_session: AsyncSession, board_user: User
+):
+    manager = BoardManager()
+    responsavel = await _criar_usuario(board_session, "explicito@example.com")
+    quem_move = await _criar_usuario(board_session, "movedor@example.com")
+    board = await manager.create(
+        board_session, BoardCreate(title="Responsável explícito"), owner_id=board_user.id
+    )
+    await manager.add_member(
+        board_session, board.id, BoardMemberCreate(user_id=responsavel.id, role=BoardRole.MEMBER)
+    )
+    await manager.add_member(
+        board_session, board.id, BoardMemberCreate(user_id=quem_move.id, role=BoardRole.MEMBER)
+    )
+    origem = next(column for column in board.columns if column.status == BoardColumnStatus.BACKLOG)
+    destino = next(
+        column for column in board.columns if column.status == BoardColumnStatus.IN_PROGRESS
+    )
+    task = await manager.create_task(
+        board_session,
+        TaskCreate(column_id=origem.id, title="Atribuir junto"),
+        user_id=board_user.id,
+    )
+
+    movida = await manager.update_task(
+        board_session,
+        task.id,
+        TaskUpdate(column_id=destino.id, assignee_id=responsavel.id),
+        user_id=quem_move.id,
+    )
+
+    assert movida.assignee_id == responsavel.id
+    logs = await manager.list_task_audit_logs(board_session, task.id)
+    assert "Responsável definido automaticamente" not in (logs[0].changes or "")
+
+
+@pytest.mark.asyncio
+async def test_auto_assign_nao_atribui_a_viewer_nem_a_conta_de_fora(
+    board_session: AsyncSession, board_user: User
+):
+    manager = BoardManager()
+    viewer = await _criar_usuario(board_session, "viewer@example.com")
+    forasteiro = await _criar_usuario(board_session, "forasteiro@example.com")
+    board = await manager.create(
+        board_session, BoardCreate(title="Permissões"), owner_id=board_user.id
+    )
+    await manager.add_member(
+        board_session, board.id, BoardMemberCreate(user_id=viewer.id, role=BoardRole.VIEWER)
+    )
+    origem = next(column for column in board.columns if column.status == BoardColumnStatus.TODO)
+    destino = next(
+        column for column in board.columns if column.status == BoardColumnStatus.IN_PROGRESS
+    )
+    task_viewer = await manager.create_task(
+        board_session, TaskCreate(column_id=origem.id, title="Do viewer"), user_id=board_user.id
+    )
+    task_forasteiro = await manager.create_task(
+        board_session,
+        TaskCreate(column_id=origem.id, title="Do forasteiro"),
+        user_id=board_user.id,
+    )
+
+    movida_viewer = await manager.update_task(
+        board_session, task_viewer.id, TaskUpdate(column_id=destino.id), user_id=viewer.id
+    )
+    movida_forasteiro = await manager.update_task(
+        board_session, task_forasteiro.id, TaskUpdate(column_id=destino.id), user_id=forasteiro.id
+    )
+
+    assert movida_viewer.assignee_id is None
+    assert movida_forasteiro.assignee_id is None
+    logs = await manager.list_task_audit_logs(board_session, task_viewer.id)
+    assert "Responsável definido automaticamente" not in (logs[0].changes or "")
+
+
+@pytest.mark.asyncio
+async def test_entrar_em_andamento_vindo_de_outra_coluna_nao_atribui(
+    board_session: AsyncSession, board_user: User
+):
+    manager = BoardManager()
+    membro = await _criar_usuario(board_session, "fora-da-previa@example.com")
+    board = await manager.create(
+        board_session, BoardCreate(title="Fora da pré-trabalho"), owner_id=board_user.id
+    )
+    await manager.add_member(
+        board_session, board.id, BoardMemberCreate(user_id=membro.id, role=BoardRole.MEMBER)
+    )
+    origem = next(
+        column for column in board.columns if column.status == BoardColumnStatus.READY_FOR_TESTING
+    )
+    destino = next(
+        column for column in board.columns if column.status == BoardColumnStatus.IN_PROGRESS
+    )
+    task = await manager.create_task(
+        board_session, TaskCreate(column_id=origem.id, title="Voltar"), user_id=board_user.id
+    )
+
+    movida = await manager.update_task(
+        board_session, task.id, TaskUpdate(column_id=destino.id), user_id=membro.id
+    )
+
+    assert movida.assignee_id is None
