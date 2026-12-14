@@ -368,6 +368,7 @@ class BoardManager:
         update_data = data.model_dump(exclude_unset=True)
         changes_list: list[str] = []
         completed_board_id: uuid.UUID | None = None
+        entra_em_andamento = False
 
         if "column_id" in update_data:
             target_column = await session.scalar(
@@ -399,6 +400,14 @@ class BoardManager:
                 task.column_id = target_column.id
                 task.moved_at = datetime.now(UTC)
                 changes_list.append(f"Movida para coluna {target_column.name}")
+                entra_em_andamento = target_column.status == BoardColumnStatus.IN_PROGRESS and (
+                    source_column.status
+                    in (
+                        BoardColumnStatus.BACKLOG,
+                        BoardColumnStatus.REFINEMENT,
+                        BoardColumnStatus.TODO,
+                    )
+                )
 
         assignee_names = await self._display_names(
             session, {previous_assignee_id, update_data.get("assignee_id")}
@@ -414,6 +423,15 @@ class BoardManager:
                     f"{_format_audit_value(key, value, assignee_names)}"
                 )
                 setattr(task, key, value)
+
+        if (
+            entra_em_andamento
+            and task.assignee_id is None
+            and board_id is not None
+            and await self._is_assignable_board_member(session, board_id, user_id)
+        ):
+            task.assignee_id = user_id
+            changes_list.append("Responsável definido automaticamente")
 
         if changes_list:
             audit = TaskAuditLog(
@@ -459,6 +477,24 @@ class BoardManager:
         await session.commit()
         await session.refresh(task)
         return task
+
+    @staticmethod
+    async def _is_assignable_board_member(
+        session: AsyncSession, board_id: uuid.UUID, user_id: uuid.UUID
+    ) -> bool:
+        """Indica se quem age é dono ou membro com permissão de trabalho no Quadro."""
+        owner_id = await session.scalar(select(Board.owner_id).where(Board.id == board_id))
+        if owner_id == user_id:
+            return True
+        is_superuser = await session.scalar(select(User.is_superuser).where(User.id == user_id))
+        if is_superuser:
+            return True
+        role = await session.scalar(
+            select(BoardMember.role).where(
+                BoardMember.board_id == board_id, BoardMember.user_id == user_id
+            )
+        )
+        return role is not None and has_board_role(BoardRole(role), BoardRole.MEMBER)
 
     @staticmethod
     async def _display_names(
