@@ -10,7 +10,6 @@ from pydantic import (
     field_validator,
 )
 
-from backend.durations import as_utc
 from backend.domains.boards.mentions import mention_display_name
 from backend.domains.boards.models import (
     BoardColumnStatus,
@@ -22,6 +21,7 @@ from backend.domains.boards.models import (
 )
 from backend.domains.usuarios.models import User
 from backend.domains.usuarios.schemas import IdentidadePublicaRead
+from backend.durations import as_utc
 from backend.markdown import MAX_MARKDOWN_LENGTH, render_markdown
 
 TASK_DESCRIPTION_TOO_LONG = "A descrição pode ter no máximo 20.000 caracteres."
