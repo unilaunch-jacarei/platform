@@ -14,4 +14,13 @@ describe('rotas de quadro', () => {
 			expect(source).toContain('clientIpHeaders(getClientAddress()');
 		}
 	});
+
+	test('todas usam o proxy autenticado e não expõem cache público', () => {
+		for (const route of ROUTES) {
+			const source = readFileSync(new URL(`../../routes/${route}`, import.meta.url), 'utf8');
+			expect(source).toContain('forwardJson');
+			expect(source).toContain('locals.token');
+			expect(source).not.toContain('max-age');
+		}
+	});
 });

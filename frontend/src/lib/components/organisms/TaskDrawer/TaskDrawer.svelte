@@ -27,6 +27,8 @@
 		MAX_TASK_DESCRIPTION,
 		MAX_TASK_TECHNOLOGIES,
 		MAX_TASK_TITLE,
+		TASK_TECHNOLOGIES_LIMIT_MESSAGE,
+		selectedTaskTechnologies,
 		taskFormFromDetail,
 		taskPatchFromForm,
 		validateTaskForm,
@@ -69,7 +71,7 @@
 	let previewSequence = 0;
 	let areaOptions = $state<TaskArea[]>([]);
 	let areasLoading = $state(false);
-	let selectedTechnologies = $state<TaskTechnology[]>([]);
+	let technologyNames = $state<Record<string, string>>({});
 	let technologyQuery = $state('');
 	let technologyResults = $state<TaskTechnology[]>([]);
 	let technologySearching = $state(false);
@@ -91,6 +93,12 @@
 		technologyResults.filter(
 			(technology) => !(formValues?.technology_ids ?? []).includes(technology.id)
 		)
+	);
+	let selectedTechnologies = $derived(
+		selectedTaskTechnologies(formValues?.technology_ids ?? [], [
+			...Object.entries(technologyNames).map(([id, name]) => ({ id, name })),
+			...(detail?.technologies ?? [])
+		])
 	);
 	let activeTechnology = $derived(
 		technologyOpen && technologyActiveIndex >= 0
@@ -148,6 +156,17 @@
 		areasLoading = false;
 	}
 
+	function rememberTechnologies(technologies: readonly TaskTechnology[]) {
+		const additions = technologies.filter(
+			(technology) => technologyNames[technology.id] !== technology.name
+		);
+		if (!additions.length) return;
+		technologyNames = {
+			...technologyNames,
+			...Object.fromEntries(additions.map((technology) => [technology.id, technology.name]))
+		};
+	}
+
 	function resetTechnologySearch() {
 		if (technologySearchTimer) clearTimeout(technologySearchTimer);
 		technologySearchTimer = null;
@@ -163,7 +182,6 @@
 	function startEditing() {
 		if (!detail || !canEdit) return;
 		formValues = taskFormFromDetail(detail);
-		selectedTechnologies = [...detail.technologies];
 		resetTechnologySearch();
 		errors = {};
 		saveError = '';
@@ -183,7 +201,6 @@
 		resetTechnologySearch();
 		if (detail) {
 			formValues = taskFormFromDetail(detail);
-			selectedTechnologies = [...detail.technologies];
 		}
 	}
 
@@ -197,14 +214,14 @@
 	function addTechnology(technology: TaskTechnology) {
 		if (!formValues || formValues.technology_ids.includes(technology.id)) return;
 		if (formValues.technology_ids.length >= MAX_TASK_TECHNOLOGIES) {
-			errors = { ...errors, technology_ids: 'Selecione no máximo 10 tecnologias.' };
+			errors = { ...errors, technology_ids: TASK_TECHNOLOGIES_LIMIT_MESSAGE };
 			return;
 		}
+		rememberTechnologies([technology]);
 		formValues = {
 			...formValues,
 			technology_ids: [...formValues.technology_ids, technology.id]
 		};
-		selectedTechnologies = [...selectedTechnologies, technology];
 		clearError('technology_ids');
 		resetTechnologySearch();
 		void tick().then(() => document.getElementById('task-edit-technology-search')?.focus());
@@ -216,9 +233,6 @@
 			...formValues,
 			technology_ids: formValues.technology_ids.filter((id) => id !== technologyId)
 		};
-		selectedTechnologies = selectedTechnologies.filter(
-			(technology) => technology.id !== technologyId
-		);
 		clearError('technology_ids');
 	}
 
@@ -228,6 +242,7 @@
 		if (sequence !== technologySearchSequence) return;
 		technologySearching = false;
 		technologyResults = results;
+		rememberTechnologies(results);
 		technologyActiveIndex = results.length ? 0 : -1;
 		technologySearchError = results.length
 			? ''
@@ -263,6 +278,7 @@
 	function onTechnologyKeydown(event: KeyboardEvent) {
 		if (event.key === 'ArrowDown') {
 			event.preventDefault();
+			if (!technologyQuery.trim()) return;
 			if (!technologyOpen) {
 				technologyOpen = true;
 				technologyActiveIndex = availableTechnologies.length ? 0 : -1;
@@ -344,7 +360,6 @@
 		detail = (await fetchTaskDetail(task.id)) ?? { ...updated, description_html: null };
 		saving = false;
 		formValues = taskFormFromDetail(detail);
-		selectedTechnologies = [...detail.technologies];
 		resetTechnologySearch();
 		editing = false;
 		saveNotice = 'Alterações salvas.';
@@ -568,8 +583,8 @@
 						<div class="edit-field technology-field">
 							<label for="task-edit-technology-search">Tecnologias</label>
 							<p class="field-hint" id="task-edit-technology_ids-hint">
-								Escolha até 10 tecnologias aprovadas. Digite para buscar, use as setas para
-								navegar e Enter para adicionar.
+								Escolha até {MAX_TASK_TECHNOLOGIES} tecnologias aprovadas. Digite para buscar, use as
+								setas para navegar e Enter para adicionar.
 							</p>
 							{#if selectedTechnologies.length}
 								<ul class="technology-selected" aria-label="Tecnologias selecionadas">
@@ -603,7 +618,7 @@
 									aria-invalid={errors.technology_ids ? 'true' : undefined}
 									placeholder={
 										formValues.technology_ids.length >= MAX_TASK_TECHNOLOGIES
-											? 'Limite de 10 tecnologias atingido'
+											? `Limite de ${MAX_TASK_TECHNOLOGIES} tecnologias atingido`
 											: 'Buscar tecnologia…'
 									}
 									autocomplete="off"
@@ -620,37 +635,40 @@
 										}, 150);
 									}}
 								/>
-								{#if technologyOpen && technologyQuery.trim()}
+								{#if technologyOpen}
 									<div class="technology-results">
 										{#if technologySearching}
 											<p class="technology-status" role="status">Buscando tecnologias…</p>
-										{:else if availableTechnologies.length}
-											<ul
-												id="task-edit-technology-listbox"
-												role="listbox"
-												aria-label="Tecnologias encontradas"
-											>
+										{/if}
+										<ul
+											id="task-edit-technology-listbox"
+											role="listbox"
+											aria-label="Tecnologias encontradas"
+										>
+											{#if !technologySearching}
 												{#each availableTechnologies as technology, index (technology.id)}
+													<!-- svelte-ignore a11y_click_events_have_key_events -->
 													<li
 														id={`technology-option-${technology.id}`}
 														role="option"
 														aria-selected={index === technologyActiveIndex}
+														class:active={index === technologyActiveIndex}
+														onmousedown={(event) => event.preventDefault()}
+														onclick={() => addTechnology(technology)}
+														onmouseenter={() => technologyActiveIndex = index}
 													>
-														<button
-															type="button"
-															tabindex="-1"
-															class:active={index === technologyActiveIndex}
-															onmousedown={(event) => event.preventDefault()}
-															onclick={() => addTechnology(technology)}
-															onmouseenter={() => technologyActiveIndex = index}
-														>
-															{technology.name}
-														</button>
+														{technology.name}
 													</li>
 												{/each}
-											</ul>
-										{:else if technologySearchError}
+											{/if}
+										</ul>
+										{#if !technologySearching && technologySearchError}
 											<p class="technology-status" role="status">{technologySearchError}</p>
+										{/if}
+										{#if !technologySearching && !availableTechnologies.length && !technologySearchError}
+											<p class="technology-status" role="status">
+												Nenhuma tecnologia disponível para adicionar.
+											</p>
 										{/if}
 									</div>
 								{/if}
@@ -1139,21 +1157,20 @@
 		list-style: none;
 	}
 
-	.technology-results li button {
+	.technology-results li {
 		display: block;
 		width: 100%;
-		border: 0;
+		box-sizing: border-box;
 		border-radius: 0.55rem;
 		padding: 0.5rem 0.65rem;
-		background: transparent;
 		color: var(--foreground);
 		cursor: pointer;
 		font: 500 0.83rem var(--app-font-display);
 		text-align: left;
 	}
 
-	.technology-results li button:hover,
-	.technology-results li button.active {
+	.technology-results li:hover,
+	.technology-results li.active {
 		background: var(--surface-soft);
 		color: var(--primary-text);
 	}

@@ -1,9 +1,10 @@
-import type { HomeColumn, HomePriority } from './boards.ts';
+import type { HomeColumn, HomePriority, TaskTechnology } from './boards.ts';
 import type { TaskDetail, TaskMutation } from './task-detail.ts';
 
 export const MAX_TASK_TITLE = 255;
 export const MAX_TASK_DESCRIPTION = 20000;
 export const MAX_TASK_TECHNOLOGIES = 10;
+export const TASK_TECHNOLOGIES_LIMIT_MESSAGE = `Selecione no máximo ${MAX_TASK_TECHNOLOGIES} tecnologias.`;
 
 const DATE_INPUT_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -77,10 +78,19 @@ export function validateTaskForm(values: TaskFormValues): TaskFormErrors {
 	}
 
 	if (values.technology_ids.length > MAX_TASK_TECHNOLOGIES) {
-		errors.technology_ids = 'Selecione no máximo 10 tecnologias.';
+		errors.technology_ids = TASK_TECHNOLOGIES_LIMIT_MESSAGE;
 	}
 
 	return errors;
+}
+
+/** Resolve os ids selecionados do formulário pelos nomes conhecidos do catálogo. */
+export function selectedTaskTechnologies(
+	technologyIds: readonly string[],
+	known: readonly TaskTechnology[]
+): TaskTechnology[] {
+	const names = new Map(known.map((technology) => [technology.id, technology.name]));
+	return [...new Set(technologyIds)].map((id) => ({ id, name: names.get(id) ?? id }));
 }
 
 /** Monta o corpo do PATCH com os campos que o drawer edita. */

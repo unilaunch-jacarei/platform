@@ -3,6 +3,7 @@ import type { HomeColumn } from './boards.ts';
 import type { TaskDetail, TaskMutation } from './task-detail.ts';
 import {
 	applyTaskChange,
+	selectedTaskTechnologies,
 	taskFormFromDetail,
 	taskPatchFromForm,
 	validateTaskForm
@@ -261,5 +262,23 @@ describe('applyTaskChange', () => {
 		expect(applyTaskChange(original, mutation({ column_id: 'coluna-fantasma' }))).toEqual(
 			original
 		);
+	});
+});
+
+describe('selectedTaskTechnologies', () => {
+	test('resolve os ids do formulário pelos nomes conhecidos sem duplicar', () => {
+		expect(
+			selectedTaskTechnologies(
+				['tech-spring', 'tech-python', 'tech-spring', 'tech-nova'],
+				[
+					{ id: 'tech-python', name: 'Python' },
+					{ id: 'tech-spring', name: 'Spring' }
+				]
+			)
+		).toEqual([
+			{ id: 'tech-spring', name: 'Spring' },
+			{ id: 'tech-python', name: 'Python' },
+			{ id: 'tech-nova', name: 'tech-nova' }
+		]);
 	});
 });
