@@ -2,14 +2,16 @@ import { asDate, asRecord } from './json.ts';
 import { parseImagemDePerfil, type ImagemDePerfil } from './perfil.ts';
 
 export type HomePriority = 'low' | 'medium' | 'high' | 'urgent';
-export type HomeColumnStatus =
-	| 'backlog'
-	| 'refinement'
-	| 'todo'
-	| 'in_progress'
-	| 'ready_for_testing'
-	| 'testing'
-	| 'done';
+export const HOME_COLUMN_STATUSES = [
+	'backlog',
+	'refinement',
+	'todo',
+	'in_progress',
+	'ready_for_testing',
+	'testing',
+	'done'
+] as const;
+export type HomeColumnStatus = (typeof HOME_COLUMN_STATUSES)[number];
 
 export type HomeTask = {
 	id: string;
@@ -64,15 +66,6 @@ export const PRIORITY_OPTIONS: readonly { value: HomePriority; label: string }[]
 ];
 
 const PRIORITIES: HomePriority[] = ['low', 'medium', 'high', 'urgent'];
-const COLUMN_STATUSES: HomeColumnStatus[] = [
-	'backlog',
-	'refinement',
-	'todo',
-	'in_progress',
-	'ready_for_testing',
-	'testing',
-	'done'
-];
 const MEMBER_ROLES = ['owner', 'admin', 'member', 'viewer'] as const;
 
 function inferColumnStatus(name: string): HomeColumnStatus {
@@ -127,7 +120,7 @@ function parseTask(payload: unknown): HomeTask | null {
 		priority: parsePriority(task.priority),
 		due_date: typeof task.due_date === 'string' ? task.due_date : null,
 		position: typeof task.position === 'number' ? task.position : 0,
-		moved_at: asDate(task.moved_at)
+		moved_at: parseMovedAt(task.moved_at)
 	};
 }
 
@@ -218,9 +211,14 @@ export function parsePriority(value: unknown): HomePriority {
 
 /** Aceita o status do backend e, sem ele, deduz pelo nome da coluna. */
 export function parseColumnStatus(value: unknown, name = ''): HomeColumnStatus {
-	return COLUMN_STATUSES.includes(value as HomeColumnStatus)
+	return (HOME_COLUMN_STATUSES as readonly unknown[]).includes(value)
 		? (value as HomeColumnStatus)
 		: inferColumnStatus(name);
+}
+
+/** Lê a última movimentação em ISO; ausência ou data malformada vira `null`. */
+export function parseMovedAt(value: unknown): string | null {
+	return asDate(value);
 }
 
 export function boardProgress(columns: readonly HomeColumn[]): number {

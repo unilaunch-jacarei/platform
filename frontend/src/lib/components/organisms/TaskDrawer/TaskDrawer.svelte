@@ -7,6 +7,7 @@
 	import {
 		PRIORITY_LABELS,
 		PRIORITY_OPTIONS,
+		parseMovedAt,
 		type HomeColumn,
 		type HomeMember
 	} from '#lib/boards.ts';
@@ -178,7 +179,7 @@
 			due_date: task.due_date,
 			position: task.position,
 			completed_at: task.completed_at,
-			moved_at: task.moved_at,
+			moved_at: parseMovedAt(task.moved_at),
 			updated_at: task.updated_at
 		};
 		// O HTML da descrição é gerado na leitura: relê para não mostrar markdown antigo.
