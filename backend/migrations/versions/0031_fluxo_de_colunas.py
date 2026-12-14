@@ -58,16 +58,7 @@ RANK_ANTIGO = {status: indice for indice, (status, _) in enumerate(FLUXO_ANTIGO)
 NOMES_NOVOS_POR_TEXTO = {
     "backlog": "backlog",
     "em refinamento": "refinement",
-    "refinamento": "refinement",
-    "refinement": "refinement",
     "em teste": "testing",
-    "teste": "testing",
-    "testes": "testing",
-    "testing": "testing",
-    "pronto pra testes": "ready_for_testing",
-    "pronto para testes": "ready_for_testing",
-    "ready for testing": "ready_for_testing",
-    "ready_for_testing": "ready_for_testing",
 }
 
 
@@ -130,11 +121,7 @@ def _status_destino(nome: str, status: str) -> str:
         return status
     if status == "backlog":
         chave = " ".join(nome.split()).casefold()
-        if chave in NOMES_NOVOS_POR_TEXTO:
-            return NOMES_NOVOS_POR_TEXTO[chave]
-        if "review" in chave or "revis" in chave:
-            return "ready_for_testing"
-        return "todo"
+        return NOMES_NOVOS_POR_TEXTO.get(chave, "todo")
     return status
 
 
