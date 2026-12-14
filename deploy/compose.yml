@@ -36,6 +36,7 @@ services:
       SCREENSHOT_DIR: /var/lib/platform/screenshots
       SCREENSHOT_ENCRYPTION_KEY: ${PRODUCTION_SCREENSHOT_ENCRYPTION_KEY:?Defina PRODUCTION_SCREENSHOT_ENCRYPTION_KEY}
       SCREENSHOT_MAX_BYTES: ${PRODUCTION_SCREENSHOT_MAX_BYTES:-8388608}
+      PROFILE_IMAGE_DIR: /var/lib/platform/imagens-de-perfil
       WORK_SESSION_STALE_SECONDS: ${PRODUCTION_WORK_SESSION_STALE_SECONDS:-300}
       BIND_ADDR: 0.0.0.0:8000
       PUBLIC_APP_URL: ${PRODUCTION_PUBLIC_APP_URL:?Defina PRODUCTION_PUBLIC_APP_URL}
@@ -47,6 +48,7 @@ services:
       SMTP_STARTTLS: ${PRODUCTION_SMTP_STARTTLS:-true}
     volumes:
       - production_screenshots:/var/lib/platform/screenshots
+      - production_profile_images:/var/lib/platform/imagens-de-perfil
     expose:
       - "8000"
     networks:
@@ -70,6 +72,7 @@ services:
       HOST: 0.0.0.0
       PORT: 3000
       NODE_ENV: production
+      BODY_SIZE_LIMIT: 3M
     ports:
       - "${PRODUCTION_PORT:-80}:3000"
     networks:
@@ -115,6 +118,7 @@ services:
       SCREENSHOT_DIR: /var/lib/platform/screenshots
       SCREENSHOT_ENCRYPTION_KEY: ${STAGING_SCREENSHOT_ENCRYPTION_KEY:?Defina STAGING_SCREENSHOT_ENCRYPTION_KEY}
       SCREENSHOT_MAX_BYTES: ${STAGING_SCREENSHOT_MAX_BYTES:-8388608}
+      PROFILE_IMAGE_DIR: /var/lib/platform/imagens-de-perfil
       WORK_SESSION_STALE_SECONDS: ${STAGING_WORK_SESSION_STALE_SECONDS:-300}
       BIND_ADDR: 0.0.0.0:8000
       PUBLIC_APP_URL: ${STAGING_PUBLIC_APP_URL:?Defina STAGING_PUBLIC_APP_URL}
@@ -126,6 +130,7 @@ services:
       SMTP_STARTTLS: ${STAGING_SMTP_STARTTLS:-true}
     volumes:
       - staging_screenshots:/var/lib/platform/screenshots
+      - staging_profile_images:/var/lib/platform/imagens-de-perfil
     expose:
       - "8000"
     networks:
@@ -149,6 +154,7 @@ services:
       HOST: 0.0.0.0
       PORT: 3000
       NODE_ENV: production
+      BODY_SIZE_LIMIT: 3M
     ports:
       - "${STAGING_PORT:-5173}:3000"
     networks:
@@ -165,4 +171,6 @@ networks:
 
 volumes:
   production_screenshots:
+  production_profile_images:
   staging_screenshots:
+  staging_profile_images:

@@ -176,6 +176,12 @@ describe('authorDisplayName', () => {
 	test('usa "Pessoa da comunidade" quando não há nome nem e-mail', () => {
 		expect(authorDisplayName({ id: '1', nome: '  ', email: '' })).toBe('Pessoa da comunidade');
 	});
+
+	test('aceita Nome nulo de membro do Quadro', () => {
+		expect(authorDisplayName({ id: '1', nome: null, email: 'ana@example.com' })).toBe(
+			'ana@example.com'
+		);
+	});
 });
 
 describe('authorInitial', () => {
@@ -189,6 +195,7 @@ describe('authorInitial', () => {
 
 	test('usa interrogação quando não há nome nem e-mail', () => {
 		expect(authorInitial({ id: '1', nome: '', email: '' })).toBe('?');
+		expect(authorInitial({ id: '1', nome: null, email: '' })).toBe('?');
 	});
 });
 
@@ -534,5 +541,53 @@ describe('estado de engajamento do post', () => {
 		expect(reverted.liked).toBe(true);
 		expect(reverted.likes_count).toBe(2);
 		expect(reverted.comments_count).toBe(3);
+	});
+});
+
+function autorComImagem(imagem: unknown): Record<string, unknown> {
+	return { id: 'user-9', nome: 'Bia', email: 'bia@example.com', imagem };
+}
+
+describe('imagem de perfil do autor', () => {
+	test('lê a versão das variantes na publicação', () => {
+		const post = parsePost(postPayload({ author: autorComImagem({ versao: 'v-123' }) }));
+
+		expect(post?.author.imagem).toEqual({ versao: 'v-123' });
+	});
+
+	test('lê a versão das variantes no comentário e na resposta', () => {
+		const comentario = parseComment(
+			commentPayload({
+				author: autorComImagem({ versao: 'v-comentario' }),
+				replies: [
+					commentPayload({
+						id: 'reply-1',
+						parent_id: 'comment-1',
+						author: autorComImagem({ versao: 'v-resposta' })
+					})
+				]
+			})
+		);
+
+		expect(comentario?.author.imagem).toEqual({ versao: 'v-comentario' });
+		expect(comentario?.replies[0].author.imagem).toEqual({ versao: 'v-resposta' });
+	});
+
+	test('sem foto, o autor continua com a imagem nula', () => {
+		expect(parsePost(postPayload())?.author.imagem).toBeNull();
+		expect(parsePost(postPayload({ author: autorComImagem(null) }))?.author.imagem).toBeNull();
+		expect(parseComment(commentPayload())?.author.imagem).toBeNull();
+	});
+
+	test('ignora versão malformada e volta à inicial', () => {
+		expect(parsePost(postPayload({ author: autorComImagem({ versao: '' }) }))?.author.imagem).toBeNull();
+		expect(
+			parsePost(postPayload({ author: autorComImagem({ versao: 42 }) }))?.author.imagem
+		).toBeNull();
+		expect(
+			parsePost(postPayload({ author: autorComImagem('https://exemplo.test/foto.png') }))?.author
+				.imagem
+		).toBeNull();
+		expect(parseComment(commentPayload({ author: autorComImagem([]) }))?.author.imagem).toBeNull();
 	});
 });

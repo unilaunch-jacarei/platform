@@ -1,5 +1,27 @@
+import { asDate, asRecord } from './json.ts';
+import { parseImagemDePerfil, type ImagemDePerfil } from './perfil.ts';
+
 export type HomePriority = 'low' | 'medium' | 'high' | 'urgent';
-export type HomeColumnStatus = 'backlog' | 'in_progress' | 'review' | 'done';
+export const HOME_COLUMN_STATUSES = [
+	'backlog',
+	'refinement',
+	'todo',
+	'in_progress',
+	'ready_for_testing',
+	'testing',
+	'done'
+] as const;
+export type HomeColumnStatus = (typeof HOME_COLUMN_STATUSES)[number];
+
+export type TaskArea = {
+	id: string;
+	name: string;
+};
+
+export type TaskTechnology = {
+	id: string;
+	name: string;
+};
 
 export type HomeTask = {
 	id: string;
@@ -10,6 +32,9 @@ export type HomeTask = {
 	priority: HomePriority;
 	due_date: string | null;
 	position: number;
+	moved_at: string | null;
+	area: TaskArea | null;
+	technologies: TaskTechnology[];
 };
 
 export type HomeColumn = {
@@ -26,6 +51,7 @@ export type HomeMember = {
 	role: 'owner' | 'admin' | 'member' | 'viewer';
 	email: string;
 	nome: string | null;
+	imagem: ImagemDePerfil | null;
 };
 
 export type HomeBoard = {
@@ -37,18 +63,45 @@ export type HomeBoard = {
 	members: HomeMember[];
 };
 
+export const PRIORITY_LABELS: Record<HomePriority, string> = {
+	low: 'Baixa',
+	medium: 'Média',
+	high: 'Alta',
+	urgent: 'Urgente'
+};
+
+export const PRIORITY_OPTIONS: readonly { value: HomePriority; label: string }[] = [
+	{ value: 'low', label: PRIORITY_LABELS.low },
+	{ value: 'medium', label: PRIORITY_LABELS.medium },
+	{ value: 'high', label: PRIORITY_LABELS.high },
+	{ value: 'urgent', label: PRIORITY_LABELS.urgent }
+];
+
 const PRIORITIES: HomePriority[] = ['low', 'medium', 'high', 'urgent'];
-const COLUMN_STATUSES: HomeColumnStatus[] = ['backlog', 'in_progress', 'review', 'done'];
 const MEMBER_ROLES = ['owner', 'admin', 'member', 'viewer'] as const;
 
 function inferColumnStatus(name: string): HomeColumnStatus {
 	const normalized = name.toLocaleLowerCase('pt-BR');
 	if (
-		normalized.includes('conclu') || normalized.includes('finaliz') || normalized.includes('done')
+		normalized.includes('conclu') ||
+		normalized.includes('finaliz') ||
+		normalized.includes('done')
 	) {
 		return 'done';
 	}
-	if (normalized.includes('review') || normalized.includes('revis')) return 'review';
+	if (
+		normalized.includes('pronto') ||
+		normalized.includes('ready') ||
+		normalized.includes('review') ||
+		normalized.includes('revis')
+	) {
+		return 'ready_for_testing';
+	}
+	if (normalized.includes('refin')) return 'refinement';
+	if (normalized.includes('teste') || normalized.includes('test') || normalized === 'qa') {
+		return 'testing';
+	}
+	if (normalized.includes('backlog')) return 'backlog';
 	if (
 		normalized.includes('andamento') ||
 		normalized.includes('progress') ||
@@ -56,13 +109,7 @@ function inferColumnStatus(name: string): HomeColumnStatus {
 	) {
 		return 'in_progress';
 	}
-	return 'backlog';
-}
-
-type BackendRecord = Record<string, unknown>;
-
-function asRecord(value: unknown): BackendRecord | null {
-	return value && typeof value === 'object' ? (value as BackendRecord) : null;
+	return 'todo';
 }
 
 function parseTask(payload: unknown): HomeTask | null {
@@ -84,7 +131,55 @@ function parseTask(payload: unknown): HomeTask | null {
 		assignee_id: typeof task.assignee_id === 'string' ? task.assignee_id : null,
 		priority: parsePriority(task.priority),
 		due_date: typeof task.due_date === 'string' ? task.due_date : null,
-		position: typeof task.position === 'number' ? task.position : 0
+		position: typeof task.position === 'number' ? task.position : 0,
+		moved_at: parseMovedAt(task.moved_at),
+		area: parseArea(task.area),
+		technologies: parseTechnologies(task.technologies)
+	};
+}
+
+/** Lê a Área da Tarefa; identidade ou nome ausente vira `null`. */
+export function parseArea(payload: unknown): TaskArea | null {
+	const area = asRecord(payload);
+	if (!area || typeof area.id !== 'string' || typeof area.name !== 'string') return null;
+	return { id: area.id, name: area.name };
+}
+
+/** Lê a lista de Tecnologias da Tarefa, descartando itens inválidos. */
+export function parseTechnologies(payload: unknown): TaskTechnology[] {
+	if (!Array.isArray(payload)) return [];
+	return payload.flatMap((item) => {
+		const technology = asRecord(item);
+		if (!technology || typeof technology.id !== 'string' || typeof technology.name !== 'string') {
+			return [];
+		}
+		return [{ id: technology.id, name: technology.name }];
+	});
+}
+
+export type TaskCardChip = {
+	area: string | null;
+	technologies: string[];
+	extra: number;
+	label: string;
+};
+
+/** Resume a classificação exibida no cartão: Área, até duas Tecnologias e o excedente. */
+export function taskChip(task: Pick<HomeTask, 'area' | 'technologies'>): TaskCardChip | null {
+	if (!task.area && task.technologies.length === 0) return null;
+	const technologies = task.technologies.slice(0, 2).map((technology) => technology.name);
+	const extra = Math.max(task.technologies.length - technologies.length, 0);
+	const parts: string[] = [];
+	if (task.area) parts.push(`Área: ${task.area.name}`);
+	if (technologies.length) {
+		const suffix = extra ? ` e mais ${extra}` : '';
+		parts.push(`Tecnologias: ${technologies.join(', ')}${suffix}`);
+	}
+	return {
+		area: task.area?.name ?? null,
+		technologies,
+		extra,
+		label: parts.join('; ')
 	};
 }
 
@@ -101,9 +196,7 @@ function parseColumn(payload: unknown): HomeColumn | null {
 			})
 		: [];
 
-	const status = COLUMN_STATUSES.includes(column.status as HomeColumnStatus)
-		? (column.status as HomeColumnStatus)
-		: inferColumnStatus(column.name);
+	const status = parseColumnStatus(column.status, column.name);
 
 	return {
 		id: column.id,
@@ -147,7 +240,8 @@ export function parseBoard(payload: unknown): HomeBoard | null {
 						user_id: member.user_id,
 						role: member.role as HomeMember['role'],
 						email: user.email,
-						nome: typeof user.nome === 'string' ? user.nome : null
+						nome: typeof user.nome === 'string' ? user.nome : null,
+						imagem: parseImagemDePerfil(user.imagem)
 					}
 				];
 			})
@@ -174,6 +268,18 @@ export function parsePriority(value: unknown): HomePriority {
 	return PRIORITIES.includes(value as HomePriority) ? (value as HomePriority) : 'medium';
 }
 
+/** Aceita o status do backend e, sem ele, deduz pelo nome da coluna. */
+export function parseColumnStatus(value: unknown, name = ''): HomeColumnStatus {
+	return (HOME_COLUMN_STATUSES as readonly unknown[]).includes(value)
+		? (value as HomeColumnStatus)
+		: inferColumnStatus(name);
+}
+
+/** Lê a última movimentação em ISO; ausência ou data malformada vira `null`. */
+export function parseMovedAt(value: unknown): string | null {
+	return asDate(value);
+}
+
 export function boardProgress(columns: readonly HomeColumn[]): number {
 	let totalTasks = 0;
 	let completedTasks = 0;
@@ -182,4 +288,15 @@ export function boardProgress(columns: readonly HomeColumn[]): number {
 		if (column.status === 'done') completedTasks += column.tasks.length;
 	}
 	return totalTasks ? Math.round((completedTasks / totalTasks) * 100) : 0;
+}
+
+export function resolveDeepLinkTask(
+	board: HomeBoard | null,
+	taskId: string | null | undefined
+): string | null {
+	if (!board || !taskId) return null;
+	const encontrada = board.columns.some((column) =>
+		column.tasks.some((task) => task.id === taskId)
+	);
+	return encontrada ? taskId : null;
 }

@@ -57,13 +57,13 @@
 						</svg>
 					</div>
 					<h2 class="text-xl font-bold text-foreground">Mensagem recebida</h2>
-					<p class="mt-2 max-w-sm text-sm leading-6 text-muted">Obrigado pelo interesse. Nossa equipe entrará em contato em breve.</p>
+					<p class="mt-2 max-w-sm text-sm leading-6 text-muted-foreground">Obrigado pelo interesse. Nossa equipe entrará em contato em breve.</p>
 				</div>
 			{:else}
 				<div class="mb-6 flex items-end justify-between gap-4">
 					<div>
 						<h2 class="text-xl font-bold tracking-tight text-foreground">Conte sobre você</h2>
-						<p class="mt-1 text-sm text-muted">Leva menos de dois minutos.</p>
+						<p class="mt-1 text-sm text-muted-foreground">Leva menos de dois minutos.</p>
 					</div>
 					<span class="shrink-0 text-xs text-muted-foreground"><span class="text-destructive">*</span> obrigatórios</span>
 				</div>

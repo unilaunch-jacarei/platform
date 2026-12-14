@@ -1,25 +1,7 @@
-import os
 import sqlite3
-import subprocess
-import sys
 from pathlib import Path
 
-BACKEND_ROOT = Path(__file__).parents[1]
-
-
-def run_alembic(database: Path, *arguments: str) -> None:
-    environment = {
-        **os.environ,
-        "DATABASE_URL": f"sqlite+aiosqlite:///{database}",
-    }
-    subprocess.run(
-        [sys.executable, "-m", "alembic", *arguments],
-        cwd=BACKEND_ROOT,
-        env=environment,
-        check=True,
-        capture_output=True,
-        text=True,
-    )
+from migration_helpers import run_alembic
 
 
 def _tables(connection: sqlite3.Connection) -> set[str]:
@@ -137,7 +119,7 @@ def test_feed_migration_sobre_base_das_sprints_anteriores(tmp_path: Path) -> Non
         # Dados das sprints anteriores preservados pela migração.
         assert _count(connection, "usuarios") == 1
         assert _count(connection, "boards") == 1
-        assert _count(connection, "board_columns") == 1
+        assert _count(connection, "board_columns") == 7
         assert _count(connection, "tasks") == 1
         assert _count(connection, "badges") == 1
         assert _count(connection, "user_badges") == 1

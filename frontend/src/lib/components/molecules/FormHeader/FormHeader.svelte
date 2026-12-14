@@ -15,7 +15,7 @@
     {title}
   </Typography>
   {#if description}
-    <Typography variant="caption" class="text-xs text-muted">
+    <Typography variant="caption" class="text-xs text-muted-foreground">
       {description}
     </Typography>
   {/if}

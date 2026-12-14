@@ -1,31 +1,59 @@
 <script lang="ts">
 	import { enhance, type SubmitFunction } from '$app/forms';
-	import { boardProgress, type HomePriority as Priority } from '#lib/boards.ts';
+	import { replaceState } from '$app/navigation';
+	import {
+		activeBoardFilterCount,
+		boardFilterOptions,
+		boardFiltersQuery,
+		boardHrefWithFilters,
+		boardResponsibleOptions,
+		countBoardTasks,
+		emptyBoardFilters,
+		filterBoardColumns,
+		hasActiveBoardFilters,
+		isBoardFilterResultEmpty,
+		toggleFilterValue,
+		type BoardFilters
+	} from '#lib/board-filters.ts';
+	import {
+		boardProgress,
+		PRIORITY_OPTIONS,
+		taskChip,
+		type HomeBoard,
+		type HomePriority as Priority
+	} from '#lib/boards.ts';
+	import ImagemDePerfil from '#lib/components/molecules/ImagemDePerfil/ImagemDePerfil.svelte';
+	import TaskDrawer from '#lib/components/organisms/TaskDrawer/TaskDrawer.svelte';
 	import { formatHours } from '#lib/hours.ts';
-	import { tick } from 'svelte';
+	import { authorDisplayName } from '#lib/social.ts';
+	import { applyTaskChange } from '#lib/task-edit.ts';
+	import { formatTaskDateTime, formatTaskShortDate, type TaskMutation } from '#lib/task-detail.ts';
+	import { tick, untrack } from 'svelte';
 	import type { ActionData, PageData } from './$types';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
 
-	const priorityLabels: Record<Priority, string> = {
-		low: 'Baixa',
-		medium: 'Média',
-		high: 'Alta',
-		urgent: 'Urgente'
-	};
-
-	const priorityOptions: { value: Priority; label: string }[] = [
-		{ value: 'low', label: 'Baixa' },
-		{ value: 'medium', label: 'Média' },
-		{ value: 'high', label: 'Alta' },
-		{ value: 'urgent', label: 'Urgente' }
-	];
-
-	let board = $derived(data.board);
+	let board = $state<HomeBoard | null>(untrack(() => data.board));
+	$effect(() => {
+		board = data.board;
+	});
+	let filters = $state<BoardFilters>(untrack(() => data.filters ?? emptyBoardFilters()));
+	$effect(() => {
+		filters = data.filters ?? emptyBoardFilters();
+	});
 	let columns = $derived(board?.columns ?? []);
+	let filteredColumns = $derived(filterBoardColumns(columns, filters, data.userId));
+	let activeFilterCount = $derived(activeBoardFilterCount(filters));
+	let filterQuery = $derived(boardFiltersQuery(filters));
+	let filterOptions = $derived(boardFilterOptions(columns));
+	let totalTaskCount = $derived(countBoardTasks(columns));
+	let visibleTaskCount = $derived(countBoardTasks(filteredColumns));
+	let filteredEmpty = $derived(isBoardFilterResultEmpty(filteredColumns, filters));
 	let members = $derived(
 		(board?.members ?? []).filter((member) => member.role !== 'viewer')
 	);
+	// Menção alcança todo mundo que participa do Quadro, inclusive quem só lê.
+	let boardMembers = $derived(board?.members ?? []);
 	let currentRole = $derived.by(() => {
 		if (!board || !data.userId) return null;
 		if (board.owner_id === data.userId) return 'owner';
@@ -37,63 +65,65 @@
 	let progress = $derived(boardProgress(columns));
 
 	let hourTotals = $derived(data.hourTotals ?? []);
-	let boardHours = $derived(data.boardHours ?? null);
 	let totalOwnSeconds = $derived(
 		hourTotals.reduce((total, item) => total + item.total_duration_seconds, 0)
 	);
+
+	let responsibleOptions = $derived(boardResponsibleOptions(boardMembers, filters.resp));
+	let areaOptions = $derived(filterOptions.areas);
+	let technologyOptions = $derived(filterOptions.technologies);
+	const priorityFilterOptions = PRIORITY_OPTIONS.map((option) => ({
+		id: option.value,
+		name: option.label
+	}));
+	let areaSummary = $derived(selectedSummary(filters.area, areaOptions));
+	let technologySummary = $derived(selectedSummary(filters.tec, technologyOptions));
+	let prioritySummary = $derived(selectedSummary(filters.prio, priorityFilterOptions));
+
+	function selectedSummary(
+		selected: readonly string[],
+		options: readonly { id: string; name: string }[],
+		emptyLabel = 'Todas'
+	): string {
+		if (selected.length === 0) return emptyLabel;
+		if (selected.length === 1) {
+			return options.find((option) => option.id === selected[0])?.name ?? 'Seleção atual';
+		}
+		return `${selected.length} selecionadas`;
+	}
 
 	let isModalOpen = $state(false);
 	let newTaskColumn = $state('');
 	let newTaskTitle = $state('');
 	let newTaskDescription = $state('');
-	let newTaskAssignee = $state('');
 	let newTaskPriority = $state<Priority>('medium');
 	let draggingTaskId = $state<string | null>(null);
 	let dropTarget = $state<string | null>(null);
 	let moveForm = $state<HTMLFormElement | null>(null);
 	let moveTaskId = $state('');
 	let moveColumnId = $state('');
+	let openTaskId = $state<string | null>(untrack(() => data.taskId ?? null));
 
 	const createEnhance: SubmitFunction = () => async ({ result, update }) => {
 		if (result.type === 'success') {
 			closeModal();
 			await update();
+		} else if (result.type === 'redirect') {
+			closeModal();
 		}
 	};
-
-	function priorityClass(priority: Priority) {
-		return priority;
-	}
-
-	function formatDueDate(value: string | null) {
-		if (!value) return null;
-		const parsed = new Date(value);
-		return Number.isNaN(parsed.getTime())
-			? null
-			: parsed.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
-	}
 
 	function openModal(columnId: string) {
 		newTaskColumn = columnId;
 		newTaskTitle = '';
 		newTaskDescription = '';
-		newTaskAssignee = '';
 		newTaskPriority = 'medium';
 		isModalOpen = true;
-	}
-
-	function memberLabel(member: { email: string; nome: string | null }) {
-		return member.nome || member.email;
 	}
 
 	function memberFor(userId: string | null) {
 		if (!userId) return null;
 		return members.find((member) => member.user_id === userId) ?? null;
-	}
-
-	function submitAssignee(event: Event) {
-		const select = event.currentTarget as HTMLSelectElement;
-		select.form?.requestSubmit();
 	}
 
 	function closeModal() {
@@ -130,12 +160,126 @@
 		await tick();
 		moveForm?.requestSubmit();
 	}
+
+	function openTask(taskId: string) {
+		if (draggingTaskId) return;
+		openTaskId = taskId;
+	}
+
+	async function closeTask() {
+		const taskId = openTaskId;
+		openTaskId = null;
+		limparDeepLink(taskId);
+		await tick();
+		if (!taskId) return;
+		document.querySelector<HTMLElement>(`[data-task-open="${taskId}"]`)?.focus();
+	}
+
+	function limparDeepLink(taskId: string | null) {
+		if (!taskId || data.taskId !== taskId) return;
+		const url = new URL(window.location.href);
+		url.searchParams.delete('task');
+		replaceState(url, {});
+	}
+
+	function reflectTaskChange(task: TaskMutation) {
+		if (!board) return;
+		board = { ...board, columns: applyTaskChange(board.columns, task) };
+	}
+
+	function syncFiltersUrl() {
+		const href = boardHrefWithFilters(
+			window.location.pathname + window.location.search + window.location.hash,
+			filters
+		);
+		replaceState(new URL(href, window.location.origin), {});
+	}
+
+	function updateFilters(patch: Partial<BoardFilters>) {
+		filters = { ...filters, ...patch };
+		syncFiltersUrl();
+	}
+
+	function setResponsible(value: string) {
+		updateFilters({ resp: value === 'all' ? '' : value });
+	}
+
+	function toggleList(field: 'area' | 'tec', id: string, checked: boolean) {
+		updateFilters({ [field]: toggleFilterValue(filters[field], id, checked) });
+	}
+
+	function togglePriority(priority: Priority, checked: boolean) {
+		updateFilters({ prio: toggleFilterValue(filters.prio, priority, checked) });
+	}
+
+	function clearFilters() {
+		filters = emptyBoardFilters();
+		syncFiltersUrl();
+		void tick().then(() => document.getElementById('board-filter-search')?.focus());
+	}
+
+	function closeFilterMenuOnEscape(event: KeyboardEvent) {
+		if (event.key !== 'Escape') return;
+		const target = event.target;
+		if (!(target instanceof Element)) return;
+		const details = target.closest('details.filter-menu');
+		if (!(details instanceof HTMLDetailsElement) || !details.open) return;
+		event.preventDefault();
+		details.open = false;
+		details.querySelector<HTMLElement>('summary')?.focus();
+	}
 </script>
 
 <svelte:head>
 	<title>{board ? board.title : 'Kanban'} | UniLaunch</title>
 	<meta name="description" content="Quadro Kanban da UniLaunch." />
 </svelte:head>
+
+{#snippet filterMenu(
+	label: string,
+	summary: string,
+	selectedCount: number,
+	selected: readonly string[],
+	options: readonly { id: string; name: string }[],
+	emptyMessage: string,
+	onToggle: (id: string, checked: boolean) => void
+)}
+	<div class="filter-field">
+		<span class="filter-label" aria-hidden="true">{label}</span>
+		<details class="filter-menu" name="board-filters">
+			<summary>
+				<span class="filter-menu-value">
+					<span class="sr-only">{label}: </span>{summary}
+				</span>
+				{#if selectedCount > 0}
+					<span class="filter-badge" aria-hidden="true">{selectedCount}</span>
+				{/if}
+				<span class="filter-chevron" aria-hidden="true">▾</span>
+			</summary>
+			<div class="filter-menu-panel">
+				<fieldset>
+					<legend>{label}</legend>
+					{#if options.length === 0 && emptyMessage}
+						<p class="filter-menu-empty">{emptyMessage}</p>
+					{:else}
+						{#each options as option (option.id)}
+							<label class="filter-option">
+								<input
+									type="checkbox"
+									checked={selected.includes(option.id)}
+									onchange={(event) => onToggle(option.id, event.currentTarget.checked)}
+								/>
+								<span>{option.name}</span>
+							</label>
+						{/each}
+					{/if}
+				</fieldset>
+			</div>
+		</details>
+	</div>
+{/snippet}
+
+<svelte:window onkeydown={closeFilterMenuOnEscape} />
 
 <main class="kanban-page">
 	<form
@@ -149,172 +293,266 @@
 	>
 		<input type="hidden" name="task_id" value={moveTaskId} />
 		<input type="hidden" name="column_id" value={moveColumnId} />
+		<input type="hidden" name="board_id" value={board?.id ?? ''} />
+		<input type="hidden" name="filters" value={filterQuery} />
 	</form>
 
 	{#if form?.error}
 		<p class="alert" role="alert">{form.error}</p>
-	{:else if form?.message}
-		<p class="notice" role="status">{form.message}</p>
 	{/if}
 
 	{#if board}
 		<section class="project-overview" aria-labelledby="project-title">
 			<nav aria-label="Caminho do projeto" class="breadcrumb">
-				<span>‹</span> Projetos <b>/</b> <strong>{board.title}</strong>
+				<span>‹</span> <a href="/projetos">Projetos</a> <b>/</b> <strong>{board.title}</strong>
 			</nav>
-			<div class="project-details">
-				<div class="project-icon" aria-hidden="true">⌘</div>
-				<div>
-					<h1 id="project-title">{board.title}</h1>
-					<p>{board.description ?? 'Quadro de tarefas'}</p>
+			<div class="overview-row">
+				<div class="project-details">
+					<div class="project-icon" aria-hidden="true">⌘</div>
+					<div>
+						<h1 id="project-title">{board.title}</h1>
+						<p>{board.description ?? 'Quadro de tarefas'}</p>
+					</div>
+				</div>
+				<div class="project-meta">
+					<div class="project-progress" aria-label={`Progresso do projeto: ${progress}%`}>
+						<div class="progress"><i style={`width: ${progress}%`}></i></div>
+						<strong>{progress}%</strong>
+					</div>
+					<div class="work-hours">
+						<strong>{formatHours(totalOwnSeconds)}</strong>
+						<span>acumuladas via Companion</span>
+					</div>
 				</div>
 			</div>
-			<div class="project-progress" aria-label={`Progresso do projeto: ${progress}%`}>
-				<div class="progress"><i style={`width: ${progress}%`}></i></div>
-				<strong>{progress}%</strong>
-			</div>
-			<div class="work-hours">
-				<strong>{formatHours(totalOwnSeconds)}</strong>
-				<span>acumuladas via Companion</span>
-			</div>
 		</section>
 
 
-		<section class="hours-panel" aria-label="Horas trabalhadas">
-			<details>
-				<summary>Horas por projeto</summary>
-				{#if hourTotals.length > 0}
-					<ul>
-						{#each hourTotals as total (total.board_id)}
-							<li>
-								<strong>{formatHours(total.total_duration_seconds)}</strong>
-								<span>{total.board_title}</span>
-								<small>{total.sessions_count} sessão(ões)</small>
-							</li>
-						{/each}
-					</ul>
-				{:else}
-					<p class="hours-empty">Nenhuma hora encerrada pelo Companion ainda.</p>
+		<section class="filter-bar" aria-labelledby="board-filters-title">
+			<div class="filter-bar-head">
+				<h2 id="board-filters-title">Filtros do quadro</h2>
+				{#if activeFilterCount > 0}
+					<span class="filter-active-count">{activeFilterCount} ativo(s)</span>
 				{/if}
-			</details>
-			{#if boardHours}
-				<details>
-					<summary>Horas da equipe — {boardHours.board_title}</summary>
-					<table>
-						<thead>
-							<tr><th>Pessoa</th><th>Horas</th><th>Sessões</th></tr>
-						</thead>
-						<tbody>
-							{#each boardHours.members as member (member.user.id)}
-								<tr>
-									<td>{member.user.nome ?? member.user.email}</td>
-									<td>{formatHours(member.total_duration_seconds)}</td>
-									<td>{member.sessions_count}</td>
-								</tr>
-							{/each}
-						</tbody>
-					</table>
-					<p class="hours-total">
-						Total do projeto: <strong>{formatHours(boardHours.total_duration_seconds)}</strong>
-					</p>
-				</details>
-			{/if}
-		</section>
+				<p class="filter-status" role="status" aria-live="polite">
+					{#if activeFilterCount > 0}
+						{visibleTaskCount} de {totalTaskCount} tarefa(s) visível(is)
+					{:else}
+						{totalTaskCount} tarefa(s) no quadro
+					{/if}
+				</p>
+				{#if activeFilterCount > 0}
+					<button type="button" class="clear-filters" onclick={clearFilters}>
+						Limpar todos os filtros
+					</button>
+				{/if}
+			</div>
 
-		<section class="board-scroll" aria-label="Quadro Kanban">
-			<div
-				class="board"
-				style={`grid-template-columns: repeat(${Math.max(columns.length, 1)}, minmax(15rem, 1fr));`}
-			>
-				{#each columns as column (column.id)}
-					<section
-						class:drop-active={dropTarget === column.id && draggingTaskId !== null}
-						class:in-progress={column.status === 'in_progress'}
-						class="kanban-column"
-						ondragover={(event) => allowDrop(event, column.id)}
-						ondragleave={() => dropTarget = null}
-						ondrop={(event) => moveTask(event, column.id)}
-						aria-labelledby={`${column.id}-heading`}
+			<div class="filter-controls" role="group" aria-label="Campos de filtro">
+				<div class="filter-field filter-search">
+					<label for="board-filter-search">Buscar</label>
+					<input
+						id="board-filter-search"
+						type="search"
+						name="q"
+						placeholder="Título ou descrição"
+						value={filters.q}
+						oninput={(event) => updateFilters({ q: event.currentTarget.value })}
+						autocomplete="off"
+					/>
+				</div>
+
+				<div class="filter-field">
+					<label for="board-filter-resp">Responsável</label>
+					<select
+						id="board-filter-resp"
+						value={filters.resp === '' ? 'all' : filters.resp}
+						onchange={(event) => setResponsible(event.currentTarget.value)}
 					>
-						<header class="column-heading">
-							<div class="heading-name">
-								<i></i>
-								<h2 id={`${column.id}-heading`}>{column.name}</h2>
-								<span>{column.tasks.length}</span>
-							</div>
-							<button
-								class="add-card"
-								type="button"
-								aria-label={`Adicionar tarefa em ${column.name}`}
-								onclick={() => openModal(column.id)}
-							>
-								+
-							</button>
-						</header>
+						<option value="all">Todas</option>
+						<option value="me">Minhas tarefas</option>
+						<option value="none">Sem responsável</option>
+						{#each responsibleOptions as option (option.value)}
+							<option value={option.value}>{option.label}</option>
+						{/each}
+					</select>
+				</div>
 
-						<div class="column-body">
-							{#each column.tasks as task (task.id)}
-								<article
-									class:dragging={draggingTaskId === task.id}
-									class="task-card"
-									draggable="true"
-									ondragstart={(event) => startDrag(event, task.id)}
-									ondragend={finishDrag}
-								>
-									<header class="task-header">
-										<h3>{task.title}</h3>
-										<form method="POST" action="?/delete" use:enhance class="task-delete">
-											<input type="hidden" name="task_id" value={task.id} />
-											<button type="submit" aria-label={`Excluir ${task.title}`} title="Excluir">
-												×
-											</button>
-										</form>
-									</header>
-									{#if task.description}
-										<p class="task-description">{task.description}</p>
-									{/if}
-									{#if canEditTasks}
-										<form method="POST" action="?/assign" use:enhance class="task-assignee">
-											<input type="hidden" name="task_id" value={task.id} />
-											<label>
-												<span class="sr-only">Responsável por {task.title}</span>
-												<select
-													name="assignee_id"
-													value={task.assignee_id ?? ''}
-													onchange={submitAssignee}
-													aria-label={`Responsável por ${task.title}`}
-												>
-													<option value="">Sem responsável</option>
-													{#each members as member (member.user_id)}
-														<option value={member.user_id}>{memberLabel(member)}</option>
-													{/each}
-												</select>
-											</label>
-										</form>
-									{:else if memberFor(task.assignee_id)}
-										<p class="task-assignee-readonly">
-											◉ {memberLabel(memberFor(task.assignee_id)!)}
-										</p>
-									{/if}
-									<div class="task-meta">
-										<span class={`priority ${priorityClass(task.priority)}`}>
-											⚑ {priorityLabels[task.priority]}
-										</span>
-										{#if formatDueDate(task.due_date)}
-											<span>◷ {formatDueDate(task.due_date)}</span>
-										{/if}
-									</div>
-								</article>
-							{:else}
-								<p class="column-empty">Nenhuma tarefa.</p>
-							{/each}
-						</div>
-					</section>
-				{:else}
-					<p class="column-empty">Este quadro ainda não possui colunas.</p>
-				{/each}
+				{@render filterMenu(
+					'Área',
+					areaSummary,
+					filters.area.length,
+					filters.area,
+					areaOptions,
+					'Nenhuma tarefa classificada por área neste quadro.',
+					(id, checked) => toggleList('area', id, checked)
+				)}
+				{@render filterMenu(
+					'Tecnologias',
+					technologySummary,
+					filters.tec.length,
+					filters.tec,
+					technologyOptions,
+					'Nenhuma tecnologia associada a tarefas deste quadro.',
+					(id, checked) => toggleList('tec', id, checked)
+				)}
+				{@render filterMenu(
+					'Prioridade',
+					prioritySummary,
+					filters.prio.length,
+					filters.prio,
+					priorityFilterOptions,
+					'',
+					(id, checked) => togglePriority(id as Priority, checked)
+				)}
 			</div>
 		</section>
+
+		{#if filteredEmpty}
+			<section class="filter-empty" aria-labelledby="filter-empty-title">
+				<h2 id="filter-empty-title">Nenhuma tarefa encontrada</h2>
+				<p role="status" aria-live="polite">
+					Nenhuma tarefa deste quadro corresponde aos filtros aplicados. Ajuste os filtros ou
+					limpe todos para ver o quadro completo.
+				</p>
+				<button type="button" class="clear-filters primary-action" onclick={clearFilters}>
+					Limpar todos os filtros
+				</button>
+			</section>
+		{:else}
+			<section class="board-scroll" aria-label="Quadro Kanban">
+				<div
+					class="board"
+					style={`grid-template-columns: repeat(${Math.max(filteredColumns.length, 1)}, minmax(15rem, 1fr));`}
+				>
+					{#each filteredColumns as column (column.id)}
+						<section
+							class:drop-active={dropTarget === column.id && draggingTaskId !== null}
+							class:in-progress={column.status === 'in_progress'}
+							class="kanban-column"
+							ondragover={(event) => allowDrop(event, column.id)}
+							ondragleave={() => dropTarget = null}
+							ondrop={(event) => moveTask(event, column.id)}
+							aria-labelledby={`${column.id}-heading`}
+						>
+							<header class="column-heading">
+								<div class="heading-name">
+									<i></i>
+									<h2 id={`${column.id}-heading`}>{column.name}</h2>
+									<span
+										aria-label={`${column.tasks.length} ${column.tasks.length === 1 ? 'tarefa' : 'tarefas'}`}
+									>
+										{column.tasks.length}
+									</span>
+								</div>
+								<button
+									class="add-card"
+									type="button"
+									aria-label={`Adicionar tarefa em ${column.name}`}
+									onclick={() => openModal(column.id)}
+								>
+									+
+								</button>
+							</header>
+
+							<div class="column-body">
+								{#each column.tasks as task (task.id)}
+									{@const responsavel = memberFor(task.assignee_id)}
+									{@const movidaEm = formatTaskShortDate(task.moved_at)}
+									{@const instanteMovimentacao = formatTaskDateTime(task.moved_at)}
+									{@const chip = taskChip(task)}
+									<article
+										class:dragging={draggingTaskId === task.id}
+										class="task-card"
+										draggable="true"
+										ondragstart={(event) => startDrag(event, task.id)}
+										ondragend={finishDrag}
+									>
+										<header class="task-header">
+											<h3>
+												<button
+													type="button"
+													class="task-open"
+													data-task-open={task.id}
+													aria-haspopup="dialog"
+													onclick={() => openTask(task.id)}
+												>
+													{task.title}
+												</button>
+											</h3>
+											<form method="POST" action="?/delete" use:enhance class="task-delete">
+												<input type="hidden" name="task_id" value={task.id} />
+												<input type="hidden" name="board_id" value={board.id} />
+												<input type="hidden" name="filters" value={filterQuery} />
+												<button type="submit" aria-label={`Excluir ${task.title}`} title="Excluir">
+													×
+												</button>
+											</form>
+										</header>
+										{#if chip}
+											<div class="task-classification" role="group" aria-label={chip.label}>
+												{#if chip.area}
+													<span class="classification-chip area">
+														<span class="sr-only">Área: </span>{chip.area}
+													</span>
+												{/if}
+												{#each chip.technologies as technology (technology)}
+													<span class="classification-chip technology">{technology}</span>
+												{/each}
+												{#if chip.extra > 0}
+													<span
+														class="classification-chip more"
+														aria-label={`Mais ${chip.extra} tecnologias`}
+													>
+														+{chip.extra}
+													</span>
+												{/if}
+											</div>
+										{/if}
+										<div class="task-card-meta">
+											<p class="task-assignee-readonly">
+												{#if responsavel}
+													<span class="task-assignee-foto" aria-hidden="true">
+														<ImagemDePerfil
+															nome={responsavel.nome ?? ''}
+															email={responsavel.email}
+															imagem={responsavel.imagem}
+															tamanho={64}
+															classe="h-full w-full"
+														/>
+													</span>
+													<span class="task-assignee-name">{authorDisplayName(responsavel)}</span>
+												{:else}
+													<span class="task-unassigned">Sem responsável</span>
+												{/if}
+											</p>
+											{#if movidaEm}
+												<time
+													class="task-moved"
+													datetime={task.moved_at ?? undefined}
+													title={instanteMovimentacao ?? undefined}
+													aria-label={`Última movimentação em ${instanteMovimentacao ?? movidaEm}`}
+												>
+													{movidaEm}
+												</time>
+											{/if}
+										</div>
+									</article>
+								{:else}
+									<p class="column-empty">
+										{activeFilterCount > 0
+											? 'Nenhuma tarefa com os filtros atuais.'
+											: 'Nenhuma tarefa.'}
+									</p>
+								{/each}
+							</div>
+						</section>
+					{:else}
+						<p class="column-empty">Este quadro ainda não possui colunas.</p>
+					{/each}
+				</div>
+			</section>
+		{/if}
 	{:else}
 		<section class="empty-state">
 			<h1>Nenhum quadro por aqui</h1>
@@ -327,12 +565,27 @@
 	{/if}
 </main>
 
+{#if openTaskId}
+	<TaskDrawer
+		taskId={openTaskId}
+		{columns}
+		{members}
+		{boardMembers}
+		canEdit={canEditTasks}
+		canModerate={currentRole === 'owner' || currentRole === 'admin'}
+		onClose={closeTask}
+		onSaved={reflectTaskChange}
+	/>
+{/if}
+
 {#if isModalOpen}
 	<button class="modal-backdrop" type="button" aria-label="Fechar nova tarefa" onclick={closeModal}
 	></button>
 	<dialog open class="task-modal" aria-labelledby="modal-title">
 		<form method="POST" action="?/create" use:enhance={createEnhance} class="task-form">
 			<input type="hidden" name="column_id" value={newTaskColumn} />
+			<input type="hidden" name="board_id" value={board?.id ?? ''} />
+			<input type="hidden" name="filters" value={filterQuery} />
 			<header>
 				<h2 id="modal-title">Nova tarefa</h2>
 				<button type="button" aria-label="Fechar" onclick={closeModal}>×</button>
@@ -359,17 +612,8 @@
 			<label class="field full">
 				<span>Prioridade</span>
 				<select name="priority" bind:value={newTaskPriority}>
-					{#each priorityOptions as option (option.value)}
+					{#each PRIORITY_OPTIONS as option (option.value)}
 						<option value={option.value}>{option.label}</option>
-					{/each}
-				</select>
-			</label>
-			<label class="field full">
-				<span>Responsável</span>
-				<select name="assignee_id" bind:value={newTaskAssignee}>
-					<option value="">Sem responsável</option>
-					{#each members as member (member.user_id)}
-						<option value={member.user_id}>{memberLabel(member)}</option>
 					{/each}
 				</select>
 			</label>
@@ -399,39 +643,39 @@
 		color: var(--foreground);
 	}
 
-	.alert,
-	.notice {
+	.alert {
 		margin: 0;
 		padding: 0.7rem 1.85rem;
 		font-size: 0.85rem;
-	}
-
-	.alert {
-		background: #3a1220;
-		color: #ffb3c0;
-	}
-
-	.notice {
-		background: #102a24;
-		color: #8fe3c8;
+		background: color-mix(in srgb, var(--destructive) 12%, transparent);
+		color: var(--destructive);
 	}
 
 	.project-overview {
 		position: relative;
 		min-height: 8.7rem;
 		box-sizing: border-box;
-		padding: 1.35rem 1.85rem 1.25rem;
+		padding: 1.5rem clamp(1rem, 5vw, 5rem) 1.25rem;
 		border-bottom: 1px solid var(--border);
-		background: #0d1026;
+		background: var(--card);
 	}
 
 	.breadcrumb {
 		display: flex;
 		align-items: center;
 		gap: 0.55rem;
-		color: #6f83a4;
-		font-size: 0.96rem;
+		color: var(--muted-foreground);
+		font-size: 0.82rem;
 		font-weight: 500;
+	}
+
+	.breadcrumb a {
+		color: var(--muted-foreground);
+		text-decoration: none;
+	}
+
+	.breadcrumb a:hover {
+		color: var(--foreground);
 	}
 
 	.breadcrumb span {
@@ -440,18 +684,27 @@
 	}
 
 	.breadcrumb b {
-		color: #536078;
+		color: var(--muted-foreground);
 	}
 
 	.breadcrumb strong {
 		color: var(--foreground);
 	}
 
+	.overview-row {
+		display: flex;
+		align-items: flex-end;
+		justify-content: space-between;
+		flex-wrap: wrap;
+		gap: 1rem 1.5rem;
+		margin-top: 1.1rem;
+	}
+
 	.project-details {
 		display: flex;
 		gap: 0.9rem;
 		align-items: center;
-		margin-top: 1.1rem;
+		min-width: 0;
 	}
 
 	.project-icon {
@@ -459,10 +712,10 @@
 		width: 2.8rem;
 		height: 2.8rem;
 		place-items: center;
-		border: 1px solid #3d3577;
+		border: 1px solid var(--border);
 		border-radius: 50%;
-		background: #201e4a;
-		color: #d6e95d;
+		background: var(--surface-soft);
+		color: var(--primary-text);
 		font-size: 1.65rem;
 		font-weight: 800;
 		transform: rotate(-14deg);
@@ -470,20 +723,24 @@
 
 	.project-details h1 {
 		margin: 0 0 0.15rem;
-		font: 800 1.15rem var(--app-font-display);
-		letter-spacing: -0.04em;
+		font: 700 clamp(1.35rem, 2.4vw, 1.6rem) var(--app-font-display);
+		letter-spacing: -0.035em;
 	}
 
 	.project-details p {
 		margin: 0;
-		color: #7085a7;
-		font-size: 0.77rem;
+		color: var(--muted-foreground);
+		font-size: 0.82rem;
+	}
+
+	.project-meta {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-end;
+		gap: 0.55rem;
 	}
 
 	.project-progress {
-		position: absolute;
-		right: 1.85rem;
-		bottom: 2.25rem;
 		display: flex;
 		align-items: center;
 		gap: 0.65rem;
@@ -494,121 +751,319 @@
 		height: 0.42rem;
 		overflow: hidden;
 		border-radius: 1rem;
-		background: #202744;
+		background: var(--surface-soft);
 	}
 
 	.progress i {
 		display: block;
 		height: 100%;
 		border-radius: inherit;
-		background: #7859ff;
+		background: var(--primary);
 		transition: width 0.2s ease;
 	}
 
 	.project-progress > strong {
-		color: #9073ff;
+		color: var(--primary-text);
 		font-size: 0.9rem;
 	}
 
 	.work-hours {
-		position: absolute;
-		bottom: 2.25rem;
-		left: 1.85rem;
 		display: grid;
 		gap: 0.1rem;
 		line-height: 1.05;
+		text-align: right;
 	}
 
 	.work-hours strong {
-		color: #fff;
-		font: 700 1rem var(--app-font-mono);
-		letter-spacing: 0.04em;
+		color: var(--foreground);
+		font: 700 0.95rem var(--app-font-display);
+		font-variant-numeric: tabular-nums;
 	}
 
 	.work-hours span {
-		color: #7085a7;
+		color: var(--muted-foreground);
 		font-size: 0.72rem;
 	}
 
-	.hours-panel {
-		display: grid;
-		gap: 0.5rem;
-		padding: 0 1.85rem 0.75rem;
+	.filter-bar {
+		padding: 1rem clamp(1rem, 5vw, 5rem) 1.1rem;
+		border-bottom: 1px solid var(--border);
+		background: color-mix(in srgb, var(--card) 72%, transparent);
 	}
 
-	.hours-panel details {
-		border: 1px solid #232b47;
-		border-radius: 0.9rem;
-		background: #111730;
-		padding: 0.7rem 0.9rem;
-	}
-
-	.hours-panel summary {
-		cursor: pointer;
-		color: #cdd6f4;
-		font: 600 0.82rem var(--app-font-display);
-	}
-
-	.hours-panel ul {
-		display: grid;
-		gap: 0.45rem;
-		margin: 0.7rem 0 0;
-		padding: 0;
-		list-style: none;
-	}
-
-	.hours-panel li {
+	.filter-bar-head {
 		display: flex;
-		align-items: baseline;
-		gap: 0.55rem;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.4rem 0.75rem;
+		margin-bottom: 0.7rem;
+	}
+
+	.filter-bar-head h2 {
+		margin: 0;
+		color: var(--foreground);
+		font: 700 0.92rem var(--app-font-display);
+		letter-spacing: -0.02em;
+	}
+
+	.filter-active-count {
+		border: 1px solid color-mix(in srgb, var(--primary) 35%, var(--border));
+		border-radius: 2rem;
+		padding: 0.1rem 0.45rem;
+		background: var(--accent-soft);
+		color: var(--primary-text);
+		font: 600 0.65rem var(--app-font-display);
+		font-variant-numeric: tabular-nums;
+	}
+
+	.filter-status {
+		margin: 0;
+		color: var(--muted-foreground);
+		font-size: 0.75rem;
+		font-variant-numeric: tabular-nums;
+	}
+
+	.clear-filters {
+		margin-left: auto;
+		border: 1px solid var(--border);
+		border-radius: 0.7rem;
+		padding: 0.4rem 0.7rem;
+		background: var(--surface-soft);
+		color: var(--foreground);
+		cursor: pointer;
+		font: 600 0.75rem var(--app-font-display);
+	}
+
+	.clear-filters:hover {
+		border-color: var(--primary);
+		color: var(--primary-text);
+	}
+
+	.clear-filters:focus-visible {
+		outline: 2px solid var(--primary);
+		outline-offset: 2px;
+	}
+
+	.clear-filters.primary-action {
+		margin-left: 0;
+		border-color: transparent;
+		padding: 0.62rem 1rem;
+		background: var(--primary);
+		color: var(--primary-foreground);
 		font-size: 0.82rem;
 	}
 
-	.hours-panel li strong {
-		color: #fff;
+	.filter-controls {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: flex-end;
+		gap: 0.65rem;
 	}
 
-	.hours-panel li span {
-		color: #8b9bc0;
+	.filter-field {
+		position: relative;
+		display: grid;
+		flex: 1 1 9.5rem;
+		gap: 0.35rem;
+		min-width: 0;
 	}
 
-	.hours-panel li small,
-	.hours-empty,
-	.hours-total {
-		color: #7085a7;
-		font-size: 0.75rem;
+	.filter-field.filter-search {
+		flex: 2 1 15rem;
 	}
 
-	.hours-panel li small {
-		margin-left: auto;
+	.filter-field label,
+	.filter-label {
+		color: var(--muted-foreground);
+		font: 600 0.7rem var(--app-font-display);
 	}
 
-	.hours-panel table {
+	.filter-field input,
+	.filter-field select,
+	.filter-menu summary {
 		width: 100%;
-		margin-top: 0.7rem;
-		border-collapse: collapse;
+		min-width: 0;
+		box-sizing: border-box;
+		border: 1px solid var(--border);
+		border-radius: 0.7rem;
+		padding: 0.55rem 0.7rem;
+		background: var(--card);
+		color: var(--foreground);
+		font: 500 0.82rem var(--app-font-display);
+		outline: none;
+	}
+
+	.filter-field input::placeholder {
+		color: var(--muted-foreground);
+		opacity: 0.85;
+	}
+
+	.filter-field input:hover,
+	.filter-field select:hover,
+	.filter-menu summary:hover {
+		border-color: var(--border-strong);
+	}
+
+	.filter-field input:focus-visible,
+	.filter-field select:focus-visible,
+	.filter-menu summary:focus-visible {
+		border-color: var(--primary);
+		box-shadow: 0 0 0 3px var(--ring);
+	}
+
+	.filter-menu {
+		position: relative;
+	}
+
+	.filter-menu summary {
+		display: flex;
+		align-items: center;
+		gap: 0.45rem;
+		cursor: pointer;
+		list-style: none;
+		user-select: none;
+	}
+
+	.filter-menu summary::-webkit-details-marker {
+		display: none;
+	}
+
+	.filter-menu-value {
+		flex: 1 1 auto;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.filter-badge {
+		display: grid;
+		min-width: 1.2rem;
+		height: 1.2rem;
+		place-items: center;
+		border-radius: 2rem;
+		padding: 0 0.28rem;
+		background: var(--primary);
+		color: var(--primary-foreground);
+		font-size: 0.65rem;
+		font-variant-numeric: tabular-nums;
+	}
+
+	.filter-chevron {
+		flex: 0 0 auto;
+		color: var(--muted-foreground);
+		font-size: 0.7rem;
+		transition: transform 0.15s ease;
+	}
+
+	.filter-menu[open] .filter-chevron {
+		transform: rotate(180deg);
+	}
+
+	.filter-menu-panel {
+		position: absolute;
+		z-index: 15;
+		top: calc(100% + 0.35rem);
+		left: 0;
+		width: max-content;
+		min-width: 100%;
+		max-width: min(20rem, calc(100vw - 2rem));
+		max-height: 18rem;
+		box-sizing: border-box;
+		overflow-y: auto;
+		border: 1px solid var(--border-strong);
+		border-radius: 0.75rem;
+		padding: 0.55rem;
+		background: var(--popover);
+		color: var(--popover-foreground);
+		box-shadow: 0 18px 40px rgba(0, 0, 0, 0.35);
+	}
+
+	.filter-controls > .filter-field:last-child .filter-menu-panel {
+		left: auto;
+		right: 0;
+	}
+
+	.filter-menu-panel fieldset {
+		display: grid;
+		gap: 0.15rem;
+		margin: 0;
+		padding: 0;
+		border: 0;
+	}
+
+	.filter-menu-panel legend {
+		padding: 0 0 0.3rem;
+		color: var(--muted-foreground);
+		font: 600 0.68rem var(--app-font-display);
+	}
+
+	.filter-option {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		border-radius: 0.45rem;
+		padding: 0.35rem 0.4rem;
+		color: var(--foreground);
+		cursor: pointer;
 		font-size: 0.8rem;
+		white-space: normal;
 	}
 
-	.hours-panel th,
-	.hours-panel td {
-		padding: 0.35rem 0;
-		border-bottom: 1px solid #232b47;
-		text-align: left;
+	.filter-option:hover {
+		background: var(--surface-soft);
 	}
 
-	.hours-panel th {
-		color: #7085a7;
-		font-weight: 500;
+	.filter-option:focus-within {
+		outline: 2px solid var(--primary);
+		outline-offset: 1px;
 	}
 
-	.hours-total {
-		margin: 0.6rem 0 0;
+	.filter-option input[type='checkbox'] {
+		flex: 0 0 auto;
+		width: 1rem;
+		height: 1rem;
+		margin: 0;
+		accent-color: var(--primary);
+	}
+
+	.filter-menu-empty {
+		max-width: 14rem;
+		margin: 0;
+		padding: 0.4rem;
+		color: var(--muted-foreground);
+		font-size: 0.76rem;
+		line-height: 1.4;
+	}
+
+	.filter-empty {
+		display: grid;
+		justify-items: center;
+		gap: 0.6rem;
+		margin: 1.75rem clamp(1rem, 5vw, 5rem);
+		padding: 2.5rem 1.25rem;
+		border: 1px dashed var(--border-strong);
+		border-radius: 0.75rem;
+		background: color-mix(in srgb, var(--card) 70%, transparent);
+		text-align: center;
+	}
+
+	.filter-empty h2 {
+		margin: 0;
+		font: 800 1.1rem var(--app-font-display);
+		letter-spacing: -0.03em;
+	}
+
+	.filter-empty p {
+		max-width: 34rem;
+		margin: 0;
+		color: var(--muted-foreground);
+		font-size: 0.85rem;
+		line-height: 1.5;
 	}
 
 	.board-scroll {
 		overflow-x: auto;
-		padding: 1.9rem 1.85rem;
+		padding: 1.75rem clamp(1rem, 5vw, 5rem);
 	}
 
 	.board {
@@ -616,9 +1071,48 @@
 		gap: 1.25rem;
 	}
 
-	.kanban-column.in-progress {
-		border-color: #4a3d9b;
-		background: rgba(120, 89, 255, 0.06);
+	.task-assignee-foto {
+		display: grid;
+		width: 1.45rem;
+		height: 1.45rem;
+		flex: 0 0 auto;
+		place-items: center;
+		overflow: hidden;
+		border-radius: 50%;
+		background: var(--primary);
+		color: var(--primary-foreground);
+		font: 800 0.62rem var(--app-font-display);
+	}
+
+	.task-classification {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.3rem;
+		margin: 0 0 0.55rem;
+	}
+
+	.classification-chip {
+		max-width: 100%;
+		overflow: hidden;
+		border: 1px solid var(--border);
+		border-radius: 2rem;
+		padding: 0.12rem 0.45rem;
+		background: var(--surface-soft);
+		color: var(--muted-foreground);
+		font: 600 0.64rem var(--app-font-display);
+		line-height: 1.35;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.classification-chip.area {
+		border-color: color-mix(in srgb, var(--primary) 35%, var(--border));
+		color: var(--primary-text);
+	}
+
+	.classification-chip.more {
+		flex: 0 0 auto;
+		font-variant-numeric: tabular-nums;
 	}
 
 	.sr-only {
@@ -630,44 +1124,55 @@
 		white-space: nowrap;
 	}
 
-	.task-assignee {
-		margin: 0.25rem 0 0.55rem;
-	}
-
-	.task-assignee select {
-		width: 100%;
-		border: 1px solid #2b3158;
-		border-radius: 0.6rem;
-		padding: 0.35rem 0.5rem;
-		background: #151a35;
-		color: #b9c3dc;
-		font: 600 0.7rem var(--app-font-display);
-		outline: none;
-	}
-
-	.task-assignee select:focus-visible {
-		border-color: #7859ff;
-		box-shadow: 0 0 0 2px rgba(120, 89, 255, 0.25);
+	.task-card-meta {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.6rem;
+		margin-top: auto;
 	}
 
 	.task-assignee-readonly {
-		margin: 0.2rem 0 0.5rem;
-		color: #8f9dbb;
+		display: flex;
+		align-items: center;
+		gap: 0.4rem;
+		min-width: 0;
+		margin: 0;
+		color: var(--muted-foreground);
 		font-size: 0.72rem;
+	}
+
+	.task-assignee-name {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.task-unassigned {
+		color: var(--muted-foreground);
+		font-style: italic;
+	}
+
+	.task-moved {
+		flex: 0 0 auto;
+		color: var(--muted-foreground);
+		font-size: 0.72rem;
+		font-variant-numeric: tabular-nums;
+		white-space: nowrap;
 	}
 
 	.kanban-column {
 		min-height: 43.8rem;
-		border: 1px solid #302766;
-		border-radius: 1.15rem;
-		background: rgba(10, 13, 32, 0.62);
+		border: 1px solid var(--border);
+		border-radius: 0.5rem;
+		background: color-mix(in srgb, var(--card) 88%, transparent);
 		transition: border-color 0.18s, background 0.18s;
 	}
 
 	.kanban-column.drop-active {
-		border-color: #7859ff;
+		border-color: var(--primary);
 		background: rgba(120, 89, 255, 0.12);
-		box-shadow: inset 0 0 0 1px #7859ff;
+		box-shadow: inset 0 0 0 1px var(--primary);
 	}
 
 	.column-heading {
@@ -688,12 +1193,12 @@
 		width: 0.64rem;
 		height: 0.64rem;
 		border-radius: 50%;
-		background: #7064ff;
+		background: var(--primary);
 	}
 
 	.heading-name h2 {
 		margin: 0;
-		color: #fff;
+		color: var(--foreground);
 		font: 800 0.98rem var(--app-font-display);
 		letter-spacing: -0.02em;
 	}
@@ -704,8 +1209,8 @@
 		height: 1.48rem;
 		place-items: center;
 		border-radius: 50%;
-		background: #1b2344;
-		color: #72809e;
+		background: var(--surface-soft);
+		color: var(--muted-foreground);
 		font-size: 0.73rem;
 	}
 
@@ -718,15 +1223,15 @@
 		border-radius: 50%;
 		padding: 0;
 		background: transparent;
-		color: #71809d;
+		color: var(--muted-foreground);
 		cursor: pointer;
 		font-size: 1.3rem;
 		line-height: 1;
 	}
 
 	.add-card:hover {
-		color: #fff;
-		background: #1b2344;
+		color: var(--foreground);
+		background: var(--surface-soft);
 	}
 
 	.column-body {
@@ -736,17 +1241,26 @@
 	}
 
 	.task-card {
+		position: relative;
 		display: flex;
 		min-height: 6rem;
 		box-sizing: border-box;
 		flex-direction: column;
 		padding: 1.05rem;
-		border: 1px solid #302766;
-		border-radius: 1.12rem;
-		background: #1d2342;
+		border: 1px solid var(--border);
+		border-radius: 0.5rem;
+		background: var(--card);
 		box-shadow: 0 10px 20px rgba(0, 0, 0, 0.07);
 		cursor: grab;
-		transition: opacity 0.15s, transform 0.15s;
+		transition: opacity 0.15s, transform 0.15s, border-color 0.15s;
+	}
+
+	.task-card:hover {
+		border-color: var(--border-strong);
+	}
+
+	.task-card:focus-within {
+		border-color: var(--border-strong);
 	}
 
 	.task-card.dragging {
@@ -767,64 +1281,65 @@
 
 	.task-header h3 {
 		margin: 0 0 0.44rem;
-		color: #fff;
+		color: var(--foreground);
 		font: 700 0.94rem var(--app-font-display);
 		letter-spacing: -0.035em;
+	}
+
+	.task-open {
+		border: 0;
+		padding: 0;
+		background: transparent;
+		color: inherit;
+		cursor: pointer;
+		font: inherit;
+		letter-spacing: inherit;
+		text-align: left;
+	}
+
+	.task-open::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+		border-radius: 0.5rem;
+	}
+
+	.task-open:focus-visible {
+		outline: none;
+	}
+
+	.task-open:focus-visible::after {
+		outline: 2px solid var(--primary);
+		outline-offset: 2px;
+	}
+
+	.task-card:hover .task-open {
+		color: var(--primary-text);
+	}
+
+	.task-delete {
+		position: relative;
+		z-index: 1;
 	}
 
 	.task-delete button {
 		border: 0;
 		padding: 0;
 		background: transparent;
-		color: #71809d;
+		color: var(--muted-foreground);
 		cursor: pointer;
 		font-size: 1.1rem;
 		line-height: 1;
 	}
 
 	.task-delete button:hover {
-		color: #ff7b8a;
-	}
-
-	.task-description {
-		margin: 0 0 0.4rem;
-		color: #8c9ab6;
-		font-size: 0.72rem;
-	}
-
-	.task-meta {
-		display: flex;
-		gap: 0.68rem;
-		align-items: center;
-		margin-top: auto;
-		color: #71809d;
-		font-size: 0.72rem;
-	}
-
-	.priority {
-		font-weight: 700;
-	}
-
-	.priority.low {
-		color: #21c99b;
-	}
-
-	.priority.medium {
-		color: #f3af1d;
-	}
-
-	.priority.high {
-		color: #fa535d;
-	}
-
-	.priority.urgent {
-		color: #ff7ad9;
+		color: var(--destructive);
 	}
 
 	.column-empty {
 		margin: 0;
 		padding: 0.75rem;
-		color: #71809d;
+		color: var(--muted-foreground);
 		font-size: 0.8rem;
 	}
 
@@ -844,7 +1359,7 @@
 
 	.empty-state p {
 		margin: 0;
-		color: #71809d;
+		color: var(--muted-foreground);
 	}
 
 	.modal-backdrop {
@@ -867,10 +1382,10 @@
 		box-sizing: border-box;
 		overflow-y: auto;
 		transform: translate(-50%, -50%);
-		border: 1px solid #332777;
-		border-radius: 1.15rem;
+		border: 1px solid var(--border);
+		border-radius: 0.5rem;
 		padding: 1.85rem;
-		background: #10142d;
+		background: var(--card);
 		color: var(--foreground);
 		box-shadow: 0 24px 70px rgba(0, 0, 0, 0.6);
 	}
@@ -896,7 +1411,7 @@
 		border: 0;
 		padding: 0;
 		background: transparent;
-		color: #71809d;
+		color: var(--muted-foreground);
 		cursor: pointer;
 		font-size: 1.55rem;
 		line-height: 1;
@@ -905,7 +1420,7 @@
 	.field {
 		display: grid;
 		gap: 0.5rem;
-		color: #f3f4fb;
+		color: var(--foreground);
 		font-size: 0.78rem;
 		font-weight: 700;
 	}
@@ -915,7 +1430,7 @@
 	}
 
 	.field b {
-		color: #ff5b68;
+		color: var(--destructive);
 	}
 
 	.field input,
@@ -923,10 +1438,10 @@
 	.field select {
 		width: 100%;
 		box-sizing: border-box;
-		border: 1px solid #2b2660;
+		border: 1px solid var(--border);
 		border-radius: 0.95rem;
 		padding: 0.72rem 0.92rem;
-		background: #161d30;
+		background: var(--card);
 		color: var(--foreground);
 		font: 500 0.9rem var(--app-font-display);
 		outline: none;
@@ -938,7 +1453,7 @@
 
 	.form-error {
 		margin: 0 0 1rem;
-		color: #ff7b8a;
+		color: var(--destructive);
 		font-size: 0.82rem;
 	}
 
@@ -957,33 +1472,57 @@
 	}
 
 	.task-form .cancel {
-		background: #1b2344;
-		color: #c3cbe0;
+		background: var(--surface-soft);
+		color: var(--foreground);
 	}
 
 	.task-form .create {
-		background: #7859ff;
-		color: #fff;
+		background: var(--primary);
+		color: var(--primary-foreground);
 	}
 
 	@media (max-width: 780px) {
 		.project-overview {
-			min-height: 17rem;
 			padding: 1.15rem;
 		}
 
-		.project-progress {
-			right: 1.15rem;
-			bottom: 1.2rem;
+		.project-meta {
+			align-items: flex-start;
 		}
 
 		.work-hours {
-			position: static;
-			margin-top: 1.1rem;
+			text-align: left;
 		}
 
-		.hours-panel {
-			padding: 0 1.15rem 0.75rem;
+		.filter-bar {
+			padding: 1rem 1.15rem 1.1rem;
+		}
+
+		.filter-controls {
+			display: grid;
+			grid-template-columns: 1fr;
+			align-items: stretch;
+		}
+
+		.filter-field.filter-search {
+			min-width: 0;
+		}
+
+		.filter-menu-panel {
+			position: static;
+			width: 100%;
+			max-width: none;
+			margin-top: 0.35rem;
+			box-shadow: none;
+		}
+
+		.clear-filters {
+			margin-left: 0;
+		}
+
+		.filter-empty {
+			margin: 1.25rem 1.15rem;
+			padding: 2rem 1rem;
 		}
 
 		.progress {

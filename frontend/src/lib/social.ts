@@ -1,9 +1,20 @@
+import { asCount, asRecord } from './json.ts';
+import { parseImagemDePerfil, type ImagemDePerfil } from './perfil.ts';
+
 export type PostType = 'status' | 'task' | 'badge' | 'project' | 'validation';
 export type AuthorType = 'user' | 'system';
 
 export type FeedAuthor = {
 	id: string;
 	nome: string;
+	email: string;
+	imagem: ImagemDePerfil | null;
+};
+
+/** Identidade exibida ao lado do conteúdo; o Nome é nulo para membro sem nome. */
+export type AuthorIdentity = {
+	id: string;
+	nome: string | null;
 	email: string;
 };
 
@@ -58,23 +69,14 @@ const POST_TYPE_LABELS: Record<PostType, string> = {
 	validation: 'Validação de horas'
 };
 
-type BackendRecord = Record<string, unknown>;
-
-function asRecord(value: unknown): BackendRecord | null {
-	return value && typeof value === 'object' ? (value as BackendRecord) : null;
-}
-
-function asCount(value: unknown): number {
-	return typeof value === 'number' && Number.isFinite(value) ? value : 0;
-}
-
 function parseAuthor(value: unknown): FeedAuthor | null {
 	const author = asRecord(value);
 	if (!author || typeof author.id !== 'string') return null;
 	return {
 		id: author.id,
 		nome: typeof author.nome === 'string' ? author.nome : '',
-		email: typeof author.email === 'string' ? author.email : ''
+		email: typeof author.email === 'string' ? author.email : '',
+		imagem: parseImagemDePerfil(author.imagem)
 	};
 }
 
@@ -147,12 +149,12 @@ export function postTypeLabel(type: PostType): string {
 	return POST_TYPE_LABELS[type];
 }
 
-export function authorDisplayName(author: FeedAuthor): string {
-	return author.nome.trim() || author.email.trim() || 'Pessoa da comunidade';
+export function authorDisplayName(author: AuthorIdentity): string {
+	return (author.nome ?? '').trim() || author.email.trim() || 'Pessoa da comunidade';
 }
 
-export function authorInitial(author: FeedAuthor): string {
-	const source = author.nome.trim() || author.email.trim();
+export function authorInitial(author: AuthorIdentity): string {
+	const source = (author.nome ?? '').trim() || author.email.trim();
 	return source ? source.charAt(0).toLocaleUpperCase('pt-BR') : '?';
 }
 
@@ -276,7 +278,7 @@ export type OptimisticCommentInput = {
 	postId: string;
 	parentId: string | null;
 	content: string;
-	author: FeedAuthor;
+	author: AuthorIdentity;
 	createdAt: string;
 };
 
@@ -287,7 +289,12 @@ export function createOptimisticComment(input: OptimisticCommentInput): CommentI
 		post_id: input.postId,
 		parent_id: input.parentId,
 		content: input.content,
-		author: input.author,
+		author: {
+			id: input.author.id,
+			nome: input.author.nome ?? '',
+			email: input.author.email,
+			imagem: null
+		},
 		likes_count: 0,
 		liked: false,
 		is_own: true,

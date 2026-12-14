@@ -109,6 +109,7 @@ class TestCreate:
             "id": author_id,
             "nome": "autor",
             "email": "autor@example.com",
+            "imagem": None,
         }
         assert body["project_id"] is None
         assert body["project"] is None

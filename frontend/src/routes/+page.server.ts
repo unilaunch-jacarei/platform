@@ -1,19 +1,52 @@
 import { fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
-import { parseBoard, parsePriority } from '#lib/boards.ts';
-import { parseBoardHours, parseHourTotals, type BoardHours, type HourTotal } from '#lib/hours.ts';
+import { parseBoard, parsePriority, resolveDeepLinkTask, type HomeBoard } from '#lib/boards.ts';
+import {
+	boardFilterOptions,
+	boardFiltersQuery,
+	parseBoardFilters,
+	sanitizeBoardFilters,
+	type BoardFilters
+} from '#lib/board-filters.ts';
+import { parseHourTotals, type HourTotal } from '#lib/hours.ts';
 import { backendFetch } from '#lib/server/backend.ts';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+function boardUrl(formData: FormData): string {
+	const boardId = String(formData.get('board_id') ?? '');
+	const filters = parseBoardFilters(String(formData.get('filters') ?? ''));
+	const params = new URLSearchParams();
+	if (UUID_PATTERN.test(boardId)) params.set('board', boardId);
+	const filterParams = new URLSearchParams(boardFiltersQuery(filters));
+	for (const [key, value] of filterParams) params.append(key, value);
+	const query = params.toString();
+	return query ? `/?${query}` : '/';
+}
+
 
 function requireToken(token: string | undefined): string {
 	if (!token) redirect(303, '/login');
 	return token;
 }
 
-export const load: PageServerLoad = async ({ locals }) => {
+function filtersForBoard(filters: BoardFilters, board: HomeBoard | null): BoardFilters {
+	if (!board) return filters;
+	const options = boardFilterOptions(board.columns);
+	const memberIds = [...board.members.map((member) => member.user_id), board.owner_id].filter(
+		Boolean
+	);
+	return sanitizeBoardFilters(filters, {
+		memberIds,
+		areaIds: options.areas.map((area) => area.id),
+		technologyIds: options.technologies.map((technology) => technology.id)
+	});
+}
+
+export const load: PageServerLoad = async ({ locals, url }) => {
 	const token = requireToken(locals.token);
 	const userId = locals.user?.id ?? null;
+	const filters = parseBoardFilters(url.searchParams);
 
 	try {
 		const [boardsResponse, hoursResponse] = await Promise.all([
@@ -24,8 +57,9 @@ export const load: PageServerLoad = async ({ locals }) => {
 		if (!boardsResponse.ok) {
 			return {
 				board: null,
+				taskId: null as string | null,
 				hourTotals: [] as HourTotal[],
-				boardHours: null as BoardHours | null,
+				filters,
 				unavailable: true,
 				userId
 			};
@@ -44,31 +78,34 @@ export const load: PageServerLoad = async ({ locals }) => {
 			hourTotals = parseHourTotals(await hoursResponse.json().catch(() => null));
 		}
 
-		const board = boards[0] ?? null;
-		let boardHours: BoardHours | null = null;
-		if (board && userId) {
-			const isAdmin =
-				board.owner_id === userId ||
-				board.members.some(
-					(member) => member.user_id === userId && (member.role === 'admin' || member.role === 'owner')
-				);
-			if (isAdmin) {
-				const response = await backendFetch(
-					`/api/v1/companion/boards/${board.id}/hours`,
-					token
-				).catch(() => null);
-				if (response?.ok) {
-					boardHours = parseBoardHours(await response.json().catch(() => null));
-				}
-			}
+		function prioridade(item: (typeof boards)[number]): number {
+			if (item.owner_id === userId) return 0;
+			const papel = item.members.find((member) => member.user_id === userId)?.role;
+			return papel === 'admin' ? 1 : papel === 'member' ? 2 : 3;
 		}
 
-		return { board, hourTotals, boardHours, unavailable: false, userId };
+		const requested = url.searchParams.get('board');
+		const ordenados = [...boards].sort(
+			(a, b) => prioridade(a) - prioridade(b) || a.title.localeCompare(b.title, 'pt-BR')
+		);
+		const board = boards.find((item) => item.id === requested) ?? ordenados[0] ?? null;
+
+		const taskId = resolveDeepLinkTask(board, url.searchParams.get('task'));
+
+		return {
+			board,
+			taskId,
+			hourTotals,
+			filters: filtersForBoard(filters, board),
+			unavailable: false,
+			userId
+		};
 	} catch {
 		return {
 			board: null,
+			taskId: null as string | null,
 			hourTotals: [] as HourTotal[],
-			boardHours: null as BoardHours | null,
+			filters,
 			unavailable: true,
 			userId
 		};
@@ -104,10 +141,9 @@ export const actions: Actions = {
 		const title = String(formData.get('title') ?? '').trim();
 		const description = String(formData.get('description') ?? '').trim();
 		const columnId = String(formData.get('column_id') ?? '');
-		const rawAssignee = String(formData.get('assignee_id') ?? '');
 		const rawPriority = String(formData.get('priority') ?? 'medium');
 		const priority = parsePriority(rawPriority);
-		const values = { title, description, column_id: columnId, priority, assignee_id: rawAssignee };
+		const values = { title, description, column_id: columnId, priority };
 
 		if (!title) {
 			return fail(400, { error: 'Informe um título para a tarefa.', values });
@@ -118,9 +154,6 @@ export const actions: Actions = {
 		if (!UUID_PATTERN.test(columnId)) {
 			return fail(400, { error: 'Selecione uma coluna válida.', values });
 		}
-		if (rawAssignee && !UUID_PATTERN.test(rawAssignee)) {
-			return fail(400, { error: 'Selecione um responsável válido.', values });
-		}
 
 		try {
 			const response = await backendFetch('/api/v1/boards/tasks', token, {
@@ -130,8 +163,7 @@ export const actions: Actions = {
 					column_id: columnId,
 					title,
 					description: description || null,
-					priority,
-					assignee_id: rawAssignee || null
+					priority
 				})
 			});
 			if (!response.ok) {
@@ -144,7 +176,7 @@ export const actions: Actions = {
 			});
 		}
 
-		return { message: 'Tarefa criada.', success: true };
+		return redirect(303, boardUrl(formData));
 	},
 
 	move: async ({ request, locals }) => {
@@ -170,36 +202,7 @@ export const actions: Actions = {
 			return fail(503, { error: 'Não foi possível mover a tarefa. Tente novamente.' });
 		}
 
-		return { message: 'Tarefa movida.' };
-	},
-
-	assign: async ({ request, locals }) => {
-		const token = requireToken(locals.token);
-		const formData = await request.formData();
-		const taskId = String(formData.get('task_id') ?? '');
-		const rawAssignee = String(formData.get('assignee_id') ?? '');
-
-		if (!UUID_PATTERN.test(taskId)) {
-			return fail(400, { error: 'Tarefa inválida.' });
-		}
-		if (rawAssignee && !UUID_PATTERN.test(rawAssignee)) {
-			return fail(400, { error: 'Responsável inválido.' });
-		}
-
-		try {
-			const response = await backendFetch(`/api/v1/boards/tasks/${taskId}`, token, {
-				method: 'PATCH',
-				headers: { 'content-type': 'application/json' },
-				body: JSON.stringify({ assignee_id: rawAssignee || null })
-			});
-			if (!response.ok) {
-				return fail(response.status, { error: await backendError(response) });
-			}
-		} catch {
-			return fail(503, { error: 'Não foi possível definir o responsável. Tente novamente.' });
-		}
-
-		return { message: 'Responsável atualizado.' };
+		return redirect(303, boardUrl(formData));
 	},
 
 	delete: async ({ request, locals }) => {
@@ -222,7 +225,7 @@ export const actions: Actions = {
 			return fail(503, { error: 'Não foi possível excluir a tarefa. Tente novamente.' });
 		}
 
-		return { message: 'Tarefa excluída.' };
+		return redirect(303, boardUrl(formData));
 	},
 
 

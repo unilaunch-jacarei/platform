@@ -41,6 +41,11 @@ class Settings(BaseSettings):
     metrics_token: str | None = Field(default=None, validation_alias="METRICS_TOKEN")
     lead_retention_days: int = Field(default=365, ge=1, validation_alias="LEAD_RETENTION_DAYS")
 
+    # Imagens de perfil: variantes WebP servidas pela rota autenticada
+    profile_image_dir: str = Field(
+        default="var/imagens-de-perfil", validation_alias="PROFILE_IMAGE_DIR"
+    )
+
     # Capturas de tela do Platform Companion
     screenshot_dir: str = Field(default="var/screenshots", validation_alias="SCREENSHOT_DIR")
     screenshot_encryption_key: str = Field(

@@ -7,6 +7,7 @@ from fastapi import (
     Depends,
     File,
     Form,
+    Query,
     Request,
     Response,
     UploadFile,
@@ -26,7 +27,9 @@ from backend.domains.companion.schemas import (
     HeartbeatRead,
     ScreenshotRead,
     StartWorkRequest,
+    WorkHoursSummaryRead,
     WorkHourTotalRead,
+    WorkSessionPage,
     WorkSessionRead,
 )
 from backend.domains.companion.storage import ScreenshotStorage
@@ -84,6 +87,24 @@ async def list_my_work_hours(
     return await companion_manager.user_hours(session, current_user)
 
 
+@companion_router.get("/hours/resumo", response_model=WorkHoursSummaryRead)
+async def get_my_hours_summary(
+    current_user: CurrentUser,
+    session: DatabaseSession,
+    inicio: Annotated[datetime | None, Query()] = None,
+    fim: Annotated[datetime | None, Query()] = None,
+    projeto: Annotated[uuid.UUID | None, Query()] = None,
+) -> WorkHoursSummaryRead:
+    """Resumo das horas encerradas; ``inicio`` e ``fim`` (exclusivo) em São Paulo."""
+    return await companion_manager.hours_summary(
+        session,
+        current_user,
+        start=inicio,
+        end=fim,
+        board_id=projeto,
+    )
+
+
 @companion_router.get("/boards/{board_id}/hours", response_model=BoardWorkHoursRead)
 async def list_board_work_hours(
     board_id: uuid.UUID,
@@ -92,6 +113,28 @@ async def list_board_work_hours(
 ) -> BoardWorkHoursRead:
     """Total do projeto por membro; restrito a owner/admin do quadro."""
     return await companion_manager.board_hours(session, current_user, board_id)
+
+
+@companion_router.get("/sessions", response_model=WorkSessionPage)
+async def list_my_work_sessions(
+    current_user: CurrentUser,
+    session: DatabaseSession,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    cursor: str | None = None,
+    inicio: Annotated[datetime | None, Query()] = None,
+    fim: Annotated[datetime | None, Query()] = None,
+    projeto: Annotated[uuid.UUID | None, Query()] = None,
+) -> WorkSessionPage:
+    """Histórico paginado das sessões encerradas; ``fim`` é exclusivo em São Paulo."""
+    return await companion_manager.list_sessions(
+        session,
+        current_user,
+        limit=limit,
+        cursor=cursor,
+        start=inicio,
+        end=fim,
+        board_id=projeto,
+    )
 
 
 @companion_router.get("/sessions/active", response_model=WorkSessionRead | None)

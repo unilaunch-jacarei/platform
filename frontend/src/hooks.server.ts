@@ -3,6 +3,8 @@ import type { Handle } from '@sveltejs/kit/hooks';
 import { backendFetch } from '#lib/server/backend.ts';
 import type { User } from './app';
 import { resolveSession } from '#lib/server/resolve-session.ts';
+import { temaDoDocumentoDaConta } from '#lib/server/tema.ts';
+import { TEMA_PADRAO } from '#lib/preferencias.ts';
 
 export const handle: Handle = async ({ event, resolve }) => {
 	const pathname = event.url.pathname;
@@ -13,14 +15,13 @@ export const handle: Handle = async ({ event, resolve }) => {
 	}
 
 	const sessionToken = event.cookies.get('session_token');
-	const isScreenshotContent = pathname.startsWith('/api/screenshots/');
+	const conteúdoSemSessão = pathname.startsWith('/api/screenshots/') || pathname.startsWith('/api/perfil/imagem/');
 	let sessionUnavailable = false;
 	event.locals.user = null;
 
 	if (sessionToken) {
-		if (isScreenshotContent) {
-			// O backend valida o JWT e a participação no quadro ao servir a imagem.
-			// Evita um GET /usuarios/me por imagem e o respectivo rate limit.
+		if (conteúdoSemSessão) {
+			// O backend valida o JWT e serve a imagem; evita um /usuarios/me por imagem.
 			event.locals.token = sessionToken;
 		} else {
 			const session = await resolveSession<User>(sessionToken, (token) =>
@@ -52,7 +53,14 @@ export const handle: Handle = async ({ event, resolve }) => {
 		throw redirect(303, `/login?next=${encodeURIComponent(next)}`);
 	}
 
-	const response = await resolve(event);
+	const tema =
+		!isApiRoute && !event.isDataRequest && event.request.method === 'GET' && event.locals.user
+			? await temaDoDocumentoDaConta(event.locals.token)
+			: TEMA_PADRAO;
+
+	const response = await resolve(event, {
+		transformPageChunk: ({ html }) => html.replace('%unilaunch.tema%', tema)
+	});
 
 	// Injeção de cabeçalhos de segurança (OWASP Security Headers)
 	response.headers.set('X-Frame-Options', 'DENY');
