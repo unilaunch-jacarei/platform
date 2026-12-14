@@ -177,12 +177,15 @@ async def test_boards_crud_routes(board_client: AsyncClient):
     board_id = board_data["id"]
     assert board_data["title"] == "Engineering Board"
     assert board_data["description"] == "Core tasks"
-    assert len(board_data["columns"]) == 4
-    assert [c["name"] for c in board_data["columns"]] == [
-        "A Fazer",
-        "Em andamento",
-        "Em review",
-        "Concluído",
+    assert len(board_data["columns"]) == 7
+    assert [(c["name"], c["status"], c["position"]) for c in board_data["columns"]] == [
+        ("Backlog", "backlog", 0),
+        ("Em refinamento", "refinement", 1),
+        ("A Fazer", "todo", 2),
+        ("Em andamento", "in_progress", 3),
+        ("Pronto pra testes", "ready_for_testing", 4),
+        ("Em teste", "testing", 5),
+        ("Concluído", "done", 6),
     ]
     assert "owner_id" in board_data
 
@@ -199,6 +202,15 @@ async def test_boards_crud_routes(board_client: AsyncClient):
     assert list_res.status_code == 200
     assert len(list_res.json()) == 1
     assert list_res.json()[0]["id"] == board_id
+    assert [c["status"] for c in list_res.json()[0]["columns"]] == [
+        "backlog",
+        "refinement",
+        "todo",
+        "in_progress",
+        "ready_for_testing",
+        "testing",
+        "done",
+    ]
 
     # 3. Get Board
     get_res = await board_client.get(f"/api/v1/boards/{board_id}", headers=headers)
@@ -230,6 +242,53 @@ async def test_boards_crud_routes(board_client: AsyncClient):
 
     del_missing = await board_client.delete(f"/api/v1/boards/{uuid.uuid4()}", headers=headers)
     assert del_missing.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_board_column_status_accepts_seven_values_and_rejects_review(
+    board_client: AsyncClient,
+):
+    token = await get_superuser_token(board_client)
+    headers = {"Authorization": f"Bearer {token}"}
+
+    board_response = await board_client.post(
+        "/api/v1/boards", headers=headers, json={"title": "Fluxo de status"}
+    )
+    assert board_response.status_code == 201
+    board_id = board_response.json()["id"]
+
+    created_column = await board_client.post(
+        "/api/v1/boards/columns",
+        headers=headers,
+        json={"board_id": board_id, "name": "Personalizada", "status": "todo", "position": 7},
+    )
+    assert created_column.status_code == 201
+    assert created_column.json()["status"] == "todo"
+    column_id = created_column.json()["id"]
+
+    for status in (
+        "backlog",
+        "refinement",
+        "todo",
+        "in_progress",
+        "ready_for_testing",
+        "testing",
+        "done",
+    ):
+        response = await board_client.patch(
+            f"/api/v1/boards/columns/{column_id}",
+            headers=headers,
+            json={"status": status},
+        )
+        assert response.status_code == 200, (status, response.text)
+        assert response.json()["status"] == status
+
+    rejected = await board_client.patch(
+        f"/api/v1/boards/columns/{column_id}",
+        headers=headers,
+        json={"status": "review"},
+    )
+    assert rejected.status_code == 422
 
 
 @pytest.mark.asyncio
@@ -357,7 +416,7 @@ async def test_columns_and_tasks_crud_routes(board_client: AsyncClient):
     # Verify board eager loading shows columns and tasks
     board_full = await board_client.get(f"/api/v1/boards/{board_id}", headers=headers)
     assert board_full.status_code == 200
-    assert len(board_full.json()["columns"]) == 6
+    assert len(board_full.json()["columns"]) == 9
 
     # 5. Delete Task
     del_task_res = await board_client.delete(f"/api/v1/boards/tasks/{task_id}", headers=headers)
@@ -457,8 +516,12 @@ async def test_task_movement_creates_audit_log_and_cannot_cross_boards(board_cli
     )
     assert first_board_response.status_code == 201
     first_board = first_board_response.json()
-    source_column_id = first_board["columns"][0]["id"]
-    target_column_id = first_board["columns"][1]["id"]
+    source_column_id = next(
+        column["id"] for column in first_board["columns"] if column["status"] == "backlog"
+    )
+    target_column_id = next(
+        column["id"] for column in first_board["columns"] if column["status"] == "in_progress"
+    )
 
     task_response = await board_client.post(
         "/api/v1/boards/tasks",
@@ -522,8 +585,8 @@ async def test_task_detail_route_returns_column_assignee_and_completion(
     assert board_response.status_code == 201
     board = board_response.json()
     board_id = board["id"]
-    backlog_column = board["columns"][0]
-    done_column = board["columns"][3]
+    backlog_column = next(column for column in board["columns"] if column["status"] == "todo")
+    done_column = next(column for column in board["columns"] if column["status"] == "done")
 
     await register_user_token(board_client, "detail-member@example.com")
     async with board_client.board_session_factory() as session:
@@ -586,7 +649,7 @@ async def test_task_detail_route_returns_column_assignee_and_completion(
     assert loose_response.json()["column"] == {
         "id": backlog_column["id"],
         "name": "A Fazer",
-        "status": "backlog",
+        "status": "todo",
     }
 
 
@@ -751,8 +814,12 @@ async def test_task_update_by_member_records_each_field_in_audit(board_client: A
     )
     assert board_response.status_code == 201
     board = board_response.json()
-    backlog_column_id = board["columns"][0]["id"]
-    target_column_id = board["columns"][1]["id"]
+    backlog_column_id = next(
+        column["id"] for column in board["columns"] if column["status"] == "todo"
+    )
+    target_column_id = next(
+        column["id"] for column in board["columns"] if column["status"] == "in_progress"
+    )
     member = await add_board_member(
         board_client, board["id"], headers, "audit-member@example.com", "member"
     )

@@ -57,8 +57,16 @@ async def test_create_and_get_board(board_session: AsyncSession, board_user: Use
     assert board.title == "Sprint 1 Board"
     assert board.description == "Board for sprint 1 tasks"
     assert board.owner_id == board_user.id
-    assert len(board.columns) == 4
-    assert [c.name for c in board.columns] == ["A Fazer", "Em andamento", "Em review", "Concluído"]
+    assert len(board.columns) == 7
+    assert [(c.name, c.status, c.position) for c in board.columns] == [
+        ("Backlog", BoardColumnStatus.BACKLOG, 0),
+        ("Em refinamento", BoardColumnStatus.REFINEMENT, 1),
+        ("A Fazer", BoardColumnStatus.TODO, 2),
+        ("Em andamento", BoardColumnStatus.IN_PROGRESS, 3),
+        ("Pronto pra testes", BoardColumnStatus.READY_FOR_TESTING, 4),
+        ("Em teste", BoardColumnStatus.TESTING, 5),
+        ("Concluído", BoardColumnStatus.DONE, 6),
+    ]
 
     fetched = await manager.get(board_session, board.id)
     assert fetched.id == board.id
@@ -336,7 +344,13 @@ async def test_task_completion_timestamp_follows_done_column(
         board_session, BoardColumnCreate(board_id=board.id, name="A Fazer", position=0)
     )
     review = await manager.create_column(
-        board_session, BoardColumnCreate(board_id=board.id, name="Revisão", position=1)
+        board_session,
+        BoardColumnCreate(
+            board_id=board.id,
+            name="Pronto pra testes",
+            status=BoardColumnStatus.READY_FOR_TESTING,
+            position=1,
+        ),
     )
     done = await manager.create_column(
         board_session,
@@ -405,7 +419,7 @@ async def test_column_status_change_marks_and_clears_completed_at(
     assert task.completed_at is not None
 
     await manager.update_column(
-        board_session, column.id, BoardColumnUpdate(status=BoardColumnStatus.REVIEW)
+        board_session, column.id, BoardColumnUpdate(status=BoardColumnStatus.READY_FOR_TESTING)
     )
     await board_session.refresh(task)
     assert task.completed_at is None

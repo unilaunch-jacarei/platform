@@ -72,7 +72,7 @@ async def create_board_with_task(
     response = await client.post("/api/v1/boards", headers=owner_headers, json={"title": title})
     assert response.status_code == 201, response.text
     board = response.json()
-    column_id = board["columns"][0]["id"]
+    column_id = next(column["id"] for column in board["columns"] if column["status"] == "todo")
     task_response = await client.post(
         "/api/v1/boards/tasks",
         headers=owner_headers,
