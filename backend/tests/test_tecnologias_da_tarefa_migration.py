@@ -1,3 +1,4 @@
+import importlib.util
 import sqlite3
 from pathlib import Path
 
@@ -9,6 +10,9 @@ from backend.domains.leads.catalog import catalog_uuid, normalize_catalog_name
 
 REVISAO_ANTERIOR = "0032_ultima_movimentacao"
 REVISAO_TECNOLOGIAS = "0033_tecnologias_da_tarefa"
+CAMINHO_MIGRATION = (
+    Path(__file__).parents[1] / "migrations" / "versions" / "0033_tecnologias_da_tarefa.py"
+)
 
 USER_ID = "11111111-1111-1111-1111-111111111111"
 BOARD_ID = "22222222-2222-2222-2222-222222222222"
@@ -248,3 +252,20 @@ def test_seed_de_tecnologias_tem_ids_estaveis_e_nomes_normalizados_unicos() -> N
         TECHNOLOGY_SEEDS
     )
     assert "Python" in {seed.name for seed in TECHNOLOGY_SEEDS}
+
+
+def test_seed_normalizado_da_migration_bate_com_catalogo_da_aplicacao() -> None:
+    spec = importlib.util.spec_from_file_location("migration_0033_tecnologias", CAMINHO_MIGRATION)
+    assert spec is not None and spec.loader is not None
+    migration = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(migration)
+
+    nomes_migration = tuple(migration.TECHNOLOGY_NAMES)
+    assert nomes_migration == tuple(seed.name for seed in TECHNOLOGY_SEEDS)
+    assert {migration.normalize_name(nome) for nome in nomes_migration} == {
+        normalize_catalog_name(seed.name) for seed in TECHNOLOGY_SEEDS
+    }
+    assert {
+        migration.stable_id("technology", migration.normalize_name(seed.name))
+        for seed in TECHNOLOGY_SEEDS
+    } == {seed.id for seed in TECHNOLOGY_SEEDS}
