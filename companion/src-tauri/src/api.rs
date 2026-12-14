@@ -15,7 +15,7 @@ pub struct User {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all(serialize = "camelCase", deserialize = "snake_case"))]
 pub struct Project {
     pub id: String,
     pub title: String,
@@ -25,7 +25,7 @@ pub struct Project {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all(serialize = "camelCase", deserialize = "snake_case"))]
 pub struct Task {
     pub id: String,
     pub board_id: String,
@@ -40,7 +40,7 @@ pub struct Task {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all(serialize = "camelCase", deserialize = "snake_case"))]
 pub struct WorkSession {
     pub id: String,
     pub task_id: Option<String>,
@@ -61,7 +61,7 @@ impl WorkSession {
 }
 
 #[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all(serialize = "camelCase", deserialize = "snake_case"))]
 pub struct ActiveSessionView {
     pub session: WorkSession,
     pub last_capture_at: Option<String>,
@@ -377,5 +377,72 @@ fn default_error_message(status: StatusCode) -> String {
         "O Platform apresentou um erro. Tente novamente em instantes.".to_string()
     } else {
         "Não foi possível concluir a operação.".to_string()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn project_deserializes_snake_case_and_serializes_camel_case() {
+        let project: Project = serde_json::from_value(serde_json::json!({
+            "id": "board-1",
+            "title": "Projeto",
+            "description": null,
+            "role": "owner",
+            "in_progress_task_count": 2
+        }))
+        .expect("projeto deve desserializar com snake_case");
+        assert_eq!(project.in_progress_task_count, 2);
+        let json = serde_json::to_value(project).unwrap();
+        assert_eq!(json["inProgressTaskCount"], 2);
+        assert!(json.get("in_progress_task_count").is_none());
+    }
+
+    #[test]
+    fn task_deserializes_snake_case_and_serializes_camel_case() {
+        let task: Task = serde_json::from_value(serde_json::json!({
+            "id": "task-1",
+            "board_id": "board-1",
+            "board_title": "Projeto",
+            "column_id": "column-1",
+            "column_name": "Em andamento",
+            "title": "Implementar a API",
+            "description": "Demo",
+            "priority": "high",
+            "due_date": null,
+            "updated_at": "2026-12-14T16:49:45Z"
+        }))
+        .expect("tarefa deve desserializar com snake_case");
+        assert_eq!(task.board_id, "board-1");
+        assert_eq!(task.column_name, "Em andamento");
+        let json = serde_json::to_value(task).unwrap();
+        assert_eq!(json["boardId"], "board-1");
+        assert_eq!(json["columnName"], "Em andamento");
+        assert!(json.get("board_id").is_none());
+    }
+
+    #[test]
+    fn work_session_deserializes_snake_case_and_serializes_camel_case() {
+        let session: WorkSession = serde_json::from_value(serde_json::json!({
+            "id": "session-1",
+            "task_id": "task-1",
+            "board_id": "board-1",
+            "board_title": "Projeto",
+            "task_title": "Implementar a API",
+            "started_at": "2026-12-14T16:49:45Z",
+            "last_heartbeat_at": "2026-12-14T16:49:46Z",
+            "ended_at": null,
+            "duration_seconds": 1,
+            "status": "active"
+        }))
+        .expect("sessão deve desserializar com snake_case");
+        assert_eq!(session.task_id.as_deref(), Some("task-1"));
+        assert_eq!(session.duration_seconds, 1);
+        let json = serde_json::to_value(session).unwrap();
+        assert_eq!(json["taskId"], "task-1");
+        assert_eq!(json["durationSeconds"], 1);
+        assert!(json.get("task_id").is_none());
     }
 }

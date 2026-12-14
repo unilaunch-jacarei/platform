@@ -130,6 +130,8 @@ O cliente do produto deve ser adicionado ao quadro com o papel `viewer` (ou supe
 
 ## Privacidade e consentimento
 
+- No primeiro acesso, depois do login, o setup verifica a permissão de captura de tela com uma captura única de teste, que não é enviada nem salva. A permissão fica registrada nas configurações do aplicativo.
+- No Linux com Wayland, o diálogo de autorização do portal só pode ser aberto pelo aplicativo em foco; mantenha a janela do Companion em foco durante o setup.
 - A tela de início exige confirmação explícita de que a captura periódica será feita.
 - A tela da sessão e o menu da bandeja indicam se as capturas estão ativas ou desativadas.
 - As imagens são acessíveis apenas a membros do quadro do projeto.
@@ -160,10 +162,12 @@ Variáveis de build:
 
 ### Permissões por sistema
 
-- **macOS:** conceder “Gravação de Tela” ao app em Ajustes do Sistema → Privacidade e Segurança.
+O setup após o login faz uma captura única de teste e só libera o workspace depois que a permissão funciona. A imagem de teste não é enviada nem salva.
+
+- **macOS:** o setup solicita “Gravação de Tela”; se a permissão já foi negada, orienta a autorizar em Ajustes do Sistema → Privacidade e Segurança → Gravação de Tela e, se necessário, reabrir o Companion.
 - **Windows:** não requer permissão adicional para a tela.
 - **Linux X11:** funciona via XCB.
-- **Linux Wayland:** usa GNOME Shell/XDG Desktop Portal; pode haver um diálogo de autorização. Ambientes sem suporte recebem o aviso de captura indisponível.
+- **Linux Wayland:** usa GNOME Shell/XDG Desktop Portal; o diálogo de autorização exige que o Companion esteja em foco, então o setup deve ser concluído com a janela na frente. Depois de autorizado, o portal lembra a permissão. Ambientes sem suporte recebem o aviso de captura indisponível.
 
 ## Limitações conhecidas
 

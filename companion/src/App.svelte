@@ -13,17 +13,21 @@
 		WorkspaceResponse
 	} from './lib/types';
 	import Login from './lib/components/Login.svelte';
+	import CaptureSetup from './lib/components/CaptureSetup.svelte';
 	import Icon from './lib/components/Icon.svelte';
 	import Workspace from './lib/components/Workspace.svelte';
 	import Toast from './lib/components/Toast.svelte';
 
 	const FALLBACK_CONFIG: AppConfig = {
-		platformUrl: 'http://localhost:5173'
+		platformUrl: 'http://localhost:5173',
+		capturePermissionGranted: false
 	};
 
 	let booting = $state(true);
 	let bootError = $state<string | null>(null);
 	let fatalError = $state<string | null>(null);
+	let captureCheckBusy = $state(false);
+	let captureCheckError = $state<string | null>(null);
 	let user = $state<User | null>(null);
 	let config = $state<AppConfig>(FALLBACK_CONFIG);
 	let workspace = $state<WorkspaceResponse | null>(null);
@@ -210,6 +214,21 @@
 		await loadWorkspace();
 	}
 
+	async function handleVerifyCapturePermission() {
+		if (captureCheckBusy) return;
+		captureCheckBusy = true;
+		captureCheckError = null;
+		try {
+			const updated = await companion.verifyCapturePermission();
+			config = updated;
+			showToast('success', 'Captura de tela autorizada.');
+		} catch (caught) {
+			captureCheckError = normalizeError(caught).message;
+		} finally {
+			captureCheckBusy = false;
+		}
+	}
+
 	async function handleStart(taskId: string) {
 		enableBadgeAudio();
 		const view = await companion.startWork(taskId);
@@ -253,6 +272,7 @@
 		user = null;
 		active = null;
 		workspace = null;
+		captureCheckError = null;
 		unlocked = [];
 		viewingBadge = false;
 	}
@@ -276,6 +296,14 @@
 		initialError={bootError}
 		onSubmit={handleLogin}
 		onRetry={() => void boot()}
+	/>
+{:else if !config.capturePermissionGranted}
+	<CaptureSetup
+		{user}
+		busy={captureCheckBusy}
+		error={captureCheckError}
+		onVerify={() => void handleVerifyCapturePermission()}
+		onLogout={() => void handleLogout()}
 	/>
 {:else}
 	<Workspace

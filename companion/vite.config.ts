@@ -12,7 +12,7 @@ export default defineConfig({
 		port: 5174,
 		strictPort: true,
 		fs: {
-			allow: [fileURLToPath(new URL('.', import.meta.url))]
+			allow: [fileURLToPath(new URL('..', import.meta.url))]
 		}
 	},
 	envPrefix: ['VITE_', 'TAURI_'],

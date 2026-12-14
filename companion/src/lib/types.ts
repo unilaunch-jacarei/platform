@@ -48,6 +48,7 @@ export type ActiveSessionView = {
 
 export type AppConfig = {
 	platformUrl: string;
+	capturePermissionGranted: boolean;
 };
 
 export type BootstrapResponse = {
