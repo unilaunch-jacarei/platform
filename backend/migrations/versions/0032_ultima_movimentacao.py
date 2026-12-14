@@ -15,7 +15,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "0032_ultima_movimentacao"
-down_revision: str | Sequence[str] | None = "0030_origem_do_comentario"
+down_revision: str | Sequence[str] | None = "0031_fluxo_de_colunas"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

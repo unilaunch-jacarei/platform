@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 
 BACKEND_ROOT = Path(__file__).parents[1]
-REVISAO_ANTERIOR = "0030_origem_do_comentario"
+REVISAO_ANTERIOR = "0031_fluxo_de_colunas"
 REVISAO_MOVIMENTACAO = "0032_ultima_movimentacao"
 
 USER_ID = "11111111-1111-1111-1111-111111111111"
