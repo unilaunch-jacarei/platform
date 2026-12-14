@@ -4,6 +4,7 @@
 	import {
 		boardProgress,
 		PRIORITY_OPTIONS,
+		taskChip,
 		type HomeBoard,
 		type HomePriority as Priority
 	} from '#lib/boards.ts';
@@ -268,6 +269,7 @@
 								{@const responsavel = memberFor(task.assignee_id)}
 								{@const movidaEm = formatTaskShortDate(task.moved_at)}
 								{@const instanteMovimentacao = formatTaskDateTime(task.moved_at)}
+								{@const chip = taskChip(task)}
 								<article
 									class:dragging={draggingTaskId === task.id}
 									class="task-card"
@@ -295,6 +297,26 @@
 											</button>
 										</form>
 									</header>
+									{#if chip}
+										<div class="task-taxonomy" role="group" aria-label={chip.label}>
+											{#if chip.area}
+												<span class="taxonomy-chip area">
+													<span class="sr-only">Área: </span>{chip.area}
+												</span>
+											{/if}
+											{#each chip.technologies as technology (technology)}
+												<span class="taxonomy-chip technology">{technology}</span>
+											{/each}
+											{#if chip.extra > 0}
+												<span
+													class="taxonomy-chip more"
+													aria-label={`Mais ${chip.extra} tecnologias`}
+												>
+													+{chip.extra}
+												</span>
+											{/if}
+										</div>
+									{/if}
 									<div class="task-card-meta">
 										<p class="task-assignee-readonly">
 											{#if responsavel}
@@ -662,6 +684,46 @@
 		background: var(--primary);
 		color: var(--primary-foreground);
 		font: 800 0.62rem var(--app-font-display);
+	}
+
+	.task-taxonomy {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.3rem;
+		margin: 0 0 0.55rem;
+	}
+
+	.taxonomy-chip {
+		max-width: 100%;
+		overflow: hidden;
+		border: 1px solid var(--border);
+		border-radius: 2rem;
+		padding: 0.12rem 0.45rem;
+		background: var(--surface-soft);
+		color: var(--muted-foreground);
+		font: 600 0.64rem var(--app-font-display);
+		line-height: 1.35;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.taxonomy-chip.area {
+		border-color: color-mix(in srgb, var(--primary) 35%, var(--border));
+		color: var(--primary-text);
+	}
+
+	.taxonomy-chip.more {
+		flex: 0 0 auto;
+		font-variant-numeric: tabular-nums;
+	}
+
+	.sr-only {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip: rect(0 0 0 0);
+		white-space: nowrap;
 	}
 
 	.task-card-meta {

@@ -15,6 +15,8 @@ const detail: TaskDetail = {
 	description_html: '<p>Abrir o cartão e ler.</p>',
 	column: { id: 'column-backlog', name: 'A Fazer', status: 'todo' },
 	assignee: { id: 'user-1', nome: 'Ana', email: 'ana@example.com', imagem: null },
+	area: { id: 'area-backend', name: 'Backend' },
+	technologies: [{ id: 'tech-python', name: 'Python' }],
 	priority: 'high',
 	due_date: '2026-12-20T12:00:00',
 	position: 1,
@@ -41,7 +43,9 @@ function columnsFixture(): HomeColumn[] {
 					priority: 'high',
 					due_date: '2026-12-20T12:00:00',
 					position: 1,
-					moved_at: '2026-12-01T09:00:00'
+					moved_at: '2026-12-01T09:00:00',
+					area: { id: 'area-backend', name: 'Backend' },
+					technologies: [{ id: 'tech-python', name: 'Python' }]
 				},
 				{
 					id: 'task-2',
@@ -52,7 +56,9 @@ function columnsFixture(): HomeColumn[] {
 					priority: 'low',
 					due_date: null,
 					position: 0,
-					moved_at: null
+					moved_at: null,
+					area: null,
+					technologies: []
 				}
 			]
 		},
@@ -80,6 +86,11 @@ function mutation(overrides: Partial<TaskMutation> = {}): TaskMutation {
 		created_at: '2026-12-01T09:00:00',
 		updated_at: '2026-12-13T10:00:00',
 		completed_at: '2026-12-13T10:00:00',
+		area: { id: 'area-frontend', name: 'Frontend' },
+		technologies: [
+			{ id: 'tech-svelte', name: 'Svelte' },
+			{ id: 'tech-ts', name: 'TypeScript' }
+		],
 		...overrides
 	};
 }
@@ -92,16 +103,27 @@ describe('taskFormFromDetail', () => {
 			assignee_id: 'user-1',
 			priority: 'high',
 			due_date: '2026-12-20',
-			column_id: 'column-backlog'
+			column_id: 'column-backlog',
+			area_id: 'area-backend',
+			technology_ids: ['tech-python']
 		});
 	});
 
 	test('normaliza campos opcionais ausentes', () => {
-		const form = taskFormFromDetail({ ...detail, description: null, assignee: null, due_date: null });
+		const form = taskFormFromDetail({
+			...detail,
+			description: null,
+			assignee: null,
+			due_date: null,
+			area: null,
+			technologies: []
+		});
 
 		expect(form.description).toBe('');
 		expect(form.assignee_id).toBe('');
 		expect(form.due_date).toBe('');
+		expect(form.area_id).toBe('');
+		expect(form.technology_ids).toEqual([]);
 	});
 });
 
@@ -112,7 +134,9 @@ describe('validateTaskForm', () => {
 		assignee_id: '',
 		priority: 'medium' as const,
 		due_date: '2026-12-20',
-		column_id: 'column-backlog'
+		column_id: 'column-backlog',
+		area_id: '',
+		technology_ids: []
 	};
 
 	test('aceita um formulário completo', () => {
@@ -143,6 +167,15 @@ describe('validateTaskForm', () => {
 		);
 		expect(validateTaskForm({ ...valid, due_date: '' }).due_date).toBeUndefined();
 	});
+
+	test('limita a seleção a dez tecnologias', () => {
+		const errors = validateTaskForm({
+			...valid,
+			technology_ids: Array.from({ length: 11 }, (_, index) => `tech-${index}`)
+		});
+
+		expect(errors.technology_ids).toBe('Selecione no máximo 10 tecnologias.');
+	});
 });
 
 describe('taskPatchFromForm', () => {
@@ -154,7 +187,9 @@ describe('taskPatchFromForm', () => {
 				assignee_id: '',
 				priority: 'urgent',
 				due_date: '',
-				column_id: 'column-done'
+				column_id: 'column-done',
+				area_id: '',
+				technology_ids: []
 			})
 		).toEqual({
 			title: 'Plano revisado',
@@ -162,7 +197,9 @@ describe('taskPatchFromForm', () => {
 			assignee_id: null,
 			priority: 'urgent',
 			due_date: null,
-			column_id: 'column-done'
+			column_id: 'column-done',
+			area_id: null,
+			technology_ids: []
 		});
 	});
 
@@ -174,9 +211,15 @@ describe('taskPatchFromForm', () => {
 				assignee_id: 'user-1',
 				priority: 'medium',
 				due_date: '2026-12-20',
-				column_id: 'column-done'
-			}).due_date
-		).toBe('2026-12-20T12:00:00.000Z');
+				column_id: 'column-done',
+				area_id: 'area-backend',
+				technology_ids: ['tech-python', 'tech-python', 'tech-spring']
+			})
+		).toMatchObject({
+			due_date: '2026-12-20T12:00:00.000Z',
+			area_id: 'area-backend',
+			technology_ids: ['tech-python', 'tech-spring']
+		});
 	});
 });
 
@@ -196,7 +239,12 @@ describe('applyTaskChange', () => {
 			priority: 'urgent',
 			due_date: null,
 			column_id: 'column-done',
-			moved_at: '2026-12-13T10:00:00'
+			moved_at: '2026-12-13T10:00:00',
+			area: { id: 'area-frontend', name: 'Frontend' },
+			technologies: [
+				{ id: 'tech-svelte', name: 'Svelte' },
+				{ id: 'tech-ts', name: 'TypeScript' }
+			]
 		});
 	});
 

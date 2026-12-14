@@ -7,6 +7,7 @@ import {
 	PRIORITY_LABELS,
 	PRIORITY_OPTIONS,
 	resolveDeepLinkTask,
+	taskChip,
 	type HomeBoard,
 	type HomeColumnStatus
 } from './boards';
@@ -257,7 +258,9 @@ test('abre a Tarefa do deep link só quando ela pertence ao Quadro escolhido', (
 						priority: 'medium',
 						due_date: null,
 						position: 0,
-						moved_at: null
+						moved_at: null,
+						area: null,
+						technologies: []
 					}
 				]
 			}
@@ -269,4 +272,103 @@ test('abre a Tarefa do deep link só quando ela pertence ao Quadro escolhido', (
 	expect(resolveDeepLinkTask(board, 'task-de-outro-quadro')).toBeNull();
 	expect(resolveDeepLinkTask(board, null)).toBeNull();
 	expect(resolveDeepLinkTask(null, 'task-1')).toBeNull();
+});
+
+
+test('lê área e tecnologias da tarefa no Quadro, aceitando ausência e payload inválido', () => {
+	const board = parseBoard({
+		id: 'board',
+		title: 'Projeto',
+		columns: [
+			{
+				id: 'todo',
+				name: 'A Fazer',
+				status: 'todo',
+				tasks: [
+					{
+						id: 't1',
+						column_id: 'todo',
+						title: 'Completa',
+						area: { id: 'area-backend', name: 'Backend' },
+						technologies: [
+							{ id: 'tech-python', name: 'Python' },
+							{ id: 'tech-spring', name: 'Spring' }
+						]
+					},
+					{ id: 't2', column_id: 'todo', title: 'Sem classificação' },
+					{
+						id: 't3',
+						column_id: 'todo',
+						title: 'Área inválida',
+						area: { id: 'area-sem-nome' },
+						technologies: 'Python'
+					},
+					{
+						id: 't4',
+						column_id: 'todo',
+						title: 'Tecnologias parcialmente inválidas',
+						area: 'Backend',
+						technologies: [
+							{ id: 'tech-python', name: 'Python' },
+							{ id: 'sem-nome' },
+							{ name: 'Sem id' },
+							null
+						]
+					}
+				]
+			}
+		]
+	});
+
+	const tasks = board?.columns[0].tasks ?? [];
+	expect(tasks[0].area).toEqual({ id: 'area-backend', name: 'Backend' });
+	expect(tasks[0].technologies).toEqual([
+		{ id: 'tech-python', name: 'Python' },
+		{ id: 'tech-spring', name: 'Spring' }
+	]);
+	expect(tasks[1].area).toBeNull();
+	expect(tasks[1].technologies).toEqual([]);
+	expect(tasks[2].area).toBeNull();
+	expect(tasks[2].technologies).toEqual([]);
+	expect(tasks[3].area).toBeNull();
+	expect(tasks[3].technologies).toEqual([{ id: 'tech-python', name: 'Python' }]);
+});
+
+test('resume o chip do cartão com área, até duas tecnologias e +N', () => {
+	expect(taskChip({ area: null, technologies: [] })).toBeNull();
+	expect(taskChip({ area: { id: 'a', name: 'Backend' }, technologies: [] })).toEqual({
+		area: 'Backend',
+		technologies: [],
+		extra: 0,
+		label: 'Área: Backend'
+	});
+	expect(
+		taskChip({
+			area: { id: 'a', name: 'Backend' },
+			technologies: [
+				{ id: 't1', name: 'Python' },
+				{ id: 't2', name: 'Spring' },
+				{ id: 't3', name: 'PostgreSQL' }
+			]
+		})
+	).toEqual({
+		area: 'Backend',
+		technologies: ['Python', 'Spring'],
+		extra: 1,
+		label: 'Área: Backend; Tecnologias: Python, Spring e mais 1'
+	});
+	expect(
+		taskChip({
+			area: null,
+			technologies: [
+				{ id: 't1', name: 'Python' },
+				{ id: 't2', name: 'Spring' }
+			]
+		})
+	).toEqual({
+		area: null,
+		technologies: ['Python', 'Spring'],
+		extra: 0,
+		label: 'Tecnologias: Python, Spring'
+	});
 });

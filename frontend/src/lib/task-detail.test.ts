@@ -22,6 +22,11 @@ const payload = {
 	updated_at: '2026-12-13T15:40:00',
 	column: { id: 'column-done', name: 'Concluído', status: 'done' },
 	assignee: { id: 'user-1', nome: 'Ana', email: 'ana@example.com' },
+	area: { id: 'area-backend', name: 'Backend' },
+	technologies: [
+		{ id: 'tech-python', name: 'Python' },
+		{ id: 'tech-spring', name: 'Spring' }
+	],
 	description_html: '<p>Abrir o cartão e ler.</p>'
 };
 
@@ -45,6 +50,39 @@ describe('parseTaskDetail', () => {
 		expect(detail?.completed_at).toBe('2026-12-13T15:40:00');
 		expect(detail?.moved_at).toBe('2026-12-13T15:40:00');
 		expect(detail?.created_at).toBe('2026-12-01T09:00:00');
+		expect(detail?.area).toEqual({ id: 'area-backend', name: 'Backend' });
+		expect(detail?.technologies).toEqual([
+			{ id: 'tech-python', name: 'Python' },
+			{ id: 'tech-spring', name: 'Spring' }
+		]);
+	});
+
+	test('normaliza área e tecnologias ausentes ou malformadas', () => {
+		const absence = parseTaskDetail({
+			...payload,
+			area: undefined,
+			technologies: undefined
+		});
+		expect(absence?.area).toBeNull();
+		expect(absence?.technologies).toEqual([]);
+
+		const malformed = parseTaskDetail({
+			...payload,
+			area: { id: 'area-sem-nome' },
+			technologies: [
+				{ id: 'tech-python', name: 'Python' },
+				{ id: 'sem-nome' },
+				{ name: 'Sem id' },
+				'Python'
+			]
+		});
+		expect(malformed?.area).toBeNull();
+		expect(malformed?.technologies).toEqual([{ id: 'tech-python', name: 'Python' }]);
+
+		expect(parseTaskDetail({ ...payload, area: 'Backend', technologies: {} })?.area).toBeNull();
+		expect(
+			parseTaskDetail({ ...payload, area: 'Backend', technologies: {} })?.technologies
+		).toEqual([]);
 	});
 
 	test('descarta payload sem identificador, título ou coluna', () => {
@@ -154,6 +192,23 @@ describe('parseTaskMutation', () => {
 		expect(task?.position).toBe(2);
 		expect(task?.completed_at).toBe('2026-12-13T15:40:00');
 		expect(task?.moved_at).toBe('2026-12-13T15:40:00');
+		expect(task?.area).toEqual({ id: 'area-backend', name: 'Backend' });
+		expect(task?.technologies).toEqual([
+			{ id: 'tech-python', name: 'Python' },
+			{ id: 'tech-spring', name: 'Spring' }
+		]);
+	});
+
+	test('normaliza área e tecnologias ausentes ou inválidas no PATCH', () => {
+		const task = parseTaskMutation({
+			...payload,
+			column_id: 'column-backlog',
+			area: { name: 'Backend' },
+			technologies: [{ id: 'tech-python' }, { id: 'tech-spring', name: 'Spring' }]
+		});
+
+		expect(task?.area).toBeNull();
+		expect(task?.technologies).toEqual([{ id: 'tech-spring', name: 'Spring' }]);
 	});
 
 	test('descarta resposta sem identificador, coluna ou título', () => {
