@@ -10,7 +10,12 @@ A coluna de status ``backlog`` vira A Fazer (``todo``), a de ``review`` vira
 Pronto pra testes (``ready_for_testing``) e as demais ausentes são criadas
 vazias. As **Tarefas** continuam nas suas colunas, e o downgrade desfaz o
 mapeamento, remove as colunas novas e reordena o quadro de volta ao fluxo
-anterior.
+anterior. Nomes personalizados das colunas de ``todo`` e
+``ready_for_testing`` são preservados; só os nomes padrão novos voltam a
+"A Fazer" e "Em review". Limitação do downgrade: as colunas **Backlog**,
+**Em refinamento** e **Em teste** são removidas, e suas **Tarefas** são
+consolidadas nas colunas antigas equivalentes (**A Fazer** e **Em review**),
+porque a constraint anterior não aceita esses status.
 """
 
 import uuid
@@ -48,6 +53,7 @@ FLUXO_ANTIGO = (
     ("done", "Concluído"),
 )
 NOMES_POR_STATUS = dict(FLUXO)
+NOMES_ANTIGOS_POR_STATUS = dict(FLUXO_ANTIGO)
 RANK_ANTIGO = {status: indice for indice, (status, _) in enumerate(FLUXO_ANTIGO)}
 NOMES_NOVOS_POR_TEXTO = {
     "backlog": "backlog",
@@ -250,12 +256,11 @@ def downgrade() -> None:
         for linha in restantes:
             status = linha.status
             nome = linha.name
-            if status == "todo":
-                status = "backlog"
-                nome = "A Fazer"
-            elif status == "ready_for_testing":
-                status = "review"
-                nome = "Em review"
+            if status in ("todo", "ready_for_testing"):
+                status_antigo = "backlog" if status == "todo" else "review"
+                if nome == NOMES_POR_STATUS[status]:
+                    nome = NOMES_ANTIGOS_POR_STATUS[status_antigo]
+                status = status_antigo
             convertidas.append(
                 (
                     RANK_ANTIGO.get(status, len(FLUXO_ANTIGO)),

@@ -172,6 +172,64 @@ def test_migration_do_fluxo_converte_quadro_legado_e_preserva_tarefas(tmp_path: 
     }
 
 
+def test_downgrade_preserva_nomes_customizados_e_consolida_colunas_novas(
+    tmp_path: Path,
+) -> None:
+    """O downgrade só renomeia os padrões novos; tarefas das colunas removidas são consolidadas."""
+    database = tmp_path / "fluxo-nomes-customizados.db"
+    run_alembic(database, "upgrade", REVISAO_ANTERIOR)
+    semear(database, QUADRO_LEGADO, COLUNAS_LEGADAS, TAREFAS_LEGADAS)
+    run_alembic(database, "upgrade", REVISAO_FLUXO)
+
+    with conectar(database) as connection:
+        colunas = colunas_do_quadro(connection, QUADRO_LEGADO)
+        por_status = {status: (coluna_id, nome) for coluna_id, nome, status, _ in colunas}
+        todo_id, todo_nome = por_status["todo"]
+        ready_id, ready_nome = por_status["ready_for_testing"]
+        assert todo_nome == "A Fazer"
+        assert ready_nome == "Pronto pra testes"
+        connection.execute(
+            "UPDATE board_columns SET name = 'Fila do time' WHERE id = ?", (todo_id,)
+        )
+        connection.execute(
+            "UPDATE board_columns SET name = 'Revisão da equipe' WHERE id = ?", (ready_id,)
+        )
+        tarefa_backlog = "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeee1"
+        tarefa_refinamento = "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeee2"
+        tarefa_teste = "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeee3"
+        for tarefa_id, coluna_id in (
+            (tarefa_backlog, por_status["backlog"][0]),
+            (tarefa_refinamento, por_status["refinement"][0]),
+            (tarefa_teste, por_status["testing"][0]),
+        ):
+            connection.execute(
+                """
+                INSERT INTO tasks (
+                    id, column_id, title, description, assignee_id, priority,
+                    due_date, position, completed_at, created_at, updated_at
+                ) VALUES (?, ?, 'Tarefa nova', NULL, NULL, 'medium', NULL, 0, NULL,
+                          CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+                """,
+                (tarefa_id, coluna_id),
+            )
+
+    run_alembic(database, "downgrade", REVISAO_ANTERIOR)
+
+    with conectar(database) as connection:
+        colunas = colunas_do_quadro(connection, QUADRO_LEGADO)
+        tarefas = tarefas_por_coluna(connection)
+
+    assert [(nome, status, posicao) for _, nome, status, posicao in colunas] == [
+        ("Fila do time", "backlog", 0),
+        ("Em andamento", "in_progress", 1),
+        ("Revisão da equipe", "review", 2),
+        ("Concluído", "done", 3),
+    ]
+    assert tarefas["eeeeeeee-eeee-eeee-eeee-eeeeeeeeeee1"] == todo_id
+    assert tarefas["eeeeeeee-eeee-eeee-eeee-eeeeeeeeeee2"] == todo_id
+    assert tarefas["eeeeeeee-eeee-eeee-eeee-eeeeeeeeeee3"] == ready_id
+
+
 def test_migration_do_fluxo_aproveita_colunas_novas_ja_existentes(tmp_path: Path) -> None:
     database = tmp_path / "fluxo-colunas-novas.db"
     run_alembic(database, "upgrade", REVISAO_ANTERIOR)
