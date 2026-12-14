@@ -80,7 +80,9 @@ const patch = {
 	assignee_id: null,
 	priority: 'urgent' as const,
 	due_date: '2026-12-20T12:00:00.000Z',
-	column_id: 'column-done'
+	column_id: 'column-done',
+	area_id: 'area-backend',
+	technology_ids: ['tech-python']
 };
 
 describe('updateTask', () => {

@@ -3,6 +3,7 @@ import type { TaskDetail, TaskMutation } from './task-detail.ts';
 
 export const MAX_TASK_TITLE = 255;
 export const MAX_TASK_DESCRIPTION = 20000;
+export const MAX_TASK_TECHNOLOGIES = 10;
 
 const DATE_INPUT_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -13,6 +14,8 @@ export type TaskFormValues = {
 	priority: HomePriority;
 	due_date: string;
 	column_id: string;
+	area_id: string;
+	technology_ids: string[];
 };
 
 export type TaskFormErrors = Partial<Record<keyof TaskFormValues, string>>;
@@ -24,6 +27,8 @@ export type TaskPatch = {
 	priority: HomePriority;
 	due_date: string | null;
 	column_id: string;
+	area_id: string | null;
+	technology_ids: string[];
 };
 
 /** Converte o instante do prazo no valor do campo de data (`AAAA-MM-DD`). */
@@ -38,7 +43,9 @@ export function taskFormFromDetail(detail: TaskDetail): TaskFormValues {
 		assignee_id: detail.assignee?.id ?? '',
 		priority: detail.priority,
 		due_date: taskDueDateInput(detail.due_date),
-		column_id: detail.column.id
+		column_id: detail.column.id,
+		area_id: detail.area?.id ?? '',
+		technology_ids: detail.technologies.map((technology) => technology.id)
 	};
 }
 
@@ -69,6 +76,10 @@ export function validateTaskForm(values: TaskFormValues): TaskFormErrors {
 		errors.column_id = 'Selecione uma coluna para a tarefa.';
 	}
 
+	if (values.technology_ids.length > MAX_TASK_TECHNOLOGIES) {
+		errors.technology_ids = 'Selecione no máximo 10 tecnologias.';
+	}
+
 	return errors;
 }
 
@@ -82,7 +93,9 @@ export function taskPatchFromForm(values: TaskFormValues): TaskPatch {
 		assignee_id: values.assignee_id || null,
 		priority: values.priority,
 		due_date: values.due_date ? `${values.due_date}T12:00:00.000Z` : null,
-		column_id: values.column_id
+		column_id: values.column_id,
+		area_id: values.area_id || null,
+		technology_ids: [...new Set(values.technology_ids)]
 	};
 }
 
@@ -102,7 +115,9 @@ export function applyTaskChange(columns: HomeColumn[], change: TaskMutation): Ho
 		priority: change.priority,
 		due_date: change.due_date,
 		position: change.position,
-		moved_at: change.moved_at
+		moved_at: change.moved_at,
+		area: change.area,
+		technologies: change.technologies
 	};
 
 	return columns.map((column) => {

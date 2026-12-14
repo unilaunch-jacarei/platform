@@ -1,9 +1,13 @@
 import {
+	parseArea,
 	parseColumnStatus,
 	parseMovedAt,
 	parsePriority,
+	parseTechnologies,
 	type HomeColumnStatus,
-	type HomePriority
+	type HomePriority,
+	type TaskArea,
+	type TaskTechnology
 } from './boards.ts';
 import { asDate, asRecord, asText } from './json.ts';
 import { parseImagemDePerfil, type ImagemDePerfil } from './perfil.ts';
@@ -35,6 +39,8 @@ export type TaskDetail = {
 	created_at: string | null;
 	updated_at: string | null;
 	completed_at: string | null;
+	area: TaskArea | null;
+	technologies: TaskTechnology[];
 };
 
 function parseAssignee(payload: unknown): TaskAssignee | null {
@@ -76,7 +82,9 @@ export function parseTaskDetail(payload: unknown): TaskDetail | null {
 		moved_at: parseMovedAt(task.moved_at),
 		created_at: asDate(task.created_at),
 		updated_at: asDate(task.updated_at),
-		completed_at: asDate(task.completed_at)
+		completed_at: asDate(task.completed_at),
+		area: parseArea(task.area),
+		technologies: parseTechnologies(task.technologies)
 	};
 }
 
@@ -94,6 +102,8 @@ export type TaskMutation = {
 	created_at: string | null;
 	updated_at: string | null;
 	completed_at: string | null;
+	area: TaskArea | null;
+	technologies: TaskTechnology[];
 };
 
 /** Lê a resposta de `PATCH /api/v1/boards/tasks/{id}`. */
@@ -120,7 +130,9 @@ export function parseTaskMutation(payload: unknown): TaskMutation | null {
 		moved_at: parseMovedAt(task.moved_at),
 		created_at: asDate(task.created_at),
 		updated_at: asDate(task.updated_at),
-		completed_at: asDate(task.completed_at)
+		completed_at: asDate(task.completed_at),
+		area: parseArea(task.area),
+		technologies: parseTechnologies(task.technologies)
 	};
 }
 

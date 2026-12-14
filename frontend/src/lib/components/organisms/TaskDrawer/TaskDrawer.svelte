@@ -9,8 +9,11 @@
 		PRIORITY_OPTIONS,
 		parseMovedAt,
 		type HomeColumn,
-		type HomeMember
+		type HomeMember,
+		type TaskArea,
+		type TaskTechnology
 	} from '#lib/boards.ts';
+	import { fetchInterestAreas, searchTechnologies } from '#lib/catalog.ts';
 	import { fetchMarkdownPreview } from '#lib/markdown.ts';
 	import { authorDisplayName } from '#lib/social.ts';
 	import { fetchTaskDetail, updateTask } from '#lib/task-api.ts';
@@ -22,6 +25,7 @@
 	} from '#lib/task-detail.ts';
 	import {
 		MAX_TASK_DESCRIPTION,
+		MAX_TASK_TECHNOLOGIES,
 		MAX_TASK_TITLE,
 		taskFormFromDetail,
 		taskPatchFromForm,
@@ -63,8 +67,36 @@
 	let previewError = $state('');
 	let previewTimer: ReturnType<typeof setTimeout> | null = null;
 	let previewSequence = 0;
+	let areaOptions = $state<TaskArea[]>([]);
+	let areasLoading = $state(false);
+	let selectedTechnologies = $state<TaskTechnology[]>([]);
+	let technologyQuery = $state('');
+	let technologyResults = $state<TaskTechnology[]>([]);
+	let technologySearching = $state(false);
+	let technologySearchError = $state('');
+	let technologyOpen = $state(false);
+	let technologyActiveIndex = $state(-1);
+	let technologySearchTimer: ReturnType<typeof setTimeout> | null = null;
+	let technologySearchSequence = 0;
 
 	let assigneeName = $derived(detail?.assignee ? authorDisplayName(detail.assignee) : null);
+	let areaSelectOptions = $derived.by(() => {
+		const currentArea = detail?.area;
+		if (currentArea && !areaOptions.some((area) => area.id === currentArea.id)) {
+			return [currentArea, ...areaOptions];
+		}
+		return areaOptions;
+	});
+	let availableTechnologies = $derived(
+		technologyResults.filter(
+			(technology) => !(formValues?.technology_ids ?? []).includes(technology.id)
+		)
+	);
+	let activeTechnology = $derived(
+		technologyOpen && technologyActiveIndex >= 0
+			? (availableTechnologies[technologyActiveIndex] ?? null)
+			: null
+	);
 
 	function showModal(element: HTMLDialogElement) {
 		element.showModal();
@@ -109,13 +141,35 @@
 		previewTimer = setTimeout(() => void renderPreview(text), 400);
 	}
 
+	async function loadAreas() {
+		if (areaOptions.length || areasLoading) return;
+		areasLoading = true;
+		areaOptions = await fetchInterestAreas();
+		areasLoading = false;
+	}
+
+	function resetTechnologySearch() {
+		if (technologySearchTimer) clearTimeout(technologySearchTimer);
+		technologySearchTimer = null;
+		technologySearchSequence += 1;
+		technologyQuery = '';
+		technologyResults = [];
+		technologySearching = false;
+		technologySearchError = '';
+		technologyOpen = false;
+		technologyActiveIndex = -1;
+	}
+
 	function startEditing() {
 		if (!detail || !canEdit) return;
 		formValues = taskFormFromDetail(detail);
+		selectedTechnologies = [...detail.technologies];
+		resetTechnologySearch();
 		errors = {};
 		saveError = '';
 		saveNotice = '';
 		editing = true;
+		void loadAreas();
 		void renderPreview(formValues.description);
 		void tick().then(() => document.getElementById('task-edit-title')?.focus());
 	}
@@ -126,7 +180,11 @@
 		saveError = '';
 		previewError = '';
 		previewHtml = null;
-		if (detail) formValues = taskFormFromDetail(detail);
+		resetTechnologySearch();
+		if (detail) {
+			formValues = taskFormFromDetail(detail);
+			selectedTechnologies = [...detail.technologies];
+		}
 	}
 
 	function clearError(field: keyof TaskFormValues) {
@@ -134,6 +192,101 @@
 		const next = { ...errors };
 		delete next[field];
 		errors = next;
+	}
+
+	function addTechnology(technology: TaskTechnology) {
+		if (!formValues || formValues.technology_ids.includes(technology.id)) return;
+		if (formValues.technology_ids.length >= MAX_TASK_TECHNOLOGIES) {
+			errors = { ...errors, technology_ids: 'Selecione no máximo 10 tecnologias.' };
+			return;
+		}
+		formValues = {
+			...formValues,
+			technology_ids: [...formValues.technology_ids, technology.id]
+		};
+		selectedTechnologies = [...selectedTechnologies, technology];
+		clearError('technology_ids');
+		resetTechnologySearch();
+		void tick().then(() => document.getElementById('task-edit-technology-search')?.focus());
+	}
+
+	function removeTechnology(technologyId: string) {
+		if (!formValues) return;
+		formValues = {
+			...formValues,
+			technology_ids: formValues.technology_ids.filter((id) => id !== technologyId)
+		};
+		selectedTechnologies = selectedTechnologies.filter(
+			(technology) => technology.id !== technologyId
+		);
+		clearError('technology_ids');
+	}
+
+	async function runTechnologySearch(query: string) {
+		const sequence = ++technologySearchSequence;
+		const results = await searchTechnologies(query);
+		if (sequence !== technologySearchSequence) return;
+		technologySearching = false;
+		technologyResults = results;
+		technologyActiveIndex = results.length ? 0 : -1;
+		technologySearchError = results.length
+			? ''
+			: 'Nenhuma tecnologia aprovada encontrada para essa busca.';
+	}
+
+	function scheduleTechnologySearch() {
+		if (technologySearchTimer) clearTimeout(technologySearchTimer);
+		const query = technologyQuery.trim();
+		technologySearchSequence += 1;
+		if (!query) {
+			technologyResults = [];
+			technologySearching = false;
+			technologySearchError = '';
+			technologyOpen = false;
+			technologyActiveIndex = -1;
+			return;
+		}
+		technologySearching = true;
+		technologySearchError = '';
+		technologyOpen = true;
+		const sequence = technologySearchSequence;
+		technologySearchTimer = setTimeout(() => {
+			if (sequence === technologySearchSequence) void runTechnologySearch(query);
+		}, 250);
+	}
+
+	function onTechnologyInput(event: Event) {
+		technologyQuery = (event.currentTarget as HTMLInputElement).value;
+		scheduleTechnologySearch();
+	}
+
+	function onTechnologyKeydown(event: KeyboardEvent) {
+		if (event.key === 'ArrowDown') {
+			event.preventDefault();
+			if (!technologyOpen) {
+				technologyOpen = true;
+				technologyActiveIndex = availableTechnologies.length ? 0 : -1;
+				return;
+			}
+			if (availableTechnologies.length) {
+				technologyActiveIndex = (technologyActiveIndex + 1) % availableTechnologies.length;
+			}
+		} else if (event.key === 'ArrowUp') {
+			if (technologyOpen && availableTechnologies.length) {
+				event.preventDefault();
+				technologyActiveIndex =
+					(technologyActiveIndex - 1 + availableTechnologies.length) %
+					availableTechnologies.length;
+			}
+		} else if (event.key === 'Enter') {
+			if (technologyOpen && activeTechnology) {
+				event.preventDefault();
+				addTechnology(activeTechnology);
+			}
+		} else if (event.key === 'Escape' && technologyOpen) {
+			event.preventDefault();
+			technologyOpen = false;
+		}
 	}
 
 	async function submit(event: SubmitEvent) {
@@ -144,7 +297,10 @@
 		errors = found;
 		const fields = Object.keys(found) as (keyof TaskFormValues)[];
 		if (fields.length) {
-			document.getElementById(`task-edit-${fields[0]}`)?.focus();
+			const first = fields[0];
+			const focusId =
+				first === 'technology_ids' ? 'task-edit-technology-search' : `task-edit-${first}`;
+			document.getElementById(focusId)?.focus();
 			return;
 		}
 
@@ -180,12 +336,16 @@
 			position: task.position,
 			completed_at: task.completed_at,
 			moved_at: parseMovedAt(task.moved_at),
-			updated_at: task.updated_at
+			updated_at: task.updated_at,
+			area: task.area,
+			technologies: task.technologies
 		};
 		// O HTML da descrição é gerado na leitura: relê para não mostrar markdown antigo.
 		detail = (await fetchTaskDetail(task.id)) ?? { ...updated, description_html: null };
 		saving = false;
 		formValues = taskFormFromDetail(detail);
+		selectedTechnologies = [...detail.technologies];
+		resetTechnologySearch();
 		editing = false;
 		saveNotice = 'Alterações salvas.';
 		onSaved(task);
@@ -195,6 +355,7 @@
 		void load();
 		return () => {
 			if (previewTimer) clearTimeout(previewTimer);
+			if (technologySearchTimer) clearTimeout(technologySearchTimer);
 		};
 	});
 </script>
@@ -343,6 +504,23 @@
 							</div>
 
 							<div class="edit-field">
+								<label for="task-edit-area_id">Área</label>
+								<select
+									id="task-edit-area_id"
+									bind:value={formValues.area_id}
+									aria-describedby={areasLoading ? 'task-edit-area_id-hint' : undefined}
+								>
+									<option value="">Sem área</option>
+									{#each areaSelectOptions as area (area.id)}
+										<option value={area.id}>{area.name}</option>
+									{/each}
+								</select>
+								{#if areasLoading}
+									<span class="field-hint" id="task-edit-area_id-hint">Carregando áreas…</span>
+								{/if}
+							</div>
+
+							<div class="edit-field">
 								<label for="task-edit-priority">Prioridade</label>
 								<select id="task-edit-priority" bind:value={formValues.priority}>
 									{#each PRIORITY_OPTIONS as option (option.value)}
@@ -386,6 +564,103 @@
 								{/if}
 							</div>
 						</div>
+
+						<div class="edit-field technology-field">
+							<label for="task-edit-technology-search">Tecnologias</label>
+							<p class="field-hint" id="task-edit-technology_ids-hint">
+								Escolha até 10 tecnologias aprovadas. Digite para buscar, use as setas para
+								navegar e Enter para adicionar.
+							</p>
+							{#if selectedTechnologies.length}
+								<ul class="technology-selected" aria-label="Tecnologias selecionadas">
+									{#each selectedTechnologies as technology (technology.id)}
+										<li>
+											<span>{technology.name}</span>
+											<button
+												type="button"
+												class="technology-remove"
+												aria-label={`Remover ${technology.name}`}
+												onclick={() => removeTechnology(technology.id)}
+											>
+												×
+											</button>
+										</li>
+									{/each}
+								</ul>
+							{/if}
+							<div class="technology-search">
+								<input
+									id="task-edit-technology-search"
+									type="text"
+									role="combobox"
+									aria-expanded={technologyOpen}
+									aria-controls={technologyOpen ? 'task-edit-technology-listbox' : undefined}
+									aria-autocomplete="list"
+									aria-activedescendant={activeTechnology
+										? `technology-option-${activeTechnology.id}`
+										: undefined}
+									aria-describedby="task-edit-technology_ids-hint"
+									aria-invalid={errors.technology_ids ? 'true' : undefined}
+									placeholder={
+										formValues.technology_ids.length >= MAX_TASK_TECHNOLOGIES
+											? 'Limite de 10 tecnologias atingido'
+											: 'Buscar tecnologia…'
+									}
+									autocomplete="off"
+									value={technologyQuery}
+									disabled={formValues.technology_ids.length >= MAX_TASK_TECHNOLOGIES}
+									oninput={onTechnologyInput}
+									onkeydown={onTechnologyKeydown}
+									onfocus={() => {
+										if (technologyQuery.trim()) technologyOpen = true;
+									}}
+									onblur={() => {
+										setTimeout(() => {
+											technologyOpen = false;
+										}, 150);
+									}}
+								/>
+								{#if technologyOpen && technologyQuery.trim()}
+									<div class="technology-results">
+										{#if technologySearching}
+											<p class="technology-status" role="status">Buscando tecnologias…</p>
+										{:else if availableTechnologies.length}
+											<ul
+												id="task-edit-technology-listbox"
+												role="listbox"
+												aria-label="Tecnologias encontradas"
+											>
+												{#each availableTechnologies as technology, index (technology.id)}
+													<li
+														id={`technology-option-${technology.id}`}
+														role="option"
+														aria-selected={index === technologyActiveIndex}
+													>
+														<button
+															type="button"
+															tabindex="-1"
+															class:active={index === technologyActiveIndex}
+															onmousedown={(event) => event.preventDefault()}
+															onclick={() => addTechnology(technology)}
+															onmouseenter={() => technologyActiveIndex = index}
+														>
+															{technology.name}
+														</button>
+													</li>
+												{/each}
+											</ul>
+										{:else if technologySearchError}
+											<p class="technology-status" role="status">{technologySearchError}</p>
+										{/if}
+									</div>
+								{/if}
+							</div>
+							{#if errors.technology_ids}
+								<p id="task-edit-technology_ids-error" class="field-error">
+									{errors.technology_ids}
+								</p>
+							{/if}
+						</div>
 					</form>
 				{:else}
 					<h2 id="task-drawer-heading">{detail.title}</h2>
@@ -427,6 +702,30 @@
 									</span>
 								{:else}
 									<span class="unset">Sem responsável</span>
+								{/if}
+							</dd>
+						</div>
+						<div>
+							<dt>Área</dt>
+							<dd>
+								{#if detail.area}
+									<span class="area-value">{detail.area.name}</span>
+								{:else}
+									<span class="unset">Sem área</span>
+								{/if}
+							</dd>
+						</div>
+						<div class="drawer-field-wide">
+							<dt>Tecnologias</dt>
+							<dd>
+								{#if detail.technologies.length}
+									<ul class="drawer-technologies" aria-label="Tecnologias da tarefa">
+										{#each detail.technologies as technology (technology.id)}
+											<li>{technology.name}</li>
+										{/each}
+									</ul>
+								{:else}
+									<span class="unset">Sem tecnologias</span>
 								{/if}
 							</dd>
 						</div>
@@ -735,6 +1034,133 @@
 
 	.preview-empty {
 		margin: 0;
+		color: var(--muted-foreground);
+		font-size: 0.78rem;
+	}
+
+	.drawer-fields .drawer-field-wide {
+		grid-column: 1 / -1;
+	}
+
+	.area-value {
+		font-weight: 700;
+	}
+
+	.drawer-technologies {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.35rem;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+
+	.drawer-technologies li {
+		border: 1px solid var(--border);
+		border-radius: 2rem;
+		padding: 0.15rem 0.55rem;
+		background: var(--surface-soft);
+		color: var(--primary-text);
+		font: 600 0.72rem var(--app-font-display);
+	}
+
+	.technology-field {
+		padding-top: 1.15rem;
+		border-top: 1px solid var(--border);
+	}
+
+	.technology-selected {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.4rem;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+
+	.technology-selected li {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.35rem;
+		border: 1px solid var(--border);
+		border-radius: 2rem;
+		padding: 0.18rem 0.3rem 0.18rem 0.6rem;
+		background: var(--surface-soft);
+		color: var(--primary-text);
+		font: 600 0.76rem var(--app-font-display);
+	}
+
+	.technology-remove {
+		display: grid;
+		width: 1.25rem;
+		height: 1.25rem;
+		place-items: center;
+		border: 0;
+		border-radius: 50%;
+		padding: 0;
+		background: transparent;
+		color: var(--muted-foreground);
+		cursor: pointer;
+		font-size: 0.95rem;
+		line-height: 1;
+	}
+
+	.technology-remove:hover {
+		background: color-mix(in srgb, var(--destructive) 18%, transparent);
+		color: var(--destructive);
+	}
+
+	.technology-remove:focus-visible {
+		outline: 2px solid var(--primary);
+		outline-offset: 1px;
+	}
+
+	.technology-search {
+		position: relative;
+	}
+
+	.technology-results {
+		position: absolute;
+		z-index: 2;
+		top: calc(100% + 0.3rem);
+		right: 0;
+		left: 0;
+		max-height: 14rem;
+		overflow-y: auto;
+		border: 1px solid var(--border-strong);
+		border-radius: 0.8rem;
+		background: var(--card);
+		box-shadow: 0 16px 32px rgba(0, 0, 0, 0.28);
+	}
+
+	.technology-results ul {
+		margin: 0;
+		padding: 0.25rem;
+		list-style: none;
+	}
+
+	.technology-results li button {
+		display: block;
+		width: 100%;
+		border: 0;
+		border-radius: 0.55rem;
+		padding: 0.5rem 0.65rem;
+		background: transparent;
+		color: var(--foreground);
+		cursor: pointer;
+		font: 500 0.83rem var(--app-font-display);
+		text-align: left;
+	}
+
+	.technology-results li button:hover,
+	.technology-results li button.active {
+		background: var(--surface-soft);
+		color: var(--primary-text);
+	}
+
+	.technology-status {
+		margin: 0;
+		padding: 0.6rem 0.7rem;
 		color: var(--muted-foreground);
 		font-size: 0.78rem;
 	}

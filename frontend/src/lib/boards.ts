@@ -13,6 +13,16 @@ export const HOME_COLUMN_STATUSES = [
 ] as const;
 export type HomeColumnStatus = (typeof HOME_COLUMN_STATUSES)[number];
 
+export type TaskArea = {
+	id: string;
+	name: string;
+};
+
+export type TaskTechnology = {
+	id: string;
+	name: string;
+};
+
 export type HomeTask = {
 	id: string;
 	column_id: string;
@@ -23,6 +33,8 @@ export type HomeTask = {
 	due_date: string | null;
 	position: number;
 	moved_at: string | null;
+	area: TaskArea | null;
+	technologies: TaskTechnology[];
 };
 
 export type HomeColumn = {
@@ -120,7 +132,54 @@ function parseTask(payload: unknown): HomeTask | null {
 		priority: parsePriority(task.priority),
 		due_date: typeof task.due_date === 'string' ? task.due_date : null,
 		position: typeof task.position === 'number' ? task.position : 0,
-		moved_at: parseMovedAt(task.moved_at)
+		moved_at: parseMovedAt(task.moved_at),
+		area: parseArea(task.area),
+		technologies: parseTechnologies(task.technologies)
+	};
+}
+
+/** Lê a Área da Tarefa; identidade ou nome ausente vira `null`. */
+export function parseArea(payload: unknown): TaskArea | null {
+	const area = asRecord(payload);
+	if (!area || typeof area.id !== 'string' || typeof area.name !== 'string') return null;
+	return { id: area.id, name: area.name };
+}
+
+/** Lê a lista de Tecnologias da Tarefa, descartando itens inválidos. */
+export function parseTechnologies(payload: unknown): TaskTechnology[] {
+	if (!Array.isArray(payload)) return [];
+	return payload.flatMap((item) => {
+		const technology = asRecord(item);
+		if (!technology || typeof technology.id !== 'string' || typeof technology.name !== 'string') {
+			return [];
+		}
+		return [{ id: technology.id, name: technology.name }];
+	});
+}
+
+export type TaskCardChip = {
+	area: string | null;
+	technologies: string[];
+	extra: number;
+	label: string;
+};
+
+/** Resume a classificação exibida no cartão: Área, até duas Tecnologias e o excedente. */
+export function taskChip(task: Pick<HomeTask, 'area' | 'technologies'>): TaskCardChip | null {
+	if (!task.area && task.technologies.length === 0) return null;
+	const technologies = task.technologies.slice(0, 2).map((technology) => technology.name);
+	const extra = Math.max(task.technologies.length - technologies.length, 0);
+	const parts: string[] = [];
+	if (task.area) parts.push(`Área: ${task.area.name}`);
+	if (technologies.length) {
+		const suffix = extra ? ` e mais ${extra}` : '';
+		parts.push(`Tecnologias: ${technologies.join(', ')}${suffix}`);
+	}
+	return {
+		area: task.area?.name ?? null,
+		technologies,
+		extra,
+		label: parts.join('; ')
 	};
 }
 

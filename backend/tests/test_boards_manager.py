@@ -14,6 +14,8 @@ from backend.domains.boards.models import (
     BoardRole,
     TaskAuditLog,
     TaskPriority,
+    TaskTechnology,
+    Technology,
 )
 from backend.domains.boards.schemas import (
     BoardColumnCreate,
@@ -24,8 +26,9 @@ from backend.domains.boards.schemas import (
     TaskCreate,
     TaskUpdate,
 )
+from backend.domains.leads.models import CatalogStatus, InterestArea
 from backend.domains.usuarios.models import User
-from backend.error import NotFoundError
+from backend.error import NotFoundError, UnprocessableEntityError
 
 
 @pytest_asyncio.fixture
@@ -692,3 +695,196 @@ async def test_entrar_em_andamento_vindo_de_outra_coluna_nao_atribui(
     )
 
     assert movida.assignee_id is None
+
+
+async def _criar_catalogo_de_tarefa(
+    board_session: AsyncSession,
+) -> tuple[InterestArea, list[Technology], Technology]:
+    area = InterestArea(code="backend", name="Backend")
+    aprovadas = [
+        Technology(name="Python", normalized_name="python", status=CatalogStatus.APPROVED),
+        Technology(name="Spring", normalized_name="spring", status=CatalogStatus.APPROVED),
+        Technology(name="PostgreSQL", normalized_name="postgresql", status=CatalogStatus.APPROVED),
+    ]
+    pendente = Technology(
+        name="Spring Cloud", normalized_name="spring cloud", status=CatalogStatus.PENDING
+    )
+    board_session.add_all([area, *aprovadas, pendente])
+    await board_session.commit()
+    return area, aprovadas, pendente
+
+
+@pytest.mark.asyncio
+async def test_tarefa_guarda_area_e_tecnologias_e_audita_alteracoes(
+    board_session: AsyncSession, board_user: User
+):
+    manager = BoardManager()
+    area, tecnologias, _ = await _criar_catalogo_de_tarefa(board_session)
+    python, spring, postgres = tecnologias
+    board = await manager.create(
+        board_session, BoardCreate(title="Classificação"), owner_id=board_user.id
+    )
+    coluna = coluna_por_status(board.columns, BoardColumnStatus.TODO)
+
+    criada = await manager.create_task(
+        board_session,
+        TaskCreate(
+            column_id=coluna.id,
+            title="Integração",
+            area_id=area.id,
+            technology_ids=[python.id, spring.id, python.id],
+        ),
+        user_id=board_user.id,
+    )
+
+    assert criada.area_id == area.id
+    assert [tecnologia.name for tecnologia in criada.technologies] == ["Python", "Spring"]
+    vinculos = list(
+        await board_session.scalars(
+            select(TaskTechnology).where(TaskTechnology.task_id == criada.id)
+        )
+    )
+    assert {vinculo.technology_id for vinculo in vinculos} == {python.id, spring.id}
+
+    atualizada = await manager.update_task(
+        board_session,
+        criada.id,
+        TaskUpdate(area_id=None, technology_ids=[postgres.id, postgres.id]),
+        user_id=board_user.id,
+    )
+
+    assert atualizada.area_id is None
+    assert [tecnologia.name for tecnologia in atualizada.technologies] == ["PostgreSQL"]
+    logs = await manager.list_task_audit_logs(board_session, criada.id)
+    assert logs[0].action == "UPDATED"
+    assert "Alterado área de 'Backend' para vazio" in (logs[0].changes or "")
+    assert "Alterado tecnologias de 'Python, Spring' para 'PostgreSQL'" in (logs[0].changes or "")
+
+    preservada = await manager.update_task(
+        board_session,
+        criada.id,
+        TaskUpdate(description="Mantém área e tecnologias"),
+        user_id=board_user.id,
+    )
+    assert preservada.area_id is None
+    assert [tecnologia.name for tecnologia in preservada.technologies] == ["PostgreSQL"]
+
+    limpa = await manager.update_task(
+        board_session,
+        criada.id,
+        TaskUpdate(technology_ids=[]),
+        user_id=board_user.id,
+    )
+    assert limpa.technologies == []
+    logs = await manager.list_task_audit_logs(board_session, criada.id)
+    assert "Alterado tecnologias de 'PostgreSQL' para vazio" in (logs[0].changes or "")
+
+
+@pytest.mark.asyncio
+async def test_tarefa_recusa_area_inexistente_e_tecnologia_invalida(
+    board_session: AsyncSession, board_user: User
+):
+    manager = BoardManager()
+    _, tecnologias, pendente = await _criar_catalogo_de_tarefa(board_session)
+    board = await manager.create(
+        board_session, BoardCreate(title="Validação"), owner_id=board_user.id
+    )
+    coluna = coluna_por_status(board.columns, BoardColumnStatus.TODO)
+
+    with pytest.raises(UnprocessableEntityError, match="área selecionada não existe"):
+        await manager.create_task(
+            board_session,
+            TaskCreate(column_id=coluna.id, title="Área inválida", area_id=uuid.uuid4()),
+            user_id=board_user.id,
+        )
+
+    with pytest.raises(UnprocessableEntityError, match="tecnologias não existem"):
+        await manager.create_task(
+            board_session,
+            TaskCreate(
+                column_id=coluna.id, title="Tecnologia inválida", technology_ids=[uuid.uuid4()]
+            ),
+            user_id=board_user.id,
+        )
+
+    with pytest.raises(UnprocessableEntityError, match="não estão aprovadas"):
+        await manager.create_task(
+            board_session,
+            TaskCreate(
+                column_id=coluna.id, title="Tecnologia pendente", technology_ids=[pendente.id]
+            ),
+            user_id=board_user.id,
+        )
+
+    criada = await manager.create_task(
+        board_session,
+        TaskCreate(
+            column_id=coluna.id,
+            title="Válida",
+            technology_ids=[tecnologias[0].id],
+        ),
+        user_id=board_user.id,
+    )
+    with pytest.raises(UnprocessableEntityError, match="não estão aprovadas"):
+        await manager.update_task(
+            board_session,
+            criada.id,
+            TaskUpdate(technology_ids=[pendente.id]),
+            user_id=board_user.id,
+        )
+    assert [
+        tecnologia.name
+        for tecnologia in (await manager.get_task(board_session, criada.id)).technologies
+    ] == ["Python"]
+
+
+def test_schema_de_tarefa_deduplica_e_limita_tecnologias():
+    from pydantic import ValidationError
+
+    from backend.domains.boards.schemas import TaskCreate, TaskUpdate
+
+    technology_id = uuid.uuid4()
+    criada = TaskCreate(
+        column_id=uuid.uuid4(),
+        title="Duplicadas",
+        technology_ids=[technology_id] * 12,
+    )
+    assert criada.technology_ids == [technology_id]
+
+    dez = [uuid.uuid4() for _ in range(10)]
+    assert TaskCreate(column_id=uuid.uuid4(), title="Dez", technology_ids=dez).technology_ids == dez
+
+    with pytest.raises(ValidationError, match="10 tecnologias"):
+        TaskCreate(
+            column_id=uuid.uuid4(),
+            title="Onze",
+            technology_ids=[*dez, uuid.uuid4()],
+        )
+
+    with pytest.raises(ValidationError, match="tecnologias"):
+        TaskUpdate(technology_ids=None)
+
+
+@pytest.mark.asyncio
+async def test_apagar_tarefa_remove_vinculos_de_tecnologias(
+    board_session: AsyncSession, board_user: User
+):
+    manager = BoardManager()
+    _, tecnologias, _ = await _criar_catalogo_de_tarefa(board_session)
+    board = await manager.create(
+        board_session, BoardCreate(title="Exclusão"), owner_id=board_user.id
+    )
+    coluna = coluna_por_status(board.columns, BoardColumnStatus.TODO)
+    criada = await manager.create_task(
+        board_session,
+        TaskCreate(
+            column_id=coluna.id,
+            title="Com tecnologia",
+            technology_ids=[tecnologias[0].id],
+        ),
+        user_id=board_user.id,
+    )
+
+    await manager.delete_task(board_session, criada.id, user_id=board_user.id)
+
+    assert list(await board_session.scalars(select(TaskTechnology))) == []

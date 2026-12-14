@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 
 from backend.config import Settings, get_settings
 from backend.database import Base, get_db
-from backend.domains.boards.models import Task
+from backend.domains.boards.models import Task, Technology
 from backend.domains.boards.schemas import (
     BoardColumnCreate,
     BoardColumnUpdate,
@@ -19,6 +19,7 @@ from backend.domains.boards.schemas import (
     TaskCreate,
     TaskUpdate,
 )
+from backend.domains.leads.models import CatalogStatus, InterestArea
 from backend.domains.usuarios.models import User
 from backend.infra.limiter import limiter
 from backend.main import create_app
@@ -1332,3 +1333,285 @@ async def test_viewer_nao_pode_mover_para_em_andamento(board_client: AsyncClient
     assert detail.json()["column_id"] == origem["id"]
     assert detail.json()["assignee_id"] is None
     assert detail.json()["assignee_id"] != str(viewer.id)
+
+
+async def _semear_catalogo_de_tarefa(client: AsyncClient) -> dict[str, object]:
+    async with client.board_session_factory() as session:
+        backend_area = InterestArea(code="backend", name="Backend")
+        frontend_area = InterestArea(code="frontend", name="Frontend")
+        python = Technology(name="Python", normalized_name="python", status=CatalogStatus.APPROVED)
+        spring = Technology(name="Spring", normalized_name="spring", status=CatalogStatus.APPROVED)
+        pending = Technology(
+            name="Spring Cloud", normalized_name="spring cloud", status=CatalogStatus.PENDING
+        )
+        session.add_all([backend_area, frontend_area, python, spring, pending])
+        await session.commit()
+        return {
+            "backend_area": backend_area,
+            "frontend_area": frontend_area,
+            "python": python,
+            "spring": spring,
+            "pending": pending,
+        }
+
+
+def _task_tecnologias(task_payload: dict) -> list[str]:
+    return sorted(item["name"] for item in task_payload["technologies"])
+
+
+@pytest.mark.asyncio
+async def test_tarefa_area_tecnologias_crud_leituras_e_escrita_parcial(
+    board_client: AsyncClient,
+):
+    owner_token = await register_user_token(board_client, "classificacao@example.com")
+    headers = {"Authorization": f"Bearer {owner_token}"}
+    catalogo = await _semear_catalogo_de_tarefa(board_client)
+    backend_area = catalogo["backend_area"]
+    frontend_area = catalogo["frontend_area"]
+    python = catalogo["python"]
+    spring = catalogo["spring"]
+
+    board_response = await board_client.post(
+        "/api/v1/boards", headers=headers, json={"title": "Classificação de tarefas"}
+    )
+    assert board_response.status_code == 201
+    board = board_response.json()
+    board_id = board["id"]
+    column_id = coluna_por_status(board["columns"], "todo")["id"]
+
+    created = await board_client.post(
+        "/api/v1/boards/tasks",
+        headers=headers,
+        json={
+            "column_id": column_id,
+            "title": "Integração de pagamento",
+            "area_id": str(backend_area.id),
+            "technology_ids": [str(python.id), str(spring.id), str(python.id)],
+        },
+    )
+    assert created.status_code == 201, created.text
+    task = created.json()
+    task_id = task["id"]
+    assert task["area"] == {"id": str(backend_area.id), "name": "Backend"}
+    assert _task_tecnologias(task) == ["Python", "Spring"]
+
+    board_read = await board_client.get(f"/api/v1/boards/{board_id}", headers=headers)
+    assert board_read.status_code == 200
+    tarefa_no_quadro = next(
+        tarefa
+        for column in board_read.json()["columns"]
+        for tarefa in column["tasks"]
+        if tarefa["id"] == task_id
+    )
+    assert tarefa_no_quadro["area"] == {"id": str(backend_area.id), "name": "Backend"}
+    assert _task_tecnologias(tarefa_no_quadro) == ["Python", "Spring"]
+
+    detail = await board_client.get(f"/api/v1/boards/tasks/{task_id}", headers=headers)
+    assert detail.status_code == 200, detail.text
+    assert detail.json()["area"] == {"id": str(backend_area.id), "name": "Backend"}
+    assert _task_tecnologias(detail.json()) == ["Python", "Spring"]
+
+    only_title = await board_client.patch(
+        f"/api/v1/boards/tasks/{task_id}",
+        headers=headers,
+        json={"title": "Integração de pagamento revisada"},
+    )
+    assert only_title.status_code == 200, only_title.text
+    assert only_title.json()["area"] == {"id": str(backend_area.id), "name": "Backend"}
+    assert _task_tecnologias(only_title.json()) == ["Python", "Spring"]
+
+    cleared = await board_client.patch(
+        f"/api/v1/boards/tasks/{task_id}",
+        headers=headers,
+        json={"area_id": None, "technology_ids": []},
+    )
+    assert cleared.status_code == 200, cleared.text
+    assert cleared.json()["area"] is None
+    assert cleared.json()["technologies"] == []
+
+    activity = await board_client.get(f"/api/v1/boards/tasks/{task_id}/activity", headers=headers)
+    assert activity.status_code == 200
+    descricao = activity.json()["items"][0]["description"]
+    assert "Alterado área de 'Backend' para vazio" in descricao
+    assert "Alterado tecnologias de 'Python, Spring' para vazio" in descricao
+
+    updated = await board_client.patch(
+        f"/api/v1/boards/tasks/{task_id}",
+        headers=headers,
+        json={"area_id": str(frontend_area.id), "technology_ids": [str(spring.id)]},
+    )
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["area"] == {"id": str(frontend_area.id), "name": "Frontend"}
+    assert _task_tecnologias(updated.json()) == ["Spring"]
+
+
+@pytest.mark.asyncio
+async def test_tarefa_area_tecnologias_validacoes_e_papel_viewer(
+    board_client: AsyncClient,
+):
+    owner_token = await register_user_token(board_client, "validador-owner@example.com")
+    owner_headers = {"Authorization": f"Bearer {owner_token}"}
+    catalogo = await _semear_catalogo_de_tarefa(board_client)
+    backend_area = catalogo["backend_area"]
+    python = catalogo["python"]
+    pending = catalogo["pending"]
+    board_response = await board_client.post(
+        "/api/v1/boards", headers=owner_headers, json={"title": "Permissões de classificação"}
+    )
+    board = board_response.json()
+    board_id = board["id"]
+    column_id = coluna_por_status(board["columns"], "todo")["id"]
+    await add_board_member(
+        board_client, board_id, owner_headers, "classificacao-viewer@example.com", "viewer"
+    )
+    await add_board_member(
+        board_client, board_id, owner_headers, "classificacao-member@example.com", "member"
+    )
+    viewer_token = await login_token(board_client, "classificacao-viewer@example.com")
+    member_token = await login_token(board_client, "classificacao-member@example.com")
+    viewer_headers = {"Authorization": f"Bearer {viewer_token}"}
+    member_headers = {"Authorization": f"Bearer {member_token}"}
+
+    invalid_area = await board_client.post(
+        "/api/v1/boards/tasks",
+        headers=owner_headers,
+        json={
+            "column_id": column_id,
+            "title": "Área inexistente",
+            "area_id": str(uuid.uuid4()),
+        },
+    )
+    assert invalid_area.status_code == 422
+    assert "área selecionada não existe" in invalid_area.json()["error"]
+
+    invalid_technology = await board_client.post(
+        "/api/v1/boards/tasks",
+        headers=owner_headers,
+        json={
+            "column_id": column_id,
+            "title": "Tecnologia inexistente",
+            "technology_ids": [str(uuid.uuid4())],
+        },
+    )
+    assert invalid_technology.status_code == 422
+    assert "tecnologias não existem" in invalid_technology.json()["error"]
+
+    pending_technology = await board_client.post(
+        "/api/v1/boards/tasks",
+        headers=owner_headers,
+        json={
+            "column_id": column_id,
+            "title": "Tecnologia pendente",
+            "technology_ids": [str(pending.id)],
+        },
+    )
+    assert pending_technology.status_code == 422
+    assert "não estão aprovadas" in pending_technology.json()["error"]
+
+    too_many = await board_client.post(
+        "/api/v1/boards/tasks",
+        headers=owner_headers,
+        json={
+            "column_id": column_id,
+            "title": "Tecnologias demais",
+            "technology_ids": [str(uuid.uuid4()) for _ in range(11)],
+        },
+    )
+    assert too_many.status_code == 422
+    assert "10 tecnologias" in too_many.text
+
+    created = await board_client.post(
+        "/api/v1/boards/tasks",
+        headers=owner_headers,
+        json={
+            "column_id": column_id,
+            "title": "Classificada",
+            "area_id": str(backend_area.id),
+            "technology_ids": [str(python.id)],
+        },
+    )
+    assert created.status_code == 201
+    task_id = created.json()["id"]
+
+    viewer_board = await board_client.get(f"/api/v1/boards/{board_id}", headers=viewer_headers)
+    assert viewer_board.status_code == 200
+    viewer_detail = await board_client.get(
+        f"/api/v1/boards/tasks/{task_id}", headers=viewer_headers
+    )
+    assert viewer_detail.status_code == 200
+    assert viewer_detail.json()["area"]["name"] == "Backend"
+    assert _task_tecnologias(viewer_detail.json()) == ["Python"]
+    viewer_patch = await board_client.patch(
+        f"/api/v1/boards/tasks/{task_id}",
+        headers=viewer_headers,
+        json={"area_id": None, "technology_ids": []},
+    )
+    assert viewer_patch.status_code == 403
+    viewer_create = await board_client.post(
+        "/api/v1/boards/tasks",
+        headers=viewer_headers,
+        json={
+            "column_id": column_id,
+            "title": "Viewer edita",
+            "area_id": str(backend_area.id),
+        },
+    )
+    assert viewer_create.status_code == 403
+
+    member_patch = await board_client.patch(
+        f"/api/v1/boards/tasks/{task_id}",
+        headers=member_headers,
+        json={"area_id": None, "technology_ids": []},
+    )
+    assert member_patch.status_code == 200, member_patch.text
+    assert member_patch.json()["area"] is None
+    assert member_patch.json()["technologies"] == []
+
+
+@pytest.mark.asyncio
+async def test_busca_de_tecnologias_autenticada_retorna_apenas_aprovadas(
+    board_client: AsyncClient,
+):
+    async with board_client.board_session_factory() as session:
+        session.add_all(
+            [
+                Technology(
+                    name="Spring Boot",
+                    normalized_name="spring boot",
+                    status=CatalogStatus.APPROVED,
+                ),
+                Technology(
+                    name="Café",
+                    normalized_name="cafe",
+                    status=CatalogStatus.APPROVED,
+                ),
+                Technology(
+                    name="Spring Cloud",
+                    normalized_name="spring cloud",
+                    status=CatalogStatus.PENDING,
+                ),
+                Technology(
+                    name="Spring Legado",
+                    normalized_name="spring legado",
+                    status=CatalogStatus.MERGED,
+                ),
+            ]
+        )
+        await session.commit()
+
+    unauthenticated = await board_client.get("/api/v1/boards/catalog/technologies?q=spring")
+    assert unauthenticated.status_code == 401
+
+    token = await register_user_token(board_client, "busca-tecnologias@example.com")
+    headers = {"Authorization": f"Bearer {token}"}
+    spring = await board_client.get("/api/v1/boards/catalog/technologies?q=SPRING", headers=headers)
+    assert spring.status_code == 200, spring.text
+    assert [item["name"] for item in spring.json()] == ["Spring Boot"]
+
+    cafe = await board_client.get("/api/v1/boards/catalog/technologies?q=cafe", headers=headers)
+    assert cafe.status_code == 200
+    assert [item["name"] for item in cafe.json()] == ["Café"]
+
+    empty = await board_client.get("/api/v1/boards/catalog/technologies?q=", headers=headers)
+    assert empty.status_code == 200
+    assert empty.json() == []
