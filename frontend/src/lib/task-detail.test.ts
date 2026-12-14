@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import {
 	formatTaskDate,
 	formatTaskDateTime,
+	formatTaskShortDate,
 	parseTaskDetail,
 	parseTaskMutation
 } from './task-detail';
@@ -16,6 +17,7 @@ const payload = {
 	due_date: '2026-12-20T12:00:00',
 	position: 2,
 	completed_at: '2026-12-13T15:40:00',
+	moved_at: '2026-12-13T15:40:00',
 	created_at: '2026-12-01T09:00:00',
 	updated_at: '2026-12-13T15:40:00',
 	column: { id: 'column-done', name: 'Concluído', status: 'done' },
@@ -41,6 +43,7 @@ describe('parseTaskDetail', () => {
 		expect(detail?.priority).toBe('urgent');
 		expect(detail?.position).toBe(2);
 		expect(detail?.completed_at).toBe('2026-12-13T15:40:00');
+		expect(detail?.moved_at).toBe('2026-12-13T15:40:00');
 		expect(detail?.created_at).toBe('2026-12-01T09:00:00');
 	});
 
@@ -59,12 +62,14 @@ describe('parseTaskDetail', () => {
 			assignee: null,
 			due_date: null,
 			completed_at: null,
+			moved_at: null,
 			description: null
 		});
 
 		expect(detail?.assignee).toBeNull();
 		expect(detail?.due_date).toBeNull();
 		expect(detail?.completed_at).toBeNull();
+		expect(detail?.moved_at).toBeNull();
 		expect(detail?.description).toBeNull();
 	});
 
@@ -80,12 +85,14 @@ describe('parseTaskDetail', () => {
 			priority: 'super_urgente',
 			due_date: 'ontem',
 			completed_at: '',
+			moved_at: 'ontem',
 			created_at: 123
 		});
 
 		expect(detail?.priority).toBe('medium');
 		expect(detail?.due_date).toBeNull();
 		expect(detail?.completed_at).toBeNull();
+		expect(detail?.moved_at).toBeNull();
 		expect(detail?.created_at).toBeNull();
 	});
 
@@ -146,6 +153,7 @@ describe('parseTaskMutation', () => {
 		expect(task?.assignee_id).toBeNull();
 		expect(task?.position).toBe(2);
 		expect(task?.completed_at).toBe('2026-12-13T15:40:00');
+		expect(task?.moved_at).toBe('2026-12-13T15:40:00');
 	});
 
 	test('descarta resposta sem identificador, coluna ou título', () => {
@@ -160,11 +168,13 @@ describe('parseTaskMutation', () => {
 			...payload,
 			priority: 'super_urgente',
 			due_date: 'ontem',
+			moved_at: 12,
 			updated_at: 12
 		});
 
 		expect(task?.priority).toBe('medium');
 		expect(task?.due_date).toBeNull();
+		expect(task?.moved_at).toBeNull();
 		expect(task?.updated_at).toBeNull();
 	});
 });
@@ -179,9 +189,16 @@ describe('datas do detalhe', () => {
 		expect(formatTaskDateTime('2026-12-13T15:40:00')).toBe('13/12/2026 às 15:40');
 	});
 
+	test('formata a data curta do cartão em dia e mês', () => {
+		expect(formatTaskShortDate('2026-12-13T15:40:00')).toBe('13/12');
+		expect(formatTaskShortDate('2026-01-05T23:30:00')).toBe('05/01');
+	});
+
 	test('devolve null para data ausente ou inválida', () => {
 		expect(formatTaskDate(null)).toBeNull();
 		expect(formatTaskDate('ontem')).toBeNull();
+		expect(formatTaskShortDate(null)).toBeNull();
+		expect(formatTaskShortDate('ontem')).toBeNull();
 		expect(formatTaskDateTime(null)).toBeNull();
 		expect(formatTaskDateTime('')).toBeNull();
 	});

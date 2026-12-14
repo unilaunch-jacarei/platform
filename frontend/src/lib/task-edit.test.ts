@@ -18,6 +18,7 @@ const detail: TaskDetail = {
 	priority: 'high',
 	due_date: '2026-12-20T12:00:00',
 	position: 1,
+	moved_at: '2026-12-01T09:00:00',
 	created_at: '2026-12-01T09:00:00',
 	updated_at: '2026-12-01T09:00:00',
 	completed_at: null
@@ -39,7 +40,8 @@ function columnsFixture(): HomeColumn[] {
 					assignee_id: 'user-1',
 					priority: 'high',
 					due_date: '2026-12-20T12:00:00',
-					position: 1
+					position: 1,
+					moved_at: '2026-12-01T09:00:00'
 				},
 				{
 					id: 'task-2',
@@ -49,7 +51,8 @@ function columnsFixture(): HomeColumn[] {
 					assignee_id: null,
 					priority: 'low',
 					due_date: null,
-					position: 0
+					position: 0,
+					moved_at: null
 				}
 			]
 		},
@@ -73,6 +76,7 @@ function mutation(overrides: Partial<TaskMutation> = {}): TaskMutation {
 		priority: 'urgent',
 		due_date: null,
 		position: 1,
+		moved_at: '2026-12-13T10:00:00',
 		created_at: '2026-12-01T09:00:00',
 		updated_at: '2026-12-13T10:00:00',
 		completed_at: '2026-12-13T10:00:00',
@@ -191,7 +195,8 @@ describe('applyTaskChange', () => {
 			assignee_id: null,
 			priority: 'urgent',
 			due_date: null,
-			column_id: 'column-done'
+			column_id: 'column-done',
+			moved_at: '2026-12-13T10:00:00'
 		});
 	});
 
