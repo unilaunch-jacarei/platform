@@ -4,17 +4,28 @@ import {
 	boardFilterOptions,
 	boardFiltersQuery,
 	boardHrefWithFilters,
+	boardResponsibleOptions,
 	countBoardTasks,
 	emptyBoardFilters,
 	filterBoardColumns,
 	hasActiveBoardFilters,
-	isBoardFilterEmpty,
+	isBoardFilterResultEmpty,
 	normalizeSearchText,
 	parseBoardFilters,
+	sanitizeBoardFilters,
 	taskMatchesBoardFilters,
+	toggleFilterValue,
 	type BoardFilters
 } from './board-filters';
-import type { HomeColumn, HomeTask } from './boards';
+import type { HomeColumn, HomeMember, HomeTask } from './boards';
+
+const USER_A = '11111111-1111-4111-8111-111111111111';
+const USER_B = '22222222-2222-4222-8222-222222222222';
+const AREA_1 = '33333333-3333-4333-8333-333333333333';
+const AREA_2 = '44444444-4444-4444-8444-444444444444';
+const AREA_3 = '55555555-5555-4555-8555-555555555555';
+const TECH_1 = '66666666-6666-4666-8666-666666666666';
+const TECH_2 = '77777777-7777-4777-8777-777777777777';
 
 type TaskInput = Partial<Omit<HomeTask, 'area' | 'technologies'>> & {
 	area?: HomeTask['area'];
@@ -244,74 +255,151 @@ test('reconhece filtros ativos e o estado vazio do quadro filtrado', () => {
 	).toBe(5);
 
 	const vazio = filtros({ q: 'inexistente' });
-	expect(isBoardFilterEmpty(filterBoardColumns(colunas, vazio, null), vazio)).toBe(true);
+	expect(isBoardFilterResultEmpty(filterBoardColumns(colunas, vazio, null), vazio)).toBe(true);
 	const comResultado = filtros({ q: 'backend' });
 	expect(
-		isBoardFilterEmpty(filterBoardColumns(colunas, comResultado, null), comResultado)
+		isBoardFilterResultEmpty(filterBoardColumns(colunas, comResultado, null), comResultado)
 	).toBe(false);
-	expect(isBoardFilterEmpty(colunas, emptyBoardFilters())).toBe(false);
+	expect(isBoardFilterResultEmpty(colunas, emptyBoardFilters())).toBe(false);
 });
 
-test('lê filtros da URL aceitando repetição, vírgula, ausência e valores inválidos', () => {
+test('lê filtros da URL aceitando repetição, vírgula e ausência', () => {
 	const lidos = parseBoardFilters(
-		'?q=Revis%C3%A3o&resp=me&area=a1&area=a2,a3&tec=t1&prio=high,urgent,banana,high&desconhecido=x'
+		`?q=Revis%C3%A3o&resp=me&area=${AREA_1}&area=${AREA_2},${AREA_3}&tec=${TECH_1}&prio=high,urgent,banana,high&desconhecido=x`
 	);
 	expect(lidos).toEqual({
 		q: 'Revisão',
 		resp: 'me',
-		area: ['a1', 'a2', 'a3'],
-		tec: ['t1'],
+		area: [AREA_1, AREA_2, AREA_3],
+		tec: [TECH_1],
 		prio: ['high', 'urgent']
 	});
 
 	expect(parseBoardFilters(new URLSearchParams('resp=all&prio=banana'))).toEqual(
 		emptyBoardFilters()
 	);
-	expect(parseBoardFilters('resp=none&q=%20%20&area=,a1,a1')).toEqual(
-		filtros({ resp: 'none', area: ['a1'] })
+	expect(parseBoardFilters(`resp=none&q=%20%20&area=,${AREA_1},${AREA_1}`)).toEqual(
+		filtros({ resp: 'none', area: [AREA_1] })
 	);
-	expect(parseBoardFilters('resp=u2')).toEqual(filtros({ resp: 'u2' }));
+	expect(parseBoardFilters(`resp=${USER_B}`)).toEqual(filtros({ resp: USER_B }));
+	expect(parseBoardFilters(`resp=${USER_B.toUpperCase()}`)).toEqual(filtros({ resp: USER_B }));
+});
+
+test('descarta responsável, área, tecnologia e prioridade inválidos da URL', () => {
+	expect(parseBoardFilters('resp=foo&area=lixo&tec=lixo&prio=banana')).toEqual(
+		emptyBoardFilters()
+	);
+	expect(
+		parseBoardFilters(
+			`?q=Revisão&resp=foo&area=${AREA_1},lixo&tec=${TECH_1},lixo&prio=high,foo`
+		)
+	).toEqual(filtros({ q: 'Revisão', area: [AREA_1], tec: [TECH_1], prio: ['high'] }));
+});
+
+test('remove filtros que não existem no quadro e mantém os presentes', () => {
+	const lidos = filtros({
+		q: 'x',
+		resp: USER_B,
+		area: [AREA_1, AREA_2],
+		tec: [TECH_1],
+		prio: ['high']
+	});
+
+	expect(
+		sanitizeBoardFilters(lidos, { memberIds: [USER_A], areaIds: [AREA_1], technologyIds: [] })
+	).toEqual(filtros({ q: 'x', area: [AREA_1], prio: ['high'] }));
+	expect(
+		sanitizeBoardFilters(filtros({ resp: 'me', area: [AREA_1] }), {
+			memberIds: [],
+			areaIds: [AREA_1],
+			technologyIds: []
+		})
+	).toEqual(filtros({ resp: 'me', area: [AREA_1] }));
+	expect(
+		sanitizeBoardFilters(filtros({ resp: 'none', tec: [TECH_1] }), {
+			memberIds: [],
+			areaIds: [],
+			technologyIds: [TECH_1]
+		})
+	).toEqual(filtros({ resp: 'none', tec: [TECH_1] }));
 });
 
 test('escreve os filtros canônicos e faz ida e volta com a leitura', () => {
 	const originais = filtros({
 		q: ' Revisão ',
 		resp: 'me',
-		area: ['a1', 'a2', 'a1'],
-		tec: ['t1'],
+		area: [AREA_1, AREA_2, AREA_1],
+		tec: [TECH_1],
 		prio: ['high', 'urgent', 'high']
 	});
 	const query = boardFiltersQuery(originais);
 
 	expect(query).toBe(
-		'q=Revis%C3%A3o&resp=me&area=a1&area=a2&tec=t1&prio=high&prio=urgent'
+		`q=Revis%C3%A3o&resp=me&area=${AREA_1}&area=${AREA_2}&tec=${TECH_1}&prio=high&prio=urgent`
 	);
 	expect(boardFiltersQuery(emptyBoardFilters())).toBe('');
 	expect(boardFiltersQuery(filtros({ q: '  ', resp: 'all', prio: [] }))).toBe('');
+	expect(
+		boardFiltersQuery(filtros({ resp: 'foo', area: ['lixo'], tec: ['lixo'], prio: ['high'] }))
+	).toBe('prio=high');
 	expect(parseBoardFilters(query)).toEqual({
 		q: 'Revisão',
 		resp: 'me',
-		area: ['a1', 'a2'],
-		tec: ['t1'],
+		area: [AREA_1, AREA_2],
+		tec: [TECH_1],
 		prio: ['high', 'urgent']
 	});
 });
 
 test('monta a URL preservando o quadro e a tarefa e removendo filtros antigos', () => {
-	const comFiltros = boardHrefWithFilters('/?board=b1&task=t1&q=antigo&area=a', {
+	const comFiltros = boardHrefWithFilters('/?board=b1&task=t1&q=antigo&area=lixo', {
 		q: 'revisao',
-		resp: 'u2',
-		area: ['a1', 'a2'],
+		resp: USER_B,
+		area: [AREA_1, AREA_2],
 		tec: [],
 		prio: ['high']
 	});
 
 	expect(comFiltros).toBe(
-		'/?board=b1&task=t1&q=revisao&resp=u2&area=a1&area=a2&prio=high'
+		`/?board=b1&task=t1&q=revisao&resp=${USER_B}&area=${AREA_1}&area=${AREA_2}&prio=high`
 	);
 	expect(boardHrefWithFilters(comFiltros, emptyBoardFilters())).toBe('/?board=b1&task=t1');
 	expect(
 		boardHrefWithFilters('https://unilaunch.org/?board=b1', filtros({ q: 'x' }))
 	).toBe('https://unilaunch.org/?board=b1&q=x');
 	expect(boardHrefWithFilters('/', filtros({ resp: 'none' }))).toBe('/?resp=none');
+});
+
+test('inclui e remove um valor no filtro sem duplicar', () => {
+	expect(toggleFilterValue([], 'high', true)).toEqual(['high']);
+	expect(toggleFilterValue(['high'], 'high', true)).toEqual(['high']);
+	expect(toggleFilterValue(['low', 'high'], 'urgent', true)).toEqual(['low', 'high', 'urgent']);
+	expect(toggleFilterValue(['low', 'high'], 'low', false)).toEqual(['high']);
+	expect(toggleFilterValue(['high'], 'low', false)).toEqual(['high']);
+});
+
+test('lista só responsáveis atribuíveis e preserva a pessoa selecionada', () => {
+	const membros: HomeMember[] = [
+		{ id: 'm1', user_id: USER_A, role: 'viewer', email: 'viewer@example.com', nome: 'Vera', imagem: null },
+		{ id: 'm2', user_id: USER_B, role: 'member', email: 'bruno@example.com', nome: 'Bruno', imagem: null },
+		{ id: 'm3', user_id: AREA_1, role: 'owner', email: 'ana@example.com', nome: 'Ana', imagem: null }
+	];
+
+	expect(boardResponsibleOptions(membros, '')).toEqual([
+		{ value: AREA_1, label: 'Ana' },
+		{ value: USER_B, label: 'Bruno' }
+	]);
+	expect(boardResponsibleOptions(membros, 'me')).toEqual([
+		{ value: AREA_1, label: 'Ana' },
+		{ value: USER_B, label: 'Bruno' }
+	]);
+	expect(boardResponsibleOptions(membros, 'none')).toEqual([
+		{ value: AREA_1, label: 'Ana' },
+		{ value: USER_B, label: 'Bruno' }
+	]);
+	expect(boardResponsibleOptions(membros, TECH_1)).toEqual([
+		{ value: AREA_1, label: 'Ana' },
+		{ value: USER_B, label: 'Bruno' },
+		{ value: TECH_1, label: 'Pessoa não listada neste quadro' }
+	]);
 });

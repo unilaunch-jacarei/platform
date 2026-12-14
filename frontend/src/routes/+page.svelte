@@ -6,11 +6,13 @@
 		boardFilterOptions,
 		boardFiltersQuery,
 		boardHrefWithFilters,
+		boardResponsibleOptions,
 		countBoardTasks,
 		emptyBoardFilters,
 		filterBoardColumns,
 		hasActiveBoardFilters,
-		isBoardFilterEmpty,
+		isBoardFilterResultEmpty,
+		toggleFilterValue,
 		type BoardFilters
 	} from '#lib/board-filters.ts';
 	import {
@@ -46,7 +48,7 @@
 	let filterOptions = $derived(boardFilterOptions(columns));
 	let totalTaskCount = $derived(countBoardTasks(columns));
 	let visibleTaskCount = $derived(countBoardTasks(filteredColumns));
-	let filteredEmpty = $derived(isBoardFilterEmpty(filteredColumns, filters));
+	let filteredEmpty = $derived(isBoardFilterResultEmpty(filteredColumns, filters));
 	let members = $derived(
 		(board?.members ?? []).filter((member) => member.role !== 'viewer')
 	);
@@ -67,26 +69,9 @@
 		hourTotals.reduce((total, item) => total + item.total_duration_seconds, 0)
 	);
 
-	let responsibleOptions = $derived.by(() => {
-		const options = [...boardMembers]
-			.sort((left, right) =>
-				authorDisplayName(left).localeCompare(authorDisplayName(right), 'pt-BR')
-			)
-			.map((member) => ({ value: member.user_id, label: authorDisplayName(member) }));
-		if (
-			filters.resp &&
-			filters.resp !== 'me' &&
-			filters.resp !== 'none' &&
-			!options.some((option) => option.value === filters.resp)
-		) {
-			options.push({ value: filters.resp, label: 'Pessoa não listada neste quadro' });
-		}
-		return options;
-	});
-	let areaOptions = $derived(withSelectedIds(filterOptions.areas, filters.area));
-	let technologyOptions = $derived(
-		withSelectedIds(filterOptions.technologies, filters.tec)
-	);
+	let responsibleOptions = $derived(boardResponsibleOptions(boardMembers, filters.resp));
+	let areaOptions = $derived(filterOptions.areas);
+	let technologyOptions = $derived(filterOptions.technologies);
 	const priorityFilterOptions = PRIORITY_OPTIONS.map((option) => ({
 		id: option.value,
 		name: option.label
@@ -94,19 +79,6 @@
 	let areaSummary = $derived(selectedSummary(filters.area, areaOptions));
 	let technologySummary = $derived(selectedSummary(filters.tec, technologyOptions));
 	let prioritySummary = $derived(selectedSummary(filters.prio, priorityFilterOptions));
-
-	function withSelectedIds<T extends { id: string; name: string }>(
-		options: T[],
-		selected: string[]
-	): { id: string; name: string }[] {
-		const merged: { id: string; name: string }[] = [...options];
-		for (const id of selected) {
-			if (!merged.some((option) => option.id === id)) {
-				merged.push({ id, name: `Seleção atual (${id.slice(0, 6)})` });
-			}
-		}
-		return merged;
-	}
 
 	function selectedSummary(
 		selected: readonly string[],
@@ -233,22 +205,11 @@
 	}
 
 	function toggleList(field: 'area' | 'tec', id: string, checked: boolean) {
-		const current = filters[field];
-		const next = checked
-			? current.includes(id)
-				? current
-				: [...current, id]
-			: current.filter((value) => value !== id);
-		updateFilters({ [field]: next });
+		updateFilters({ [field]: toggleFilterValue(filters[field], id, checked) });
 	}
 
 	function togglePriority(priority: Priority, checked: boolean) {
-		const next = checked
-			? filters.prio.includes(priority)
-				? filters.prio
-				: [...filters.prio, priority]
-			: filters.prio.filter((value) => value !== priority);
-		updateFilters({ prio: next });
+		updateFilters({ prio: toggleFilterValue(filters.prio, priority, checked) });
 	}
 
 	function clearFilters() {
@@ -259,11 +220,13 @@
 
 	function closeFilterMenuOnEscape(event: KeyboardEvent) {
 		if (event.key !== 'Escape') return;
-		const summary = event.currentTarget as HTMLElement;
-		const details = summary.closest('details');
-		if (!details?.open) return;
+		const target = event.target;
+		if (!(target instanceof Element)) return;
+		const details = target.closest('details.filter-menu');
+		if (!(details instanceof HTMLDetailsElement) || !details.open) return;
+		event.preventDefault();
 		details.open = false;
-		summary.focus();
+		details.querySelector<HTMLElement>('summary')?.focus();
 	}
 </script>
 
@@ -271,6 +234,52 @@
 	<title>{board ? board.title : 'Kanban'} | UniLaunch</title>
 	<meta name="description" content="Quadro Kanban da UniLaunch." />
 </svelte:head>
+
+{#snippet filterMenu(
+	label: string,
+	summary: string,
+	selectedCount: number,
+	selected: readonly string[],
+	options: readonly { id: string; name: string }[],
+	emptyMessage: string,
+	onToggle: (id: string, checked: boolean) => void
+)}
+	<div class="filter-field">
+		<span class="filter-label" aria-hidden="true">{label}</span>
+		<details class="filter-menu" name="board-filters">
+			<summary>
+				<span class="filter-menu-value">
+					<span class="sr-only">{label}: </span>{summary}
+				</span>
+				{#if selectedCount > 0}
+					<span class="filter-badge" aria-hidden="true">{selectedCount}</span>
+				{/if}
+				<span class="filter-chevron" aria-hidden="true">▾</span>
+			</summary>
+			<div class="filter-menu-panel">
+				<fieldset>
+					<legend>{label}</legend>
+					{#if options.length === 0 && emptyMessage}
+						<p class="filter-menu-empty">{emptyMessage}</p>
+					{:else}
+						{#each options as option (option.id)}
+							<label class="filter-option">
+								<input
+									type="checkbox"
+									checked={selected.includes(option.id)}
+									onchange={(event) => onToggle(option.id, event.currentTarget.checked)}
+								/>
+								<span>{option.name}</span>
+							</label>
+						{/each}
+					{/if}
+				</fieldset>
+			</div>
+		</details>
+	</div>
+{/snippet}
+
+<svelte:window onkeydown={closeFilterMenuOnEscape} />
 
 <main class="kanban-page">
 	<form
@@ -369,110 +378,33 @@
 					</select>
 				</div>
 
-				<div class="filter-field">
-					<span class="filter-label" aria-hidden="true">Área</span>
-					<details class="filter-menu" name="board-filters">
-						<summary onkeydown={closeFilterMenuOnEscape}>
-							<span class="filter-menu-value">
-								<span class="sr-only">Área: </span>{areaSummary}
-							</span>
-							{#if filters.area.length > 0}
-								<span class="filter-badge" aria-hidden="true">{filters.area.length}</span>
-							{/if}
-							<span class="filter-chevron" aria-hidden="true">▾</span>
-						</summary>
-						<div class="filter-menu-panel">
-							<fieldset>
-								<legend>Área</legend>
-								{#if areaOptions.length === 0}
-									<p class="filter-menu-empty">
-										Nenhuma tarefa classificada por área neste quadro.
-									</p>
-								{:else}
-									{#each areaOptions as option (option.id)}
-										<label class="filter-option">
-											<input
-												type="checkbox"
-												checked={filters.area.includes(option.id)}
-												onchange={(event) =>
-													toggleList('area', option.id, event.currentTarget.checked)}
-											/>
-											<span>{option.name}</span>
-										</label>
-									{/each}
-								{/if}
-							</fieldset>
-						</div>
-					</details>
-				</div>
-
-				<div class="filter-field">
-					<span class="filter-label" aria-hidden="true">Tecnologias</span>
-					<details class="filter-menu" name="board-filters">
-						<summary onkeydown={closeFilterMenuOnEscape}>
-							<span class="filter-menu-value">
-								<span class="sr-only">Tecnologias: </span>{technologySummary}
-							</span>
-							{#if filters.tec.length > 0}
-								<span class="filter-badge" aria-hidden="true">{filters.tec.length}</span>
-							{/if}
-							<span class="filter-chevron" aria-hidden="true">▾</span>
-						</summary>
-						<div class="filter-menu-panel">
-							<fieldset>
-								<legend>Tecnologias</legend>
-								{#if technologyOptions.length === 0}
-									<p class="filter-menu-empty">
-										Nenhuma tecnologia associada a tarefas deste quadro.
-									</p>
-								{:else}
-									{#each technologyOptions as option (option.id)}
-										<label class="filter-option">
-											<input
-												type="checkbox"
-												checked={filters.tec.includes(option.id)}
-												onchange={(event) =>
-													toggleList('tec', option.id, event.currentTarget.checked)}
-											/>
-											<span>{option.name}</span>
-										</label>
-									{/each}
-								{/if}
-							</fieldset>
-						</div>
-					</details>
-				</div>
-
-				<div class="filter-field">
-					<span class="filter-label" aria-hidden="true">Prioridade</span>
-					<details class="filter-menu" name="board-filters">
-						<summary onkeydown={closeFilterMenuOnEscape}>
-							<span class="filter-menu-value">
-								<span class="sr-only">Prioridade: </span>{prioritySummary}
-							</span>
-							{#if filters.prio.length > 0}
-								<span class="filter-badge" aria-hidden="true">{filters.prio.length}</span>
-							{/if}
-							<span class="filter-chevron" aria-hidden="true">▾</span>
-						</summary>
-						<div class="filter-menu-panel">
-							<fieldset>
-								<legend>Prioridade</legend>
-								{#each PRIORITY_OPTIONS as option (option.value)}
-									<label class="filter-option">
-										<input
-											type="checkbox"
-											checked={filters.prio.includes(option.value)}
-											onchange={(event) =>
-												togglePriority(option.value, event.currentTarget.checked)}
-										/>
-										<span>{option.label}</span>
-									</label>
-								{/each}
-							</fieldset>
-						</div>
-					</details>
-				</div>
+				{@render filterMenu(
+					'Área',
+					areaSummary,
+					filters.area.length,
+					filters.area,
+					areaOptions,
+					'Nenhuma tarefa classificada por área neste quadro.',
+					(id, checked) => toggleList('area', id, checked)
+				)}
+				{@render filterMenu(
+					'Tecnologias',
+					technologySummary,
+					filters.tec.length,
+					filters.tec,
+					technologyOptions,
+					'Nenhuma tecnologia associada a tarefas deste quadro.',
+					(id, checked) => toggleList('tec', id, checked)
+				)}
+				{@render filterMenu(
+					'Prioridade',
+					prioritySummary,
+					filters.prio.length,
+					filters.prio,
+					priorityFilterOptions,
+					'',
+					(id, checked) => togglePriority(id as Priority, checked)
+				)}
 			</div>
 		</section>
 
@@ -558,18 +490,18 @@
 											</form>
 										</header>
 										{#if chip}
-											<div class="task-taxonomy" role="group" aria-label={chip.label}>
+											<div class="task-classification" role="group" aria-label={chip.label}>
 												{#if chip.area}
-													<span class="taxonomy-chip area">
+													<span class="classification-chip area">
 														<span class="sr-only">Área: </span>{chip.area}
 													</span>
 												{/if}
 												{#each chip.technologies as technology (technology)}
-													<span class="taxonomy-chip technology">{technology}</span>
+													<span class="classification-chip technology">{technology}</span>
 												{/each}
 												{#if chip.extra > 0}
 													<span
-														class="taxonomy-chip more"
+														class="classification-chip more"
 														aria-label={`Mais ${chip.extra} tecnologias`}
 													>
 														+{chip.extra}
@@ -1152,14 +1084,14 @@
 		font: 800 0.62rem var(--app-font-display);
 	}
 
-	.task-taxonomy {
+	.task-classification {
 		display: flex;
 		flex-wrap: wrap;
 		gap: 0.3rem;
 		margin: 0 0 0.55rem;
 	}
 
-	.taxonomy-chip {
+	.classification-chip {
 		max-width: 100%;
 		overflow: hidden;
 		border: 1px solid var(--border);
@@ -1173,12 +1105,12 @@
 		white-space: nowrap;
 	}
 
-	.taxonomy-chip.area {
+	.classification-chip.area {
 		border-color: color-mix(in srgb, var(--primary) 35%, var(--border));
 		color: var(--primary-text);
 	}
 
-	.taxonomy-chip.more {
+	.classification-chip.more {
 		flex: 0 0 auto;
 		font-variant-numeric: tabular-nums;
 	}

@@ -69,9 +69,11 @@ em `docs/S6-11-validacao-kanban-fluxo.md`.
    tarefas e as contagens das colunas.
 4. Copie a URL e abra em outra aba ou conta. Esperado: a mesma visão filtrada é
    restaurada; **Minhas tarefas** passa a se referir a quem abriu o link.
-5. Edite a URL adicionando um valor inválido em `prio` ou removendo um
-   parâmetro. Esperado: valores inválidos são ignorados e ausentes voltam ao
-   padrão, sem quebrar o quadro.
+5. Edite a URL adicionando um valor inválido em qualquer filtro (`resp`, `area`,
+   `tec` ou `prio`), como `?resp=foo` ou `?area=lixo`, ou removendo um
+   parâmetro. Esperado: valores inválidos são ignorados, identificadores que não
+   existem no quadro não filtram e ausentes voltam ao padrão, sem quebrar o
+   quadro.
 
 ### 3. Limpar filtros e estado vazio (histórias 24, 25)
 

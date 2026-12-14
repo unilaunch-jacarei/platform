@@ -1,7 +1,13 @@
 import { fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
-import { parseBoard, parsePriority, resolveDeepLinkTask } from '#lib/boards.ts';
-import { boardFiltersQuery, parseBoardFilters } from '#lib/board-filters.ts';
+import { parseBoard, parsePriority, resolveDeepLinkTask, type HomeBoard } from '#lib/boards.ts';
+import {
+	boardFilterOptions,
+	boardFiltersQuery,
+	parseBoardFilters,
+	sanitizeBoardFilters,
+	type BoardFilters
+} from '#lib/board-filters.ts';
 import { parseHourTotals, type HourTotal } from '#lib/hours.ts';
 import { backendFetch } from '#lib/server/backend.ts';
 
@@ -22,6 +28,19 @@ function boardUrl(formData: FormData): string {
 function requireToken(token: string | undefined): string {
 	if (!token) redirect(303, '/login');
 	return token;
+}
+
+function filtersForBoard(filters: BoardFilters, board: HomeBoard | null): BoardFilters {
+	if (!board) return filters;
+	const options = boardFilterOptions(board.columns);
+	const memberIds = [...board.members.map((member) => member.user_id), board.owner_id].filter(
+		Boolean
+	);
+	return sanitizeBoardFilters(filters, {
+		memberIds,
+		areaIds: options.areas.map((area) => area.id),
+		technologyIds: options.technologies.map((technology) => technology.id)
+	});
 }
 
 export const load: PageServerLoad = async ({ locals, url }) => {
@@ -73,7 +92,14 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 
 		const taskId = resolveDeepLinkTask(board, url.searchParams.get('task'));
 
-		return { board, taskId, hourTotals, filters, unavailable: false, userId };
+		return {
+			board,
+			taskId,
+			hourTotals,
+			filters: filtersForBoard(filters, board),
+			unavailable: false,
+			userId
+		};
 	} catch {
 		return {
 			board: null,
