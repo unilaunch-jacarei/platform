@@ -20,6 +20,7 @@ from backend.domains.boards.models import (
     TaskCommentMention,
     TaskPriority,
 )
+from backend.domains.leads.models import CatalogStatus
 from backend.domains.usuarios.models import User
 from backend.domains.usuarios.schemas import IdentidadePublicaRead
 from backend.durations import as_utc
@@ -180,6 +181,21 @@ class TechnologyRead(BaseModel):
 
     id: uuid.UUID
     name: str
+
+
+class TechnologyAdminRead(TechnologyRead):
+    status: CatalogStatus
+    merged_into_id: uuid.UUID | None
+    reviewed_by_id: uuid.UUID | None
+    reviewed_at: datetime | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class TechnologyMergeInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    target_id: uuid.UUID
 
 
 class TaskRead(BaseModel):

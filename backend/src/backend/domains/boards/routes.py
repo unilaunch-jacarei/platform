@@ -35,8 +35,11 @@ from backend.domains.boards.schemas import (
     TaskDetailRead,
     TaskRead,
     TaskUpdate,
+    TechnologyAdminRead,
+    TechnologyMergeInput,
     TechnologyRead,
 )
+from backend.domains.leads.models import CatalogStatus
 from backend.domains.usuarios.auth import current_active_user, current_superuser
 from backend.domains.usuarios.models import User
 from backend.infra.limiter import get_user_or_client_address, limiter
@@ -67,6 +70,53 @@ async def search_technologies(
     """Busca Tecnologias aprovadas pelo nome normalizado para o formulário da Tarefa."""
     technologies = await board_manager.search_technologies(session, q, limit)
     return [TechnologyRead.model_validate(technology) for technology in technologies]
+
+
+@boards_router.get(
+    "/catalog/technologies/admin",
+    response_model=list[TechnologyAdminRead],
+)
+async def list_admin_technologies(
+    _user: Annotated[User, Depends(current_superuser)],
+    session: Annotated[AsyncSession, Depends(get_db)],
+    catalog_status: CatalogStatus | None = Query(default=CatalogStatus.PENDING, alias="status"),
+    limit: int = Query(default=100, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+) -> list[TechnologyAdminRead]:
+    """Lista Tecnologias do catálogo administrativo por status."""
+    technologies = await board_manager.list_technologies(session, catalog_status, limit, offset)
+    return [TechnologyAdminRead.model_validate(technology) for technology in technologies]
+
+
+@boards_router.patch(
+    "/catalog/technologies/{technology_id}/approve",
+    response_model=TechnologyAdminRead,
+)
+async def approve_admin_technology(
+    technology_id: uuid.UUID,
+    user: Annotated[User, Depends(current_superuser)],
+    session: Annotated[AsyncSession, Depends(get_db)],
+) -> TechnologyAdminRead:
+    """Aprova uma Tecnologia pendente registrando quem revisou."""
+    technology = await board_manager.approve_technology(session, technology_id, user.id)
+    return TechnologyAdminRead.model_validate(technology)
+
+
+@boards_router.post(
+    "/catalog/technologies/{technology_id}/merge",
+    response_model=TechnologyAdminRead,
+)
+async def merge_admin_technology(
+    technology_id: uuid.UUID,
+    data: TechnologyMergeInput,
+    user: Annotated[User, Depends(current_superuser)],
+    session: Annotated[AsyncSession, Depends(get_db)],
+) -> TechnologyAdminRead:
+    """Mescla uma Tecnologia em outra e transfere os vínculos das Tarefas."""
+    technology = await board_manager.merge_technology(
+        session, technology_id, data.target_id, user.id
+    )
+    return TechnologyAdminRead.model_validate(technology)
 
 
 @boards_router.get("/{board_id}", response_model=BoardRead)

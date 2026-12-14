@@ -28,7 +28,7 @@ from backend.domains.boards.schemas import (
 )
 from backend.domains.leads.models import CatalogStatus, InterestArea
 from backend.domains.usuarios.models import User
-from backend.error import NotFoundError, UnprocessableEntityError
+from backend.error import ConflictError, NotFoundError, UnprocessableEntityError
 
 
 @pytest_asyncio.fixture
@@ -888,3 +888,185 @@ async def test_apagar_tarefa_remove_vinculos_de_tecnologias(
     await manager.delete_task(board_session, criada.id, user_id=board_user.id)
 
     assert list(await board_session.scalars(select(TaskTechnology))) == []
+
+
+@pytest.mark.asyncio
+async def test_catalogo_de_tecnologias_lista_por_status_com_paginacao(
+    board_session: AsyncSession,
+):
+    manager = BoardManager()
+    agora = datetime.now(UTC)
+    pendente_antiga = Technology(
+        name="Spring Cloud",
+        normalized_name="spring cloud",
+        status=CatalogStatus.PENDING,
+        created_at=agora - timedelta(minutes=4),
+    )
+    pendente_nova = Technology(
+        name="React Native",
+        normalized_name="react native",
+        status=CatalogStatus.PENDING,
+        created_at=agora - timedelta(minutes=3),
+    )
+    aprovada = Technology(
+        name="Spring",
+        normalized_name="spring",
+        status=CatalogStatus.APPROVED,
+        created_at=agora - timedelta(minutes=2),
+    )
+    mesclada = Technology(
+        id=uuid.uuid4(),
+        name="Spring Antigo",
+        normalized_name="spring antigo",
+        status=CatalogStatus.MERGED,
+        created_at=agora - timedelta(minutes=1),
+    )
+    mesclada.merged_into_id = aprovada.id
+    board_session.add_all([pendente_antiga, pendente_nova, aprovada, mesclada])
+    await board_session.commit()
+
+    pendentes = await manager.list_technologies(board_session, CatalogStatus.PENDING, 100, 0)
+    aprovadas = await manager.list_technologies(board_session, CatalogStatus.APPROVED, 100, 0)
+    mescladas = await manager.list_technologies(board_session, CatalogStatus.MERGED, 100, 0)
+    todas = await manager.list_technologies(board_session, None, 100, 0)
+    paginadas = await manager.list_technologies(board_session, None, 2, 1)
+
+    assert [item.id for item in pendentes] == [pendente_antiga.id, pendente_nova.id]
+    assert [item.id for item in aprovadas] == [aprovada.id]
+    assert [item.id for item in mescladas] == [mesclada.id]
+    assert [item.id for item in todas] == [
+        pendente_antiga.id,
+        pendente_nova.id,
+        aprovada.id,
+        mesclada.id,
+    ]
+    assert [item.id for item in paginadas] == [pendente_nova.id, aprovada.id]
+
+
+@pytest.mark.asyncio
+async def test_catalogo_de_tecnologias_aprova_registrando_revisao(board_session: AsyncSession):
+    reviewer_id = uuid.uuid4()
+    pendente = Technology(name="FastAPI", normalized_name="fastapi", status=CatalogStatus.PENDING)
+    board_session.add(pendente)
+    await board_session.commit()
+
+    aprovada = await BoardManager().approve_technology(board_session, pendente.id, reviewer_id)
+
+    assert aprovada.status == CatalogStatus.APPROVED
+    assert aprovada.reviewed_by_id == reviewer_id
+    assert aprovada.reviewed_at is not None
+
+    with pytest.raises(ConflictError, match="não está pendente"):
+        await BoardManager().approve_technology(board_session, pendente.id, reviewer_id)
+    with pytest.raises(NotFoundError, match="Tecnologia não encontrada"):
+        await BoardManager().approve_technology(board_session, uuid.uuid4(), reviewer_id)
+
+
+@pytest.mark.asyncio
+async def test_mesclagem_de_tecnologias_transfere_deduplica_e_preserva_indice(
+    board_session: AsyncSession, board_user: User
+):
+    manager = BoardManager()
+    origem = Technology(name="Java", normalized_name="java", status=CatalogStatus.APPROVED)
+    destino = Technology(
+        name="JavaScript", normalized_name="javascript", status=CatalogStatus.APPROVED
+    )
+    outra = Technology(
+        name="TypeScript", normalized_name="typescript", status=CatalogStatus.APPROVED
+    )
+    board_session.add_all([origem, destino, outra])
+    await board_session.commit()
+    board = await manager.create(
+        board_session, BoardCreate(title="Catálogo de tecnologias"), owner_id=board_user.id
+    )
+    coluna = coluna_por_status(board.columns, BoardColumnStatus.TODO)
+    tarefa_so_origem = await manager.create_task(
+        board_session,
+        TaskCreate(
+            column_id=coluna.id,
+            title="Só origem",
+            technology_ids=[origem.id, outra.id],
+        ),
+        user_id=board_user.id,
+    )
+    tarefa_ambas = await manager.create_task(
+        board_session,
+        TaskCreate(
+            column_id=coluna.id,
+            title="Origem e destino",
+            technology_ids=[origem.id, destino.id],
+        ),
+        user_id=board_user.id,
+    )
+    tarefa_so_destino = await manager.create_task(
+        board_session,
+        TaskCreate(
+            column_id=coluna.id,
+            title="Só destino",
+            technology_ids=[destino.id],
+        ),
+        user_id=board_user.id,
+    )
+    reviewer_id = uuid.uuid4()
+
+    mesclada = await manager.merge_technology(board_session, origem.id, destino.id, reviewer_id)
+
+    assert mesclada.status == CatalogStatus.MERGED
+    assert mesclada.merged_into_id == destino.id
+    assert mesclada.reviewed_by_id == reviewer_id
+    assert mesclada.reviewed_at is not None
+
+    vinculos = list(await board_session.scalars(select(TaskTechnology)))
+    por_tarefa: dict[uuid.UUID, set[uuid.UUID]] = {}
+    for vinculo in vinculos:
+        por_tarefa.setdefault(vinculo.task_id, set()).add(vinculo.technology_id)
+    assert por_tarefa[tarefa_so_origem.id] == {destino.id, outra.id}
+    assert por_tarefa[tarefa_ambas.id] == {destino.id}
+    assert por_tarefa[tarefa_so_destino.id] == {destino.id}
+    assert all(vinculo.technology_id != origem.id for vinculo in vinculos)
+    assert len(vinculos) == 4
+
+    recarregada_so_origem = await manager.get_task(board_session, tarefa_so_origem.id)
+    recarregada_ambas = await manager.get_task(board_session, tarefa_ambas.id)
+    assert sorted(tecnologia.name for tecnologia in recarregada_so_origem.technologies) == [
+        "JavaScript",
+        "TypeScript",
+    ]
+    assert [tecnologia.name for tecnologia in recarregada_ambas.technologies] == ["JavaScript"]
+
+    buscadas = await manager.search_technologies(board_session, "java", 10)
+    assert [tecnologia.id for tecnologia in buscadas] == [destino.id]
+    assert any(
+        tuple(coluna.name for coluna in indice.columns) == ("technology_id",)
+        for indice in TaskTechnology.__table__.indexes
+    )
+
+
+@pytest.mark.asyncio
+async def test_mesclagem_de_tecnologias_recusa_casos_invalidos(board_session: AsyncSession):
+    manager = BoardManager()
+    reviewer_id = uuid.uuid4()
+    origem = Technology(name="React", normalized_name="react", status=CatalogStatus.APPROVED)
+    destino = Technology(name="ReactJS", normalized_name="reactjs", status=CatalogStatus.APPROVED)
+    pendente = Technology(name="Redux", normalized_name="redux", status=CatalogStatus.PENDING)
+    board_session.add_all([origem, destino, pendente])
+    await board_session.flush()
+    ja_mesclada = Technology(
+        name="React Legado",
+        normalized_name="react legado",
+        status=CatalogStatus.MERGED,
+        merged_into_id=destino.id,
+    )
+    board_session.add(ja_mesclada)
+    await board_session.commit()
+
+    with pytest.raises(ConflictError, match="não pode ser mesclada nela mesma"):
+        await manager.merge_technology(board_session, origem.id, origem.id, reviewer_id)
+    with pytest.raises(NotFoundError, match="origem ou destino não encontrada"):
+        await manager.merge_technology(board_session, uuid.uuid4(), destino.id, reviewer_id)
+    with pytest.raises(NotFoundError, match="origem ou destino não encontrada"):
+        await manager.merge_technology(board_session, origem.id, uuid.uuid4(), reviewer_id)
+    with pytest.raises(ConflictError, match="já foi mesclada"):
+        await manager.merge_technology(board_session, ja_mesclada.id, destino.id, reviewer_id)
+    with pytest.raises(ConflictError, match="destino deve estar aprovada"):
+        await manager.merge_technology(board_session, origem.id, pendente.id, reviewer_id)

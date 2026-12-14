@@ -1,5 +1,5 @@
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 import pytest_asyncio
@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 
 from backend.config import Settings, get_settings
 from backend.database import Base, get_db
-from backend.domains.boards.models import Task, Technology
+from backend.domains.boards.models import Task, TaskTechnology, Technology
 from backend.domains.boards.schemas import (
     BoardColumnCreate,
     BoardColumnUpdate,
@@ -1615,3 +1615,228 @@ async def test_busca_de_tecnologias_autenticada_retorna_apenas_aprovadas(
     empty = await board_client.get("/api/v1/boards/catalog/technologies?q=", headers=headers)
     assert empty.status_code == 200
     assert empty.json() == []
+
+
+@pytest.mark.asyncio
+async def test_admin_de_tecnologias_lista_aprova_mescla_e_busca_continua(
+    board_client: AsyncClient,
+):
+    token = await get_superuser_token(board_client)
+    headers = {"Authorization": f"Bearer {token}"}
+    agora = datetime.now(UTC)
+    async with board_client.board_session_factory() as session:
+        admin = await session.scalar(select(User).where(User.email == "admin@example.com"))
+        pendente = Technology(
+            name="Spring Cloud",
+            normalized_name="spring cloud",
+            status=CatalogStatus.PENDING,
+            created_at=agora - timedelta(minutes=3),
+        )
+        pendente_nova = Technology(
+            name="React Native",
+            normalized_name="react native",
+            status=CatalogStatus.PENDING,
+            created_at=agora - timedelta(minutes=2),
+        )
+        origem = Technology(
+            name="Java",
+            normalized_name="java",
+            status=CatalogStatus.APPROVED,
+            created_at=agora - timedelta(minutes=1),
+        )
+        destino = Technology(
+            name="JavaScript",
+            normalized_name="javascript",
+            status=CatalogStatus.APPROVED,
+            created_at=agora,
+        )
+        session.add_all([pendente, pendente_nova, origem, destino])
+        await session.commit()
+        admin_id = str(admin.id)
+
+    pendentes = await board_client.get("/api/v1/boards/catalog/technologies/admin", headers=headers)
+    assert pendentes.status_code == 200, pendentes.text
+    assert {item["name"] for item in pendentes.json()} == {"Spring Cloud", "React Native"}
+    assert set(pendentes.json()[0]) == {
+        "id",
+        "name",
+        "status",
+        "merged_into_id",
+        "reviewed_by_id",
+        "reviewed_at",
+        "created_at",
+        "updated_at",
+    }
+
+    aprovadas = await board_client.get(
+        "/api/v1/boards/catalog/technologies/admin?status=approved", headers=headers
+    )
+    assert aprovadas.status_code == 200
+    assert {item["name"] for item in aprovadas.json()} == {"Java", "JavaScript"}
+
+    paginadas = await board_client.get(
+        "/api/v1/boards/catalog/technologies/admin?limit=1&offset=1", headers=headers
+    )
+    assert paginadas.status_code == 200
+    assert [item["name"] for item in paginadas.json()] == ["React Native"]
+
+    aprovada = await board_client.patch(
+        f"/api/v1/boards/catalog/technologies/{pendente.id}/approve", headers=headers
+    )
+    assert aprovada.status_code == 200, aprovada.text
+    assert aprovada.json()["status"] == "approved"
+    assert aprovada.json()["reviewed_by_id"] == admin_id
+    assert aprovada.json()["reviewed_at"] is not None
+
+    board_response = await board_client.post(
+        "/api/v1/boards", headers=headers, json={"title": "Catálogo admin"}
+    )
+    assert board_response.status_code == 201
+    board = board_response.json()
+    column_id = coluna_por_status(board["columns"], "todo")["id"]
+    tarefa_so_origem = await board_client.post(
+        "/api/v1/boards/tasks",
+        headers=headers,
+        json={
+            "column_id": column_id,
+            "title": "Só origem",
+            "technology_ids": [str(origem.id)],
+        },
+    )
+    tarefa_ambas = await board_client.post(
+        "/api/v1/boards/tasks",
+        headers=headers,
+        json={
+            "column_id": column_id,
+            "title": "Origem e destino",
+            "technology_ids": [str(origem.id), str(destino.id)],
+        },
+    )
+    assert tarefa_so_origem.status_code == 201
+    assert tarefa_ambas.status_code == 201
+
+    mesclada = await board_client.post(
+        f"/api/v1/boards/catalog/technologies/{origem.id}/merge",
+        headers=headers,
+        json={"target_id": str(destino.id)},
+    )
+    assert mesclada.status_code == 200, mesclada.text
+    assert mesclada.json()["status"] == "merged"
+    assert mesclada.json()["merged_into_id"] == str(destino.id)
+    assert mesclada.json()["reviewed_by_id"] == admin_id
+    assert mesclada.json()["reviewed_at"] is not None
+
+    for tarefa_id in (tarefa_so_origem.json()["id"], tarefa_ambas.json()["id"]):
+        detalhe = await board_client.get(f"/api/v1/boards/tasks/{tarefa_id}", headers=headers)
+        assert detalhe.status_code == 200
+        assert _task_tecnologias(detalhe.json()) == ["JavaScript"]
+
+    async with board_client.board_session_factory() as session:
+        vinculos = list(await session.scalars(select(TaskTechnology)))
+    assert all(vinculo.technology_id != origem.id for vinculo in vinculos)
+    assert len(vinculos) == 2
+
+    mescladas = await board_client.get(
+        "/api/v1/boards/catalog/technologies/admin?status=merged", headers=headers
+    )
+    assert mescladas.status_code == 200
+    assert [item["id"] for item in mescladas.json()] == [str(origem.id)]
+
+    aprovadas_depois = await board_client.get(
+        "/api/v1/boards/catalog/technologies/admin?status=approved", headers=headers
+    )
+    assert {item["id"] for item in aprovadas_depois.json()} == {
+        str(destino.id),
+        str(pendente.id),
+    }
+
+    busca = await board_client.get("/api/v1/boards/catalog/technologies?q=java", headers=headers)
+    assert busca.status_code == 200
+    assert [item["name"] for item in busca.json()] == ["JavaScript"]
+
+
+@pytest.mark.asyncio
+async def test_admin_de_tecnologias_respeita_permissoes_e_recusa_merge_invalido(
+    board_client: AsyncClient,
+):
+    regular_token = await get_regular_user_token(board_client)
+    regular_headers = {"Authorization": f"Bearer {regular_token}"}
+    admin_token = await get_superuser_token(board_client)
+    admin_headers = {"Authorization": f"Bearer {admin_token}"}
+    async with board_client.board_session_factory() as session:
+        pendente = Technology(
+            name="Angular", normalized_name="angular", status=CatalogStatus.PENDING
+        )
+        origem = Technology(name="Vue", normalized_name="vue", status=CatalogStatus.APPROVED)
+        destino = Technology(name="VueJS", normalized_name="vuejs", status=CatalogStatus.APPROVED)
+        session.add_all([pendente, origem, destino])
+        await session.flush()
+        ja_mesclada = Technology(
+            name="Vue Legado",
+            normalized_name="vue legado",
+            status=CatalogStatus.MERGED,
+            merged_into_id=destino.id,
+        )
+        session.add(ja_mesclada)
+        await session.commit()
+
+    admin_endpoint = "/api/v1/boards/catalog/technologies/admin"
+    approve_endpoint = f"/api/v1/boards/catalog/technologies/{pendente.id}/approve"
+    merge_endpoint = f"/api/v1/boards/catalog/technologies/{origem.id}/merge"
+    merge_payload = {"target_id": str(destino.id)}
+
+    assert (await board_client.get(admin_endpoint)).status_code == 401
+    assert (await board_client.patch(approve_endpoint)).status_code == 401
+    assert (await board_client.post(merge_endpoint, json=merge_payload)).status_code == 401
+
+    assert (await board_client.get(admin_endpoint, headers=regular_headers)).status_code == 403
+    assert (await board_client.patch(approve_endpoint, headers=regular_headers)).status_code == 403
+    assert (
+        await board_client.post(merge_endpoint, headers=regular_headers, json=merge_payload)
+    ).status_code == 403
+
+    sem_permissao = await board_client.patch(
+        f"/api/v1/boards/catalog/technologies/{uuid.uuid4()}/approve",
+        headers=admin_headers,
+    )
+    assert sem_permissao.status_code == 404
+    reaprovada = await board_client.patch(
+        f"/api/v1/boards/catalog/technologies/{destino.id}/approve", headers=admin_headers
+    )
+    assert reaprovada.status_code == 409
+    auto_mesclagem = await board_client.post(
+        f"/api/v1/boards/catalog/technologies/{origem.id}/merge",
+        headers=admin_headers,
+        json={"target_id": str(origem.id)},
+    )
+    assert auto_mesclagem.status_code == 409
+    origem_inexistente = await board_client.post(
+        f"/api/v1/boards/catalog/technologies/{uuid.uuid4()}/merge",
+        headers=admin_headers,
+        json={"target_id": str(destino.id)},
+    )
+    assert origem_inexistente.status_code == 404
+    destino_inexistente = await board_client.post(
+        merge_endpoint,
+        headers=admin_headers,
+        json={"target_id": str(uuid.uuid4())},
+    )
+    assert destino_inexistente.status_code == 404
+    mesclada_novamente = await board_client.post(
+        f"/api/v1/boards/catalog/technologies/{ja_mesclada.id}/merge",
+        headers=admin_headers,
+        json={"target_id": str(destino.id)},
+    )
+    assert mesclada_novamente.status_code == 409
+    destino_pendente = await board_client.post(
+        merge_endpoint,
+        headers=admin_headers,
+        json={"target_id": str(pendente.id)},
+    )
+    assert destino_pendente.status_code == 409
+
+    async with board_client.board_session_factory() as session:
+        pendente_no_banco = await session.get(Technology, pendente.id)
+        origem_no_banco = await session.get(Technology, origem.id)
+    assert pendente_no_banco.status == CatalogStatus.PENDING
+    assert origem_no_banco.status == CatalogStatus.APPROVED

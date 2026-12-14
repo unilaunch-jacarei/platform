@@ -1052,6 +1052,85 @@ class BoardManager:
         )
         return list(result)
 
+    async def list_technologies(
+        self,
+        session: AsyncSession,
+        catalog_status: CatalogStatus | None,
+        limit: int,
+        offset: int,
+    ) -> list[Technology]:
+        """Lista Tecnologias do catálogo administrativo filtrando por status."""
+        query = select(Technology)
+        if catalog_status is not None:
+            query = query.where(Technology.status == catalog_status)
+        result = await session.scalars(
+            query.order_by(Technology.created_at, Technology.id).offset(offset).limit(limit)
+        )
+        return list(result)
+
+    async def approve_technology(
+        self, session: AsyncSession, item_id: uuid.UUID, reviewer_id: uuid.UUID
+    ) -> Technology:
+        """Aprova uma Tecnologia pendente registrando a revisão."""
+        technology = await session.get(Technology, item_id)
+        if technology is None:
+            raise NotFoundError("Tecnologia não encontrada")
+        if technology.status != CatalogStatus.PENDING:
+            raise ConflictError("Tecnologia não está pendente")
+        technology.status = CatalogStatus.APPROVED
+        technology.reviewed_by_id = reviewer_id
+        technology.reviewed_at = datetime.now(UTC)
+        await session.commit()
+        await session.refresh(technology)
+        return technology
+
+    async def merge_technology(
+        self,
+        session: AsyncSession,
+        source_id: uuid.UUID,
+        target_id: uuid.UUID,
+        reviewer_id: uuid.UUID,
+    ) -> Technology:
+        """Mescla uma Tecnologia em outra transferindo os vínculos das Tarefas."""
+        if source_id == target_id:
+            raise ConflictError("Uma Tecnologia não pode ser mesclada nela mesma")
+        technologies = list(
+            await session.scalars(
+                select(Technology).where(Technology.id.in_([source_id, target_id]))
+            )
+        )
+        by_id = {technology.id: technology for technology in technologies}
+        source = by_id.get(source_id)
+        target = by_id.get(target_id)
+        if source is None or target is None:
+            raise NotFoundError("Tecnologia de origem ou destino não encontrada")
+        if source.status == CatalogStatus.MERGED:
+            raise ConflictError("Tecnologia de origem já foi mesclada")
+        if target.status != CatalogStatus.APPROVED:
+            raise ConflictError("Tecnologia de destino deve estar aprovada")
+
+        tarefas_com_destino = select(TaskTechnology.task_id).where(
+            TaskTechnology.technology_id == target.id
+        )
+        await session.execute(
+            delete(TaskTechnology).where(
+                TaskTechnology.technology_id == source.id,
+                TaskTechnology.task_id.in_(tarefas_com_destino),
+            )
+        )
+        await session.execute(
+            update(TaskTechnology)
+            .where(TaskTechnology.technology_id == source.id)
+            .values(technology_id=target.id)
+        )
+        source.status = CatalogStatus.MERGED
+        source.merged_into_id = target.id
+        source.reviewed_by_id = reviewer_id
+        source.reviewed_at = datetime.now(UTC)
+        await session.commit()
+        await session.refresh(source)
+        return source
+
     @staticmethod
     async def _resolve_area(
         session: AsyncSession, area_id: uuid.UUID | None
