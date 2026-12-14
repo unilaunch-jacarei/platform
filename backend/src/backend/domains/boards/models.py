@@ -38,11 +38,14 @@ class BoardRole(StrEnum):
 
 
 class BoardColumnStatus(StrEnum):
-    """Semântica da coluna, independente do nome escolhido pelo quadro."""
+    """Semântica da coluna na ordem do fluxo do Quadro."""
 
     BACKLOG = "backlog"
+    REFINEMENT = "refinement"
+    TODO = "todo"
     IN_PROGRESS = "in_progress"
-    REVIEW = "review"
+    READY_FOR_TESTING = "ready_for_testing"
+    TESTING = "testing"
     DONE = "done"
 
 
@@ -125,7 +128,8 @@ class BoardColumn(Base):
     __tablename__ = "board_columns"
     __table_args__ = (
         CheckConstraint(
-            "status IN ('backlog', 'in_progress', 'review', 'done')",
+            "status IN ('backlog', 'refinement', 'todo', 'in_progress', "
+            "'ready_for_testing', 'testing', 'done')",
             name="ck_board_columns_status",
         ),
     )

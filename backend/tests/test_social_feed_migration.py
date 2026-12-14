@@ -137,7 +137,7 @@ def test_feed_migration_sobre_base_das_sprints_anteriores(tmp_path: Path) -> Non
         # Dados das sprints anteriores preservados pela migração.
         assert _count(connection, "usuarios") == 1
         assert _count(connection, "boards") == 1
-        assert _count(connection, "board_columns") == 1
+        assert _count(connection, "board_columns") == 7
         assert _count(connection, "tasks") == 1
         assert _count(connection, "badges") == 1
         assert _count(connection, "user_badges") == 1

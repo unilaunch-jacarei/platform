@@ -88,9 +88,15 @@ _Avoid_: board, projeto (na documentação de domínio).
 
 ## Coluna
 
-Divisão de um **Quadro** que representa um estado do fluxo de trabalho, como A Fazer, Em andamento, Em review ou Concluído.
+Divisão de um **Quadro** que representa um estado do fluxo de trabalho, com um dos sete status das **Colunas do fluxo**.
 
 _Avoid_: column, lista, status.
+
+## Colunas do fluxo
+
+As sete **Colunas** que todo **Quadro** tem, nesta ordem: **Backlog** (`backlog`), **Em refinamento** (`refinement`), **A Fazer** (`todo`), **Em andamento** (`in_progress`), **Pronto pra testes** (`ready_for_testing`), **Em teste** (`testing`) e **Concluído** (`done`). **Concluído** é a única coluna que conta como conclusão, e **Em andamento** é a única que representa trabalho em andamento no Dashboard, no Companion e nas Notificações.
+
+_Avoid_: etapas, estágios, colunas padrão, funil.
 
 ## Tarefa
 

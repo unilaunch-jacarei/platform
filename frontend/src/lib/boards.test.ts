@@ -3,10 +3,12 @@ import {
 	boardProgress,
 	canPublishInProject,
 	parseBoard,
+	parseColumnStatus,
 	PRIORITY_LABELS,
 	PRIORITY_OPTIONS,
 	resolveDeepLinkTask,
-	type HomeBoard
+	type HomeBoard,
+	type HomeColumnStatus
 } from './boards';
 
 test('expõe os rótulos de prioridade num único lugar', () => {
@@ -30,10 +32,10 @@ test('calcula o progresso pelo status de todas as colunas', () => {
 		title: 'Projeto',
 		columns: [
 			{
-				id: 'review',
-				name: 'Revisão concluída',
-				status: 'review',
-				tasks: [{ id: 'task-1', column_id: 'review', title: 'Revisar' }]
+				id: 'testing',
+				name: 'Em teste',
+				status: 'testing',
+				tasks: [{ id: 'task-1', column_id: 'testing', title: 'Testar' }]
 			},
 			{
 				id: 'delivered',
@@ -104,7 +106,7 @@ test('ordena colunas e tarefas e mapeia membros', () => {
 					{ id: 't1', column_id: 'done', title: 'Primeira', position: 1 }
 				]
 			},
-			{ id: 'todo', name: 'A fazer', status: 'backlog', position: 1, tasks: [] }
+			{ id: 'todo', name: 'A fazer', status: 'todo', position: 1, tasks: [] }
 		],
 		members: [
 			{
@@ -121,7 +123,38 @@ test('ordena colunas e tarefas e mapeia membros', () => {
 	expect(board?.members[0]).toMatchObject({ email: 'ana@example.com', role: 'admin' });
 });
 
-test('infere status pelo nome quando o backend não envia status', () => {	const board = parseBoard({
+test('reconhece os sete status do fluxo no parse', () => {
+	const statuses: HomeColumnStatus[] = [
+		'backlog',
+		'refinement',
+		'todo',
+		'in_progress',
+		'ready_for_testing',
+		'testing',
+		'done'
+	];
+	for (const status of statuses) {
+		expect(parseColumnStatus(status)).toBe(status);
+	}
+	expect(parseColumnStatus('review', 'Em review')).toBe('ready_for_testing');
+	expect(parseColumnStatus('review')).toBe('todo');
+});
+
+test('infere o status pelo nome quando o backend não envia status', () => {
+	const porNome: [string, HomeColumnStatus][] = [
+		['Backlog', 'backlog'],
+		['Em refinamento', 'refinement'],
+		['A Fazer', 'todo'],
+		['Em andamento', 'in_progress'],
+		['Pronto pra testes', 'ready_for_testing'],
+		['Em teste', 'testing'],
+		['Concluído', 'done']
+	];
+	for (const [nome, status] of porNome) {
+		expect(parseColumnStatus(undefined, nome)).toBe(status);
+	}
+
+	const board = parseBoard({
 		id: 'board',
 		title: 'Projeto',
 		columns: [{ id: 'done', name: 'Concluído', tasks: [] }]
@@ -212,7 +245,7 @@ test('abre a Tarefa do deep link só quando ela pertence ao Quadro escolhido', (
 			{
 				id: 'todo',
 				name: 'A fazer',
-				status: 'backlog',
+				status: 'todo',
 				position: 0,
 				tasks: [
 					{

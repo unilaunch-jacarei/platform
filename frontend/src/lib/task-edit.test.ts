@@ -13,7 +13,7 @@ const detail: TaskDetail = {
 	title: 'Entregar o detalhe',
 	description: 'Abrir o cartão e ler.',
 	description_html: '<p>Abrir o cartão e ler.</p>',
-	column: { id: 'column-backlog', name: 'A Fazer', status: 'backlog' },
+	column: { id: 'column-backlog', name: 'A Fazer', status: 'todo' },
 	assignee: { id: 'user-1', nome: 'Ana', email: 'ana@example.com', imagem: null },
 	priority: 'high',
 	due_date: '2026-12-20T12:00:00',
@@ -29,7 +29,7 @@ function columnsFixture(): HomeColumn[] {
 		{
 			id: 'column-backlog',
 			name: 'A Fazer',
-			status: 'backlog',
+			status: 'todo',
 			position: 0,
 			tasks: [
 				{

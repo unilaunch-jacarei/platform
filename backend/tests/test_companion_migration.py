@@ -94,9 +94,12 @@ def test_companion_migration_backfills_status_and_creates_tables(tmp_path: Path)
         }
 
     assert statuses == {
-        "A Fazer": "backlog",
+        "Backlog": "backlog",
+        "Em refinamento": "refinement",
+        "A Fazer": "todo",
         "Em andamento": "in_progress",
-        "Code Review": "review",
+        "Pronto pra testes": "ready_for_testing",
+        "Em teste": "testing",
         "Concluído": "done",
     }
     assert "assignee_id" in task_columns

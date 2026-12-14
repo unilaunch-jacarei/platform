@@ -2,7 +2,14 @@ import { asDate, asRecord } from './json.ts';
 import { parseImagemDePerfil, type ImagemDePerfil } from './perfil.ts';
 
 export type HomePriority = 'low' | 'medium' | 'high' | 'urgent';
-export type HomeColumnStatus = 'backlog' | 'in_progress' | 'review' | 'done';
+export type HomeColumnStatus =
+	| 'backlog'
+	| 'refinement'
+	| 'todo'
+	| 'in_progress'
+	| 'ready_for_testing'
+	| 'testing'
+	| 'done';
 
 export type HomeTask = {
 	id: string;
@@ -57,17 +64,39 @@ export const PRIORITY_OPTIONS: readonly { value: HomePriority; label: string }[]
 ];
 
 const PRIORITIES: HomePriority[] = ['low', 'medium', 'high', 'urgent'];
-const COLUMN_STATUSES: HomeColumnStatus[] = ['backlog', 'in_progress', 'review', 'done'];
+const COLUMN_STATUSES: HomeColumnStatus[] = [
+	'backlog',
+	'refinement',
+	'todo',
+	'in_progress',
+	'ready_for_testing',
+	'testing',
+	'done'
+];
 const MEMBER_ROLES = ['owner', 'admin', 'member', 'viewer'] as const;
 
 function inferColumnStatus(name: string): HomeColumnStatus {
 	const normalized = name.toLocaleLowerCase('pt-BR');
 	if (
-		normalized.includes('conclu') || normalized.includes('finaliz') || normalized.includes('done')
+		normalized.includes('conclu') ||
+		normalized.includes('finaliz') ||
+		normalized.includes('done')
 	) {
 		return 'done';
 	}
-	if (normalized.includes('review') || normalized.includes('revis')) return 'review';
+	if (
+		normalized.includes('pronto') ||
+		normalized.includes('ready') ||
+		normalized.includes('review') ||
+		normalized.includes('revis')
+	) {
+		return 'ready_for_testing';
+	}
+	if (normalized.includes('refin')) return 'refinement';
+	if (normalized.includes('teste') || normalized.includes('test') || normalized === 'qa') {
+		return 'testing';
+	}
+	if (normalized.includes('backlog')) return 'backlog';
 	if (
 		normalized.includes('andamento') ||
 		normalized.includes('progress') ||
@@ -75,7 +104,7 @@ function inferColumnStatus(name: string): HomeColumnStatus {
 	) {
 		return 'in_progress';
 	}
-	return 'backlog';
+	return 'todo';
 }
 
 function parseTask(payload: unknown): HomeTask | null {

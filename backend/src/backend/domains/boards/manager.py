@@ -52,10 +52,13 @@ from backend.error import ConflictError, ForbiddenError, NotFoundError, Unproces
 from backend.pagination import decode_cursor, encode_cursor
 
 DEFAULT_BOARD_COLUMNS = [
-    ("A Fazer", BoardColumnStatus.BACKLOG, 0),
-    ("Em andamento", BoardColumnStatus.IN_PROGRESS, 1),
-    ("Em review", BoardColumnStatus.REVIEW, 2),
-    ("Concluído", BoardColumnStatus.DONE, 3),
+    ("Backlog", BoardColumnStatus.BACKLOG, 0),
+    ("Em refinamento", BoardColumnStatus.REFINEMENT, 1),
+    ("A Fazer", BoardColumnStatus.TODO, 2),
+    ("Em andamento", BoardColumnStatus.IN_PROGRESS, 3),
+    ("Pronto pra testes", BoardColumnStatus.READY_FOR_TESTING, 4),
+    ("Em teste", BoardColumnStatus.TESTING, 5),
+    ("Concluído", BoardColumnStatus.DONE, 6),
 ]
 
 _COMMENT_LOAD_OPTIONS = (
