@@ -130,6 +130,8 @@ O cliente do produto deve ser adicionado ao quadro com o papel `viewer` (ou supe
 
 ## Privacidade e consentimento
 
+- No primeiro acesso, depois do login, o setup verifica a permissão de captura de tela com uma captura única de teste, que não é enviada nem salva. A permissão fica registrada nas configurações do aplicativo.
+- No Linux com Wayland, o diálogo de autorização do portal só pode ser aberto pelo aplicativo em foco; mantenha a janela do Companion em foco durante o setup.
 - A tela de início exige confirmação explícita de que a captura periódica será feita.
 - A tela da sessão e o menu da bandeja indicam se as capturas estão ativas ou desativadas.
 - As imagens são acessíveis apenas a membros do quadro do projeto.

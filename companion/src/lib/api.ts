@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import type {
 	ActiveSessionView,
+	AppConfig,
 	BootstrapResponse,
 	LoginResult,
 	NormalizedError,
@@ -40,6 +41,10 @@ export async function login(
 
 export async function logout(): Promise<void> {
 	return invoke<void>('logout');
+}
+
+export async function verifyCapturePermission(): Promise<AppConfig> {
+	return invoke<AppConfig>('verify_capture_permission');
 }
 
 export async function getWorkspace(): Promise<WorkspaceResponse> {

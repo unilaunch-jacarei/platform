@@ -3,6 +3,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use uuid::Uuid;
 
 use crate::api::{ActiveSessionView, Project, Task, User, WorkSession};
+use crate::capture;
 use crate::config::{self, AppConfig};
 use crate::error::CommandError;
 use crate::session;
@@ -159,6 +160,39 @@ pub async fn logout(app: AppHandle) -> Result<(), CommandError> {
     token_store::delete();
     let _ = app.emit("work-updated", ());
     Ok(())
+}
+
+#[tauri::command]
+pub async fn verify_capture_permission(app: AppHandle) -> Result<AppConfig, CommandError> {
+    let capture_result = tokio::time::timeout(
+        std::time::Duration::from_secs(30),
+        tokio::task::spawn_blocking(capture::capture_primary_screen),
+    )
+    .await;
+
+    match capture_result {
+        Ok(Ok(Ok(_captured))) => {}
+        Ok(Ok(Err(error))) => return Err(error),
+        Ok(Err(_)) => {
+            return Err(CommandError::new(
+                "A captura de tela foi interrompida.",
+                "capture_failed",
+            ))
+        }
+        Err(_) => {
+            return Err(CommandError::new(
+                "A captura de tela não respondeu. Verifique as permissões de gravação de tela.",
+                "capture_failed",
+            ))
+        }
+    }
+
+    let state = app.state::<AppState>();
+    let mut updated = state.config();
+    updated.capture_permission_granted = true;
+    config::save(&app, &updated)?;
+    state.set_config(updated.clone());
+    Ok(updated)
 }
 
 #[tauri::command]

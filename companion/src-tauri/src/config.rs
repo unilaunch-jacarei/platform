@@ -24,12 +24,15 @@ fn default_platform_url() -> String {
 #[serde(rename_all = "camelCase")]
 pub struct AppConfig {
     pub platform_url: String,
+    #[serde(default)]
+    pub capture_permission_granted: bool,
 }
 
 impl Default for AppConfig {
     fn default() -> Self {
         Self {
             platform_url: default_platform_url(),
+            capture_permission_granted: false,
         }
     }
 }
@@ -195,7 +198,23 @@ mod tests {
         .unwrap();
         assert_eq!(
             serde_json::to_value(config).unwrap(),
-            serde_json::json!({"platformUrl": "https://platform.example.com"})
+            serde_json::json!({
+                "platformUrl": "https://platform.example.com",
+                "capturePermissionGranted": false
+            })
+        );
+    }
+
+    #[test]
+    fn restores_capture_permission_granted_from_settings() {
+        let config: AppConfig = serde_json::from_str(
+            r#"{"platformUrl":"https://platform.example.com","capturePermissionGranted":true}"#,
+        )
+        .unwrap();
+        assert!(config.capture_permission_granted);
+        assert_eq!(
+            serde_json::to_value(&config).unwrap()["capturePermissionGranted"],
+            serde_json::Value::Bool(true)
         );
     }
 
@@ -203,5 +222,6 @@ mod tests {
     fn default_config_is_valid() {
         let config = AppConfig::default();
         assert!(normalize_platform_url(&config.platform_url).is_ok());
+        assert!(!config.capture_permission_granted);
     }
 }

@@ -38,6 +38,7 @@ pub fn run() {
             commands::bootstrap,
             commands::login,
             commands::logout,
+            commands::verify_capture_permission,
             commands::get_workspace,
             commands::start_work,
             commands::stop_work,
