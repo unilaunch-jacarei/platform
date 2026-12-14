@@ -361,9 +361,15 @@ class BoardManager:
         if task is None:
             raise NotFoundError("Tarefa não encontrada")
 
-        board_id = await session.scalar(
-            select(BoardColumn.board_id).where(BoardColumn.id == task.column_id)
-        )
+        board_row = (
+            await session.execute(
+                select(BoardColumn.board_id, Board.owner_id)
+                .join(Board, Board.id == BoardColumn.board_id)
+                .where(BoardColumn.id == task.column_id)
+            )
+        ).first()
+        board_id = board_row.board_id if board_row else None
+        board_owner_id = board_row.owner_id if board_row else None
         previous_assignee_id = task.assignee_id
         update_data = data.model_dump(exclude_unset=True)
         changes_list: list[str] = []
@@ -428,7 +434,7 @@ class BoardManager:
             entra_em_andamento
             and task.assignee_id is None
             and board_id is not None
-            and await self._is_assignable_board_member(session, board_id, user_id)
+            and await self._is_assignable_board_member(session, board_id, board_owner_id, user_id)
         ):
             task.assignee_id = user_id
             changes_list.append("Responsável definido automaticamente")
@@ -480,14 +486,13 @@ class BoardManager:
 
     @staticmethod
     async def _is_assignable_board_member(
-        session: AsyncSession, board_id: uuid.UUID, user_id: uuid.UUID
+        session: AsyncSession,
+        board_id: uuid.UUID,
+        board_owner_id: uuid.UUID | None,
+        user_id: uuid.UUID,
     ) -> bool:
         """Indica se quem age é dono ou membro com permissão de trabalho no Quadro."""
-        owner_id = await session.scalar(select(Board.owner_id).where(Board.id == board_id))
-        if owner_id == user_id:
-            return True
-        is_superuser = await session.scalar(select(User.is_superuser).where(User.id == user_id))
-        if is_superuser:
+        if board_owner_id == user_id:
             return True
         role = await session.scalar(
             select(BoardMember.role).where(

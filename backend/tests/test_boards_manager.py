@@ -651,6 +651,34 @@ async def test_auto_assign_nao_atribui_a_viewer_nem_a_conta_de_fora(
 
 
 @pytest.mark.asyncio
+async def test_auto_assign_nao_atribui_a_superusuario_sem_vinculo(
+    board_session: AsyncSession, board_user: User
+):
+    manager = BoardManager()
+    superusuario = await _criar_usuario(board_session, "superusuario@example.com")
+    superusuario.is_superuser = True
+    await board_session.commit()
+    board = await manager.create(
+        board_session, BoardCreate(title="Superusuário externo"), owner_id=board_user.id
+    )
+    origem = next(column for column in board.columns if column.status == BoardColumnStatus.TODO)
+    destino = next(
+        column for column in board.columns if column.status == BoardColumnStatus.IN_PROGRESS
+    )
+    task = await manager.create_task(
+        board_session, TaskCreate(column_id=origem.id, title="Sem vínculo"), user_id=board_user.id
+    )
+
+    movida = await manager.update_task(
+        board_session, task.id, TaskUpdate(column_id=destino.id), user_id=superusuario.id
+    )
+
+    assert movida.assignee_id is None
+    logs = await manager.list_task_audit_logs(board_session, task.id)
+    assert "Responsável definido automaticamente" not in (logs[0].changes or "")
+
+
+@pytest.mark.asyncio
 async def test_entrar_em_andamento_vindo_de_outra_coluna_nao_atribui(
     board_session: AsyncSession, board_user: User
 ):
