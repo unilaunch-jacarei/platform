@@ -31,7 +31,7 @@ const payload = {
 	completed_at: null,
 	created_at: '2026-12-01T09:00:00',
 	updated_at: '2026-12-01T09:00:00',
-	column: { id: 'column-1', name: 'A Fazer', status: 'backlog' },
+	column: { id: 'column-1', name: 'A Fazer', status: 'todo' },
 	assignee: null
 };
 
