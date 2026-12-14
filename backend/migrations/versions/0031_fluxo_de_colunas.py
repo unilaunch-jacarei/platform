@@ -1,4 +1,4 @@
-"""fluxo de colunas: sete etapas padrão e o status review convertido
+"""fluxo de colunas: Colunas do fluxo e o status review convertido
 
 Revision ID: 0031_fluxo_de_colunas
 Revises: 0030_origem_do_comentario

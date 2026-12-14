@@ -1,7 +1,8 @@
 # Validação manual — fluxo do Kanban (S6-11, tickets #163–#165)
 
 Complementa `backend/tests/test_boards_manager.py`, `test_boards_routes.py`,
-`test_notificacoes_de_tarefa.py`, `test_kanban_migration.py` e os testes `bun test`
+`test_notificacoes_de_tarefa.py`, `test_fluxo_de_colunas_migration.py`,
+`test_ultima_movimentacao_migration.py` e os testes `bun test`
 de `boards` e `task-detail`. Os testes HTTP e de manager cobrem as regras de
 negócio, permissões, auditoria e contratos; aqui ficam as sete **Colunas**, o
 **Cartão** enxuto, o auto-assign percebido na interface, os dois **temas**, o
