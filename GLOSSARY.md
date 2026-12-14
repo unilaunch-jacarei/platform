@@ -2,6 +2,18 @@
 
 Termos canônicos da plataforma. Use estas palavras em código, testes, issues e documentação.
 
+## Área
+
+Classificação única e opcional da **Tarefa** que referencia o catálogo de áreas de interesse existente (Backend, Frontend, DevOps e cloud, Produto, UX e UI). Uma **Tarefa** tem no máximo uma **Área**; o catálogo não é duplicado no domínio de Boards.
+
+_Avoid_: categoria, tag de área, taxonomia paralela.
+
+## Tecnologia
+
+Item do catálogo próprio de tecnologias com identificador estável, nome normalizado único e status (pendente, aprovada, mesclada). Uma **Tarefa** referencia **Tecnologias** por uma relação N:N, com no máximo 10 por tarefa, para classificar o trabalho e embasar conquistas futuras por tecnologia.
+
+_Avoid_: stack, ferramenta, tecnologia como texto livre.
+
 ## Comunidade
 
 Área social da plataforma onde os membros publicam texto, comentam e respondem.
