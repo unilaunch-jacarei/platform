@@ -1,14 +1,21 @@
 import { fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { parseBoard, parsePriority, resolveDeepLinkTask } from '#lib/boards.ts';
-import { parseBoardHours, parseHourTotals, type BoardHours, type HourTotal } from '#lib/hours.ts';
+import { boardFiltersQuery, parseBoardFilters } from '#lib/board-filters.ts';
+import { parseHourTotals, type HourTotal } from '#lib/hours.ts';
 import { backendFetch } from '#lib/server/backend.ts';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 function boardUrl(formData: FormData): string {
 	const boardId = String(formData.get('board_id') ?? '');
-	return UUID_PATTERN.test(boardId) ? `/?board=${boardId}` : '/';
+	const filters = parseBoardFilters(String(formData.get('filters') ?? ''));
+	const params = new URLSearchParams();
+	if (UUID_PATTERN.test(boardId)) params.set('board', boardId);
+	const filterParams = new URLSearchParams(boardFiltersQuery(filters));
+	for (const [key, value] of filterParams) params.append(key, value);
+	const query = params.toString();
+	return query ? `/?${query}` : '/';
 }
 
 
@@ -20,6 +27,7 @@ function requireToken(token: string | undefined): string {
 export const load: PageServerLoad = async ({ locals, url }) => {
 	const token = requireToken(locals.token);
 	const userId = locals.user?.id ?? null;
+	const filters = parseBoardFilters(url.searchParams);
 
 	try {
 		const [boardsResponse, hoursResponse] = await Promise.all([
@@ -32,7 +40,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 				board: null,
 				taskId: null as string | null,
 				hourTotals: [] as HourTotal[],
-				boardHours: null as BoardHours | null,
+				filters,
 				unavailable: true,
 				userId
 			};
@@ -62,33 +70,16 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 			(a, b) => prioridade(a) - prioridade(b) || a.title.localeCompare(b.title, 'pt-BR')
 		);
 		const board = boards.find((item) => item.id === requested) ?? ordenados[0] ?? null;
-		let boardHours: BoardHours | null = null;
-		if (board && userId) {
-			const isAdmin =
-				board.owner_id === userId ||
-				board.members.some(
-					(member) => member.user_id === userId && (member.role === 'admin' || member.role === 'owner')
-				);
-			if (isAdmin) {
-				const response = await backendFetch(
-					`/api/v1/companion/boards/${board.id}/hours`,
-					token
-				).catch(() => null);
-				if (response?.ok) {
-					boardHours = parseBoardHours(await response.json().catch(() => null));
-				}
-			}
-		}
 
 		const taskId = resolveDeepLinkTask(board, url.searchParams.get('task'));
 
-		return { board, taskId, hourTotals, boardHours, unavailable: false, userId };
+		return { board, taskId, hourTotals, filters, unavailable: false, userId };
 	} catch {
 		return {
 			board: null,
 			taskId: null as string | null,
 			hourTotals: [] as HourTotal[],
-			boardHours: null as BoardHours | null,
+			filters,
 			unavailable: true,
 			userId
 		};
