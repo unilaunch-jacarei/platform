@@ -1,5 +1,5 @@
 import uuid
-from datetime import UTC, datetime
+from datetime import datetime
 from typing import Literal
 
 from pydantic import (
@@ -10,6 +10,7 @@ from pydantic import (
     field_validator,
 )
 
+from backend.durations import as_utc
 from backend.domains.boards.mentions import mention_display_name
 from backend.domains.boards.models import (
     BoardColumnStatus,
@@ -154,12 +155,7 @@ class TaskRead(BaseModel):
     created_at: datetime
     updated_at: datetime
 
-    @field_validator("moved_at")
-    @classmethod
-    def normalize_moved_at(cls, value: datetime) -> datetime:
-        if value.tzinfo is None:
-            return value.replace(tzinfo=UTC)
-        return value.astimezone(UTC)
+    _normalize_moved_at = field_validator("moved_at")(as_utc)
 
 
 class TaskColumnRead(BaseModel):
