@@ -434,21 +434,12 @@
 		color: var(--foreground);
 	}
 
-	.alert,
-	.notice {
+	.alert {
 		margin: 0;
 		padding: 0.7rem 1.85rem;
 		font-size: 0.85rem;
-	}
-
-	.alert {
 		background: color-mix(in srgb, var(--destructive) 12%, transparent);
 		color: var(--destructive);
-	}
-
-	.notice {
-		background: color-mix(in srgb, var(--green) 12%, transparent);
-		color: var(--green);
 	}
 
 	.project-overview {
