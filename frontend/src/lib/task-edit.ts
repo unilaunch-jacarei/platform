@@ -101,7 +101,8 @@ export function applyTaskChange(columns: HomeColumn[], change: TaskMutation): Ho
 		assignee_id: change.assignee_id,
 		priority: change.priority,
 		due_date: change.due_date,
-		position: change.position
+		position: change.position,
+		moved_at: change.moved_at
 	};
 
 	return columns.map((column) => {

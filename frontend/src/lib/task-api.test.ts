@@ -29,6 +29,7 @@ const payload = {
 	due_date: null,
 	position: 0,
 	completed_at: null,
+	moved_at: '2026-12-01T09:00:00',
 	created_at: '2026-12-01T09:00:00',
 	updated_at: '2026-12-01T09:00:00',
 	column: { id: 'column-1', name: 'A Fazer', status: 'backlog' },

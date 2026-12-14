@@ -104,6 +104,12 @@ Representação visual de uma **Tarefa** no **Quadro**.
 
 _Avoid_: card.
 
+## última movimentação
+
+Instante em que a **Tarefa** entrou na **Coluna** atual. É definido na criação e atualizado somente quando a **Tarefa** muda de **Coluna**; edições de título, descrição, responsável, prioridade ou prazo não o alteram. Aparece no **Cartão** e no drawer da **Tarefa**.
+
+_Avoid_: data de atualização, data de modificação, moved_at.
+
 ## Atividade da tarefa
 
 Registro cronológico das mudanças de uma **Tarefa** e dos seus **Comentários de tarefa**, com ator e instante.

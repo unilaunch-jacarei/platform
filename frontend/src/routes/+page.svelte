@@ -3,7 +3,6 @@
 	import { replaceState } from '$app/navigation';
 	import {
 		boardProgress,
-		PRIORITY_LABELS,
 		PRIORITY_OPTIONS,
 		type HomeBoard,
 		type HomePriority as Priority
@@ -13,7 +12,7 @@
 	import { formatHours } from '#lib/hours.ts';
 	import { authorDisplayName } from '#lib/social.ts';
 	import { applyTaskChange } from '#lib/task-edit.ts';
-	import type { TaskMutation } from '#lib/task-detail.ts';
+	import { formatTaskDateTime, formatTaskShortDate, type TaskMutation } from '#lib/task-detail.ts';
 	import { tick, untrack } from 'svelte';
 	import type { ActionData, PageData } from './$types';
 
@@ -67,18 +66,6 @@
 		}
 	};
 
-	function priorityClass(priority: Priority) {
-		return priority;
-	}
-
-	function formatDueDate(value: string | null) {
-		if (!value) return null;
-		const parsed = new Date(value);
-		return Number.isNaN(parsed.getTime())
-			? null
-			: parsed.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
-	}
-
 	function openModal(columnId: string) {
 		newTaskColumn = columnId;
 		newTaskTitle = '';
@@ -91,11 +78,6 @@
 	function memberFor(userId: string | null) {
 		if (!userId) return null;
 		return members.find((member) => member.user_id === userId) ?? null;
-	}
-
-	function submitAssignee(event: Event) {
-		const select = event.currentTarget as HTMLSelectElement;
-		select.form?.requestSubmit();
 	}
 
 	function closeModal() {
@@ -286,6 +268,8 @@
 						<div class="column-body">
 							{#each column.tasks as task (task.id)}
 								{@const responsavel = memberFor(task.assignee_id)}
+								{@const movidaEm = formatTaskShortDate(task.moved_at)}
+								{@const instanteMovimentacao = formatTaskDateTime(task.moved_at)}
 								<article
 									class:dragging={draggingTaskId === task.id}
 									class="task-card"
@@ -313,13 +297,8 @@
 											</button>
 										</form>
 									</header>
-									{#if task.description}
-										<p class="task-description">{task.description}</p>
-									{/if}
-									{#if canEditTasks}
-										<form method="POST" action="?/assign" use:enhance class="task-assignee">
-											<input type="hidden" name="task_id" value={task.id} />
-											<input type="hidden" name="board_id" value={board.id} />
+									<div class="task-card-meta">
+										<p class="task-assignee-readonly">
 											{#if responsavel}
 												<span class="task-assignee-foto" aria-hidden="true">
 													<ImagemDePerfil
@@ -330,42 +309,20 @@
 														classe="h-full w-full"
 													/>
 												</span>
+												<span class="task-assignee-name">{authorDisplayName(responsavel)}</span>
+											{:else}
+												<span class="task-unassigned">Sem responsável</span>
 											{/if}
-											<label>
-												<span class="sr-only">Responsável por {task.title}</span>
-												<select
-													name="assignee_id"
-													value={task.assignee_id ?? ''}
-													onchange={submitAssignee}
-													aria-label={`Responsável por ${task.title}`}
-												>
-													<option value="">Sem responsável</option>
-													{#each members as member (member.user_id)}
-														<option value={member.user_id}>{authorDisplayName(member)}</option>
-													{/each}
-												</select>
-											</label>
-										</form>
-									{:else if responsavel}
-										<p class="task-assignee-readonly">
-											<span class="task-assignee-foto" aria-hidden="true">
-												<ImagemDePerfil
-													nome={responsavel.nome ?? ''}
-													email={responsavel.email}
-													imagem={responsavel.imagem}
-													tamanho={64}
-													classe="h-full w-full"
-												/>
-											</span>
-											{authorDisplayName(responsavel)}
 										</p>
-									{/if}
-									<div class="task-meta">
-										<span class={`priority ${priorityClass(task.priority)}`}>
-											⚑ {PRIORITY_LABELS[task.priority]}
-										</span>
-										{#if formatDueDate(task.due_date)}
-											<span>◷ {formatDueDate(task.due_date)}</span>
+										{#if movidaEm}
+											<time
+												class="task-moved"
+												datetime={task.moved_at ?? undefined}
+												title={instanteMovimentacao ?? undefined}
+												aria-label={`Última movimentação em ${instanteMovimentacao ?? movidaEm}`}
+											>
+												{movidaEm}
+											</time>
 										{/if}
 									</div>
 								</article>
@@ -714,29 +671,6 @@
 		gap: 1.25rem;
 	}
 
-	.sr-only {
-		position: absolute;
-		width: 1px;
-		height: 1px;
-		overflow: hidden;
-		clip: rect(0 0 0 0);
-		white-space: nowrap;
-	}
-
-	.task-assignee {
-		position: relative;
-		z-index: 1;
-		display: flex;
-		align-items: center;
-		gap: 0.45rem;
-		margin: 0.25rem 0 0.55rem;
-	}
-
-	.task-assignee label {
-		flex: 1;
-		min-width: 0;
-	}
-
 	.task-assignee-foto {
 		display: grid;
 		width: 1.45rem;
@@ -750,29 +684,41 @@
 		font: 800 0.62rem var(--app-font-display);
 	}
 
-	.task-assignee select {
-		width: 100%;
-		border: 1px solid var(--border);
-		border-radius: 0.6rem;
-		padding: 0.35rem 0.5rem;
-		background: var(--surface-soft);
-		color: var(--foreground);
-		font: 600 0.7rem var(--app-font-display);
-		outline: none;
-	}
-
-	.task-assignee select:focus-visible {
-		border-color: var(--primary);
-		box-shadow: 0 0 0 2px rgba(120, 89, 255, 0.25);
+	.task-card-meta {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.6rem;
+		margin-top: auto;
 	}
 
 	.task-assignee-readonly {
 		display: flex;
 		align-items: center;
-		gap: 0.45rem;
-		margin: 0.2rem 0 0.5rem;
+		gap: 0.4rem;
+		min-width: 0;
+		margin: 0;
 		color: var(--muted-foreground);
 		font-size: 0.72rem;
+	}
+
+	.task-assignee-name {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.task-unassigned {
+		color: var(--muted-foreground);
+		font-style: italic;
+	}
+
+	.task-moved {
+		flex: 0 0 auto;
+		color: var(--muted-foreground);
+		font-size: 0.72rem;
+		font-variant-numeric: tabular-nums;
+		white-space: nowrap;
 	}
 
 	.kanban-column {
@@ -948,41 +894,6 @@
 
 	.task-delete button:hover {
 		color: var(--destructive);
-	}
-
-	.task-description {
-		margin: 0 0 0.4rem;
-		color: var(--muted-foreground);
-		font-size: 0.72rem;
-	}
-
-	.task-meta {
-		display: flex;
-		gap: 0.68rem;
-		align-items: center;
-		margin-top: auto;
-		color: var(--muted-foreground);
-		font-size: 0.72rem;
-	}
-
-	.priority {
-		font-weight: 700;
-	}
-
-	.priority.low {
-		color: var(--green);
-	}
-
-	.priority.medium {
-		color: var(--yellow);
-	}
-
-	.priority.high {
-		color: var(--destructive);
-	}
-
-	.priority.urgent {
-		color: var(--primary-text);
 	}
 
 	.column-empty {

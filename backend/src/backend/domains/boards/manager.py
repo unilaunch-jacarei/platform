@@ -312,7 +312,7 @@ class BoardManager:
         if column is None:
             raise NotFoundError("Coluna de destino não encontrada")
 
-        task = Task(**data.model_dump())
+        task = Task(**data.model_dump(), moved_at=datetime.now(UTC))
         if column.status == BoardColumnStatus.DONE:
             task.completed_at = datetime.now(UTC)
         session.add(task)
@@ -381,19 +381,21 @@ class BoardManager:
                 raise NotFoundError("Tarefa não encontrada")
             if source_column.board_id != target_column.board_id:
                 raise ConflictError("Não é permitido mover uma tarefa entre quadros diferentes")
-            if (
-                source_column.status != BoardColumnStatus.DONE
-                and target_column.status == BoardColumnStatus.DONE
-            ):
-                completed_board_id = target_column.board_id
-                update_data["completed_at"] = datetime.now(UTC)
-            elif (
-                source_column.status == BoardColumnStatus.DONE
-                and target_column.status != BoardColumnStatus.DONE
-            ):
-                update_data["completed_at"] = None
-            task.column_id = target_column.id
-            changes_list.append(f"Movida para coluna {target_column.name}")
+            if source_column.id != target_column.id:
+                if (
+                    source_column.status != BoardColumnStatus.DONE
+                    and target_column.status == BoardColumnStatus.DONE
+                ):
+                    completed_board_id = target_column.board_id
+                    update_data["completed_at"] = datetime.now(UTC)
+                elif (
+                    source_column.status == BoardColumnStatus.DONE
+                    and target_column.status != BoardColumnStatus.DONE
+                ):
+                    update_data["completed_at"] = None
+                task.column_id = target_column.id
+                task.moved_at = datetime.now(UTC)
+                changes_list.append(f"Movida para coluna {target_column.name}")
 
         assignee_names = await self._display_names(
             session, {previous_assignee_id, update_data.get("assignee_id")}

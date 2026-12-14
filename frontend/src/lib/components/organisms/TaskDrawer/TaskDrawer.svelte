@@ -178,6 +178,7 @@
 			due_date: task.due_date,
 			position: task.position,
 			completed_at: task.completed_at,
+			moved_at: task.moved_at,
 			updated_at: task.updated_at
 		};
 		// O HTML da descrição é gerado na leitura: relê para não mostrar markdown antigo.
@@ -453,6 +454,9 @@
 					<footer class="drawer-dates">
 						<span>Criada em {formatTaskDate(detail.created_at) ?? 'data desconhecida'}</span>
 						<span>Atualizada em {formatTaskDate(detail.updated_at) ?? 'data desconhecida'}</span>
+						<span>
+							Última movimentação em {formatTaskDate(detail.moved_at) ?? 'data desconhecida'}
+						</span>
 					</footer>
 
 					<TaskConversation

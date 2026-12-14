@@ -1,4 +1,4 @@
-import { asRecord } from './json.ts';
+import { asDate, asRecord } from './json.ts';
 import { parseImagemDePerfil, type ImagemDePerfil } from './perfil.ts';
 
 export type HomePriority = 'low' | 'medium' | 'high' | 'urgent';
@@ -13,6 +13,7 @@ export type HomeTask = {
 	priority: HomePriority;
 	due_date: string | null;
 	position: number;
+	moved_at: string | null;
 };
 
 export type HomeColumn = {
@@ -96,7 +97,8 @@ function parseTask(payload: unknown): HomeTask | null {
 		assignee_id: typeof task.assignee_id === 'string' ? task.assignee_id : null,
 		priority: parsePriority(task.priority),
 		due_date: typeof task.due_date === 'string' ? task.due_date : null,
-		position: typeof task.position === 'number' ? task.position : 0
+		position: typeof task.position === 'number' ? task.position : 0,
+		moved_at: asDate(task.moved_at)
 	};
 }
 

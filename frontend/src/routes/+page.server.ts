@@ -193,35 +193,6 @@ export const actions: Actions = {
 		return redirect(303, boardUrl(formData));
 	},
 
-	assign: async ({ request, locals }) => {
-		const token = requireToken(locals.token);
-		const formData = await request.formData();
-		const taskId = String(formData.get('task_id') ?? '');
-		const rawAssignee = String(formData.get('assignee_id') ?? '');
-
-		if (!UUID_PATTERN.test(taskId)) {
-			return fail(400, { error: 'Tarefa inválida.' });
-		}
-		if (rawAssignee && !UUID_PATTERN.test(rawAssignee)) {
-			return fail(400, { error: 'Responsável inválido.' });
-		}
-
-		try {
-			const response = await backendFetch(`/api/v1/boards/tasks/${taskId}`, token, {
-				method: 'PATCH',
-				headers: { 'content-type': 'application/json' },
-				body: JSON.stringify({ assignee_id: rawAssignee || null })
-			});
-			if (!response.ok) {
-				return fail(response.status, { error: await backendError(response) });
-			}
-		} catch {
-			return fail(503, { error: 'Não foi possível definir o responsável. Tente novamente.' });
-		}
-
-		return redirect(303, boardUrl(formData));
-	},
-
 	delete: async ({ request, locals }) => {
 		const token = requireToken(locals.token);
 		const formData = await request.formData();

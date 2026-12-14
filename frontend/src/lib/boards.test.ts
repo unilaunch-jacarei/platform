@@ -53,6 +53,36 @@ test('calcula o progresso pelo status de todas as colunas', () => {
 	expect(board && boardProgress(board.columns)).toBe(67);
 });
 
+test('lê a última movimentação da tarefa, aceitando ausência e data malformada', () => {
+	const board = parseBoard({
+		id: 'board',
+		title: 'Projeto',
+		columns: [
+			{
+				id: 'todo',
+				name: 'A Fazer',
+				status: 'backlog',
+				tasks: [
+					{
+						id: 't1',
+						column_id: 'todo',
+						title: 'Com data',
+						moved_at: '2026-12-13T15:40:00Z'
+					},
+					{ id: 't2', column_id: 'todo', title: 'Sem data' },
+					{ id: 't3', column_id: 'todo', title: 'Data inválida', moved_at: 'ontem' }
+				]
+			}
+		]
+	});
+
+	expect(board?.columns[0].tasks.map((task) => task.moved_at)).toEqual([
+		'2026-12-13T15:40:00Z',
+		null,
+		null
+	]);
+});
+
 test('descarta payloads inválidos', () => {
 	expect(parseBoard(null)).toBeNull();
 	expect(parseBoard({ id: 'sem-titulo' })).toBeNull();
@@ -193,7 +223,8 @@ test('abre a Tarefa do deep link só quando ela pertence ao Quadro escolhido', (
 						assignee_id: null,
 						priority: 'medium',
 						due_date: null,
-						position: 0
+						position: 0,
+						moved_at: null
 					}
 				]
 			}

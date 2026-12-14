@@ -30,6 +30,7 @@ export type TaskDetail = {
 	priority: HomePriority;
 	due_date: string | null;
 	position: number;
+	moved_at: string | null;
 	created_at: string | null;
 	updated_at: string | null;
 	completed_at: string | null;
@@ -71,6 +72,7 @@ export function parseTaskDetail(payload: unknown): TaskDetail | null {
 		priority: parsePriority(task.priority),
 		due_date: asDate(task.due_date),
 		position: typeof task.position === 'number' ? task.position : 0,
+		moved_at: asDate(task.moved_at),
 		created_at: asDate(task.created_at),
 		updated_at: asDate(task.updated_at),
 		completed_at: asDate(task.completed_at)
@@ -87,6 +89,7 @@ export type TaskMutation = {
 	priority: HomePriority;
 	due_date: string | null;
 	position: number;
+	moved_at: string | null;
 	created_at: string | null;
 	updated_at: string | null;
 	completed_at: string | null;
@@ -113,6 +116,7 @@ export function parseTaskMutation(payload: unknown): TaskMutation | null {
 		priority: parsePriority(task.priority),
 		due_date: asDate(task.due_date),
 		position: typeof task.position === 'number' ? task.position : 0,
+		moved_at: asDate(task.moved_at),
 		created_at: asDate(task.created_at),
 		updated_at: asDate(task.updated_at),
 		completed_at: asDate(task.completed_at)
@@ -129,6 +133,12 @@ export function formatTaskDate(value: string | null): string | null {
 	const date = toDate(value);
 	if (!date) return null;
 	return date.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' });
+}
+
+export function formatTaskShortDate(value: string | null): string | null {
+	const date = toDate(value);
+	if (!date) return null;
+	return date.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
 }
 
 export function formatTaskDateTime(value: string | null): string | null {
