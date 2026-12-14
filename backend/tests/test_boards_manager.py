@@ -409,3 +409,52 @@ async def test_column_status_change_marks_and_clears_completed_at(
     )
     await board_session.refresh(task)
     assert task.completed_at is None
+
+
+@pytest.mark.asyncio
+async def test_ultima_movimentacao_e_definida_na_criacao_e_so_muda_com_coluna(
+    board_session: AsyncSession, board_user: User
+):
+    from backend.durations import as_utc
+
+    manager = BoardManager()
+    board = await manager.create(
+        board_session, BoardCreate(title="Última movimentação"), owner_id=board_user.id
+    )
+    atual = board.columns[0]
+    destino = board.columns[1]
+
+    task = await manager.create_task(
+        board_session,
+        TaskCreate(column_id=atual.id, title="Cartão enxuto"),
+        user_id=board_user.id,
+    )
+    assert task.moved_at is not None
+
+    anterior = datetime(2020, 1, 1, 12, 0, tzinfo=UTC)
+    task.moved_at = anterior
+    await board_session.commit()
+
+    editada = await manager.update_task(
+        board_session,
+        task.id,
+        TaskUpdate(
+            title="Cartão revisado",
+            description="Nova descrição",
+            assignee_id=board_user.id,
+            priority=TaskPriority.HIGH,
+            due_date=datetime(2026, 12, 20, 12, 0, tzinfo=UTC),
+        ),
+        user_id=board_user.id,
+    )
+    assert as_utc(editada.moved_at) == anterior
+
+    mesma_coluna = await manager.update_task(
+        board_session, task.id, TaskUpdate(column_id=atual.id), user_id=board_user.id
+    )
+    assert as_utc(mesma_coluna.moved_at) == anterior
+
+    movida = await manager.update_task(
+        board_session, task.id, TaskUpdate(column_id=destino.id), user_id=board_user.id
+    )
+    assert as_utc(movida.moved_at) > anterior

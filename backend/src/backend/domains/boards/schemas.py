@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Literal
 
 from pydantic import (
@@ -150,8 +150,16 @@ class TaskRead(BaseModel):
     due_date: datetime | None
     position: int
     completed_at: datetime | None
+    moved_at: datetime
     created_at: datetime
     updated_at: datetime
+
+    @field_validator("moved_at")
+    @classmethod
+    def normalize_moved_at(cls, value: datetime) -> datetime:
+        if value.tzinfo is None:
+            return value.replace(tzinfo=UTC)
+        return value.astimezone(UTC)
 
 
 class TaskColumnRead(BaseModel):

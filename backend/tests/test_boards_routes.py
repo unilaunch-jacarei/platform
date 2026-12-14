@@ -1,4 +1,5 @@
 import uuid
+from datetime import UTC, datetime
 
 import pytest
 import pytest_asyncio
@@ -8,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 
 from backend.config import Settings, get_settings
 from backend.database import Base, get_db
+from backend.domains.boards.models import Task
 from backend.domains.boards.schemas import (
     BoardColumnCreate,
     BoardColumnUpdate,
@@ -997,3 +999,80 @@ async def test_markdown_preview_route_renders_sanitized_html(board_client: Async
     )
     assert too_long.status_code == 422, too_long.text
     assert "20.000 caracteres" in too_long.text
+
+
+@pytest.mark.asyncio
+async def test_ultima_movimentacao_aparece_no_quadro_e_no_detalhe_e_so_muda_ao_trocar_coluna(
+    board_client: AsyncClient,
+):
+    token = await register_user_token(board_client, "moved-owner@example.com")
+    headers = {"Authorization": f"Bearer {token}"}
+
+    board_response = await board_client.post(
+        "/api/v1/boards", headers=headers, json={"title": "Movimentação no contrato"}
+    )
+    assert board_response.status_code == 201
+    board = board_response.json()
+    board_id = board["id"]
+    origem_id = board["columns"][0]["id"]
+    destino_id = board["columns"][1]["id"]
+
+    created = await board_client.post(
+        "/api/v1/boards/tasks",
+        headers=headers,
+        json={"column_id": origem_id, "title": "Cartão enxuto"},
+    )
+    assert created.status_code == 201
+    task = created.json()
+    task_id = task["id"]
+    assert datetime.fromisoformat(task["moved_at"]).tzinfo is not None
+    assert datetime.fromisoformat(task["moved_at"]).utcoffset() == UTC.utcoffset(None)
+
+    antigo = datetime(2020, 1, 1, 12, 0, tzinfo=UTC)
+    async with board_client.board_session_factory() as session:
+        entity = await session.get(Task, uuid.UUID(task_id))
+        entity.moved_at = antigo
+        await session.commit()
+
+    board_detail = await board_client.get(f"/api/v1/boards/{board_id}", headers=headers)
+    assert board_detail.status_code == 200
+    no_quadro = next(
+        item
+        for column in board_detail.json()["columns"]
+        for item in column["tasks"]
+        if item["id"] == task_id
+    )
+    movida_no_quadro = datetime.fromisoformat(no_quadro["moved_at"])
+    assert movida_no_quadro == antigo
+    assert movida_no_quadro.tzinfo is not None
+
+    detail = await board_client.get(f"/api/v1/boards/tasks/{task_id}", headers=headers)
+    assert detail.status_code == 200
+    movida_no_detalhe = datetime.fromisoformat(detail.json()["moved_at"])
+    assert movida_no_detalhe == antigo
+    assert movida_no_detalhe.tzinfo is not None
+
+    edited = await board_client.patch(
+        f"/api/v1/boards/tasks/{task_id}",
+        headers=headers,
+        json={
+            "title": "Só o título",
+            "description": "Descrição nova",
+            "assignee_id": board["owner_id"],
+            "priority": "high",
+            "due_date": "2026-12-20T12:00:00Z",
+        },
+    )
+    assert edited.status_code == 200, edited.text
+    assert datetime.fromisoformat(edited.json()["moved_at"]) == antigo
+
+    moved = await board_client.patch(
+        f"/api/v1/boards/tasks/{task_id}",
+        headers=headers,
+        json={"column_id": destino_id},
+    )
+    assert moved.status_code == 200, moved.text
+    movida = datetime.fromisoformat(moved.json()["moved_at"])
+    assert movida > antigo
+    assert movida.tzinfo is not None
+    assert movida.utcoffset() == UTC.utcoffset(None)
