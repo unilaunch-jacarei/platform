@@ -1,0 +1,3 @@
+# Comentários de tarefa são um conceito próprio
+
+O **Comentário** do domínio Social responde a uma **Publicação** e não carrega **Tarefa**, **Coluna** nem as permissões do **Quadro**. Para a conversa acontecer dentro da **Tarefa**, criamos **Comentário de tarefa** e **Resposta de tarefa** no domínio de Boards, com um nível de resposta, **Menções** a membros do **Quadro** e regras de edição/exclusão próprias. Foi considerada a alternativa de tornar o comentário social polimórfico (Publicação ou Tarefa) e a de uma tabela genérica de comentários; as duas acoplam Boards a Social e misturam permissões de contextos diferentes. O custo é um modelo novo e a união com a auditoria na **Atividade da tarefa**.

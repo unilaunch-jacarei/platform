@@ -1,12 +1,20 @@
 from __future__ import annotations
 
 import uuid
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from typing import Literal
 
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, tuple_, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from backend.domains.boards.dependencies import accessible_board_ids
+from backend.domains.boards.dependencies import accessible_board_ids, has_board_role
+from backend.domains.boards.mentions import (
+    MentionCandidate,
+    find_mentions,
+    mention_display_name,
+)
 from backend.domains.boards.models import (
     Board,
     BoardColumn,
@@ -15,6 +23,9 @@ from backend.domains.boards.models import (
     BoardRole,
     Task,
     TaskAuditLog,
+    TaskComment,
+    TaskCommentMention,
+    TaskPriority,
 )
 from backend.domains.boards.schemas import (
     BoardColumnCreate,
@@ -23,20 +34,120 @@ from backend.domains.boards.schemas import (
     BoardMemberCreate,
     BoardMemberUpdate,
     BoardUpdate,
+    TaskCommentCreate,
+    TaskCommentWrite,
     TaskCreate,
     TaskUpdate,
+)
+from backend.domains.notificacoes.models import NotificacaoTipo
+from backend.domains.notificacoes.service import (
+    notificar_conversa_de_tarefa,
+    notificar_tarefa_atribuida,
+    notificar_tarefa_concluida,
 )
 from backend.domains.social.models import PostEventType
 from backend.domains.social.service import create_activity_post
 from backend.domains.usuarios.models import User
-from backend.error import ConflictError, NotFoundError
+from backend.error import ConflictError, ForbiddenError, NotFoundError, UnprocessableEntityError
+from backend.pagination import decode_cursor, encode_cursor
 
 DEFAULT_BOARD_COLUMNS = [
-    ("A Fazer", BoardColumnStatus.BACKLOG, 0),
-    ("Em andamento", BoardColumnStatus.IN_PROGRESS, 1),
-    ("Em review", BoardColumnStatus.REVIEW, 2),
-    ("Concluído", BoardColumnStatus.DONE, 3),
+    ("Backlog", BoardColumnStatus.BACKLOG, 0),
+    ("Em refinamento", BoardColumnStatus.REFINEMENT, 1),
+    ("A Fazer", BoardColumnStatus.TODO, 2),
+    ("Em andamento", BoardColumnStatus.IN_PROGRESS, 3),
+    ("Pronto pra testes", BoardColumnStatus.READY_FOR_TESTING, 4),
+    ("Em teste", BoardColumnStatus.TESTING, 5),
+    ("Concluído", BoardColumnStatus.DONE, 6),
 ]
+
+_COMMENT_LOAD_OPTIONS = (
+    selectinload(TaskComment.author),
+    selectinload(TaskComment.parent).selectinload(TaskComment.author),
+    selectinload(TaskComment.mentions).selectinload(TaskCommentMention.user),
+)
+
+TASK_FIELD_LABELS = {
+    "title": "título",
+    "description": "descrição",
+    "assignee_id": "responsável",
+    "priority": "prioridade",
+    "due_date": "prazo",
+    "position": "posição",
+}
+
+TASK_PRIORITY_LABELS = {
+    TaskPriority.LOW: "Baixa",
+    TaskPriority.MEDIUM: "Média",
+    TaskPriority.HIGH: "Alta",
+    TaskPriority.URGENT: "Urgente",
+}
+
+AUDIT_VALUE_MAX_LENGTH = 80
+
+ACTIVITY_EXCERPT_LENGTH = 180
+
+
+@dataclass(frozen=True)
+class TaskActivityEntry:
+    """Item da Atividade da tarefa: uma mudança de auditoria ou um Comentário de tarefa."""
+
+    id: uuid.UUID
+    kind: Literal["change", "comment"]
+    created_at: datetime
+    description: str
+    actor: User | None
+    action: str | None = None
+
+
+@dataclass(frozen=True)
+class TaskActivitySlice:
+    """Recorte paginado da Atividade da tarefa."""
+
+    items: list[TaskActivityEntry]
+    next_cursor: str | None
+    has_more: bool
+
+
+def _activity_excerpt(content: str) -> str:
+    """Resume o Comentário em uma linha para a Atividade, sem cortar palavra ao meio."""
+    text = " ".join(content.split())
+    if len(text) <= ACTIVITY_EXCERPT_LENGTH:
+        return text
+    cut = text[: ACTIVITY_EXCERPT_LENGTH - 1].rstrip()
+    return f"{cut[: cut.rfind(' ') + 1].rstrip()}…" if " " in cut else f"{cut}…"
+
+
+def _readable_activity(changes: str | None) -> str:
+    """Remove da Atividade os trechos técnicos gravados por versões antigas da auditoria."""
+    if not changes:
+        return "Tarefa alterada"
+    raw_prefixes = (
+        "Alterado column_id ",
+        "Alterado assignee_id ",
+        "Alterado due_date ",
+        "Alterado priority ",
+        "Alterado position ",
+        "Alterado title ",
+        "Alterado description ",
+    )
+    parts = [part.strip() for part in changes.split(";") if part.strip()]
+    visible = [part for part in parts if not part.startswith(raw_prefixes)]
+    return "; ".join(visible) or "Tarefa alterada"
+
+
+def _format_audit_value(field: str, value: object, assignee_names: dict[uuid.UUID, str]) -> str:
+    """Descreve um valor de campo para o texto da auditoria."""
+    if value is None:
+        return "vazio"
+    if field == "priority":
+        return f"'{TASK_PRIORITY_LABELS[TaskPriority(value)]}'"
+    if field == "assignee_id":
+        return f"'{assignee_names.get(value, str(value))}'"
+    text = value.date().isoformat() if isinstance(value, datetime) else str(value)
+    if len(text) > AUDIT_VALUE_MAX_LENGTH:
+        text = f"{text[: AUDIT_VALUE_MAX_LENGTH - 1]}…"
+    return f"'{text}'"
 
 
 class BoardManager:
@@ -130,7 +241,11 @@ class BoardManager:
         return reloaded
 
     async def update_column(
-        self, session: AsyncSession, column_id: uuid.UUID, data: BoardColumnUpdate
+        self,
+        session: AsyncSession,
+        column_id: uuid.UUID,
+        data: BoardColumnUpdate,
+        user_id: uuid.UUID | None = None,
     ) -> BoardColumn:
         """Atualiza as propriedades de uma coluna existente."""
         column = await session.scalar(
@@ -142,8 +257,35 @@ class BoardManager:
             raise NotFoundError("Coluna não encontrada")
 
         update_data = data.model_dump(exclude_unset=True)
+        previous_status = column.status
         for key, value in update_data.items():
             setattr(column, key, value)
+
+        new_status = update_data.get("status")
+        concluidas: list[uuid.UUID] = []
+        if new_status is not None and new_status != previous_status:
+            if new_status == BoardColumnStatus.DONE:
+                concluidas = [task.id for task in column.tasks if task.completed_at is None]
+                await session.execute(
+                    update(Task)
+                    .where(Task.column_id == column.id, Task.completed_at.is_(None))
+                    .values(completed_at=datetime.now(UTC))
+                )
+            else:
+                await session.execute(
+                    update(Task).where(Task.column_id == column.id).values(completed_at=None)
+                )
+
+        if user_id is not None and concluidas:
+            recipients = await self._board_owners_and_admins(session, column.board_id)
+            for task_id in concluidas:
+                await notificar_tarefa_concluida(
+                    session,
+                    task_id=task_id,
+                    board_id=column.board_id,
+                    recipients=recipients,
+                    actor_id=user_id,
+                )
 
         await session.commit()
         reloaded = await session.scalar(
@@ -173,7 +315,9 @@ class BoardManager:
         if column is None:
             raise NotFoundError("Coluna de destino não encontrada")
 
-        task = Task(**data.model_dump())
+        task = Task(**data.model_dump(), moved_at=datetime.now(UTC))
+        if column.status == BoardColumnStatus.DONE:
+            task.completed_at = datetime.now(UTC)
         session.add(task)
         await session.flush()
 
@@ -187,6 +331,24 @@ class BoardManager:
         )
         session.add(audit)
 
+        if task.assignee_id is not None:
+            await notificar_tarefa_atribuida(
+                session,
+                task_id=task.id,
+                board_id=column.board_id,
+                recipient_id=task.assignee_id,
+                actor_id=user_id,
+            )
+
+        if column.status == BoardColumnStatus.DONE:
+            await notificar_tarefa_concluida(
+                session,
+                task_id=task.id,
+                board_id=column.board_id,
+                recipients=await self._board_owners_and_admins(session, column.board_id),
+                actor_id=user_id,
+            )
+
         await session.commit()
         await session.refresh(task)
         return task
@@ -199,13 +361,24 @@ class BoardManager:
         if task is None:
             raise NotFoundError("Tarefa não encontrada")
 
+        board_row = (
+            await session.execute(
+                select(BoardColumn.board_id, Board.owner_id)
+                .join(Board, Board.id == BoardColumn.board_id)
+                .where(BoardColumn.id == task.column_id)
+            )
+        ).first()
+        board_id = board_row.board_id if board_row else None
+        board_owner_id = board_row.owner_id if board_row else None
+        previous_assignee_id = task.assignee_id
         update_data = data.model_dump(exclude_unset=True)
-        changes_list = []
+        changes_list: list[str] = []
         completed_board_id: uuid.UUID | None = None
+        entra_em_andamento = False
 
-        if "column_id" in update_data and update_data["column_id"] is not None:
+        if "column_id" in update_data:
             target_column = await session.scalar(
-                select(BoardColumn).where(BoardColumn.id == update_data["column_id"])
+                select(BoardColumn).where(BoardColumn.id == update_data.pop("column_id"))
             )
             if target_column is None:
                 raise NotFoundError("Coluna de destino não encontrada")
@@ -218,17 +391,53 @@ class BoardManager:
                 raise NotFoundError("Tarefa não encontrada")
             if source_column.board_id != target_column.board_id:
                 raise ConflictError("Não é permitido mover uma tarefa entre quadros diferentes")
-            if (
-                source_column.status != BoardColumnStatus.DONE
-                and target_column.status == BoardColumnStatus.DONE
-            ):
-                completed_board_id = target_column.board_id
-            changes_list.append(f"Movida para coluna {target_column.name}")
+            if source_column.id != target_column.id:
+                if (
+                    source_column.status != BoardColumnStatus.DONE
+                    and target_column.status == BoardColumnStatus.DONE
+                ):
+                    completed_board_id = target_column.board_id
+                    update_data["completed_at"] = datetime.now(UTC)
+                elif (
+                    source_column.status == BoardColumnStatus.DONE
+                    and target_column.status != BoardColumnStatus.DONE
+                ):
+                    update_data["completed_at"] = None
+                task.column_id = target_column.id
+                task.moved_at = datetime.now(UTC)
+                changes_list.append(f"Movida para coluna {target_column.name}")
+                entra_em_andamento = target_column.status == BoardColumnStatus.IN_PROGRESS and (
+                    source_column.status
+                    in (
+                        BoardColumnStatus.BACKLOG,
+                        BoardColumnStatus.REFINEMENT,
+                        BoardColumnStatus.TODO,
+                    )
+                )
+
+        assignee_names = await self._display_names(
+            session, {previous_assignee_id, update_data.get("assignee_id")}
+        )
 
         for key, value in update_data.items():
-            if getattr(task, key) != value:
-                changes_list.append(f"Alterado {key} de '{getattr(task, key)}' para '{value}'")
+            if key == "completed_at":
                 setattr(task, key, value)
+            elif getattr(task, key) != value:
+                changes_list.append(
+                    f"Alterado {TASK_FIELD_LABELS[key]} de "
+                    f"{_format_audit_value(key, getattr(task, key), assignee_names)} para "
+                    f"{_format_audit_value(key, value, assignee_names)}"
+                )
+                setattr(task, key, value)
+
+        if (
+            entra_em_andamento
+            and task.assignee_id is None
+            and board_id is not None
+            and await self._is_assignable_board_member(session, board_id, board_owner_id, user_id)
+        ):
+            task.assignee_id = user_id
+            changes_list.append("Responsável definido automaticamente")
 
         if changes_list:
             audit = TaskAuditLog(
@@ -249,10 +458,77 @@ class BoardManager:
                 content=f"Concluiu a tarefa “{task.title}”.",
                 project_id=completed_board_id,
             )
+            await notificar_tarefa_concluida(
+                session,
+                task_id=task.id,
+                board_id=completed_board_id,
+                recipients=await self._board_owners_and_admins(session, completed_board_id),
+                actor_id=user_id,
+            )
+
+        new_assignee_id = update_data.get("assignee_id")
+        if (
+            new_assignee_id is not None
+            and new_assignee_id != previous_assignee_id
+            and board_id is not None
+        ):
+            await notificar_tarefa_atribuida(
+                session,
+                task_id=task.id,
+                board_id=board_id,
+                recipient_id=new_assignee_id,
+                actor_id=user_id,
+            )
 
         await session.commit()
         await session.refresh(task)
         return task
+
+    @staticmethod
+    async def _is_assignable_board_member(
+        session: AsyncSession,
+        board_id: uuid.UUID,
+        board_owner_id: uuid.UUID | None,
+        user_id: uuid.UUID,
+    ) -> bool:
+        """Indica se quem age é dono ou membro com permissão de trabalho no Quadro."""
+        if board_owner_id == user_id:
+            return True
+        role = await session.scalar(
+            select(BoardMember.role).where(
+                BoardMember.board_id == board_id, BoardMember.user_id == user_id
+            )
+        )
+        return role is not None and has_board_role(BoardRole(role), BoardRole.MEMBER)
+
+    @staticmethod
+    async def _display_names(
+        session: AsyncSession, user_ids: set[uuid.UUID | None]
+    ) -> dict[uuid.UUID, str]:
+        """Resolve pessoas citadas na auditoria para Nome ou e-mail público."""
+        ids = {user_id for user_id in user_ids if user_id is not None}
+        if not ids:
+            return {}
+        rows = await session.execute(select(User.id, User.nome, User.email).where(User.id.in_(ids)))
+        return {row.id: row.nome or row.email for row in rows}
+
+    @staticmethod
+    async def _board_owners_and_admins(
+        session: AsyncSession, board_id: uuid.UUID
+    ) -> set[uuid.UUID]:
+        """Destinatários da conclusão de tarefa: dono e administradores do quadro."""
+        owner_id = await session.scalar(select(Board.owner_id).where(Board.id == board_id))
+        recipients = set(
+            await session.scalars(
+                select(BoardMember.user_id).where(
+                    BoardMember.board_id == board_id,
+                    BoardMember.role.in_((BoardRole.OWNER, BoardRole.ADMIN)),
+                )
+            )
+        )
+        if owner_id is not None:
+            recipients.add(owner_id)
+        return recipients
 
     async def delete_task(
         self, session: AsyncSession, task_id: uuid.UUID, user_id: uuid.UUID
@@ -267,6 +543,11 @@ class BoardManager:
         await session.execute(
             update(TaskAuditLog).where(TaskAuditLog.task_id == task.id).values(task_id=None)
         )
+        comment_ids = select(TaskComment.id).where(TaskComment.task_id == task.id)
+        await session.execute(
+            delete(TaskCommentMention).where(TaskCommentMention.comment_id.in_(comment_ids))
+        )
+        await session.execute(delete(TaskComment).where(TaskComment.task_id == task.id))
 
         audit = TaskAuditLog(
             task_id=None,
@@ -281,6 +562,17 @@ class BoardManager:
         await session.delete(task)
         await session.commit()
 
+    async def get_task(self, session: AsyncSession, task_id: uuid.UUID) -> Task:
+        """Carrega a tarefa do detalhe com coluna e responsável já resolvidos."""
+        task = await session.scalar(
+            select(Task)
+            .where(Task.id == task_id)
+            .options(selectinload(Task.column), selectinload(Task.assignee))
+        )
+        if task is None:
+            raise NotFoundError("Tarefa não encontrada")
+        return task
+
     async def list_task_audit_logs(
         self, session: AsyncSession, task_id: uuid.UUID
     ) -> list[TaskAuditLog]:
@@ -293,6 +585,279 @@ class BoardManager:
         )
         result = await session.scalars(stmt)
         return list(result)
+
+    async def list_task_activity(
+        self,
+        session: AsyncSession,
+        task_id: uuid.UUID,
+        *,
+        limit: int,
+        cursor: str | None = None,
+    ) -> TaskActivitySlice:
+        """Une a auditoria da tarefa aos Comentários de tarefa, do mais recente ao mais antigo.
+
+        As duas origens têm tabelas próprias, então cada uma é lida já filtrada pelo
+        cursor e limitada a ``limit + 1``; a junção e o corte final são feitos aqui.
+        """
+        cursor_position = decode_cursor(cursor) if cursor is not None else None
+
+        audit_stmt = select(TaskAuditLog).where(TaskAuditLog.task_id == task_id)
+        comment_stmt = select(TaskComment).where(TaskComment.task_id == task_id)
+        if cursor_position is not None:
+            audit_stmt = audit_stmt.where(
+                tuple_(TaskAuditLog.created_at, TaskAuditLog.id) < cursor_position
+            )
+            comment_stmt = comment_stmt.where(
+                tuple_(TaskComment.created_at, TaskComment.id) < cursor_position
+            )
+
+        audit_stmt = (
+            audit_stmt.options(selectinload(TaskAuditLog.user))
+            .order_by(TaskAuditLog.created_at.desc(), TaskAuditLog.id.desc())
+            .limit(limit + 1)
+        )
+        comment_stmt = (
+            comment_stmt.options(selectinload(TaskComment.author))
+            .order_by(TaskComment.created_at.desc(), TaskComment.id.desc())
+            .limit(limit + 1)
+        )
+
+        logs = list(await session.scalars(audit_stmt))
+        comments = list(await session.scalars(comment_stmt))
+
+        entries = [
+            TaskActivityEntry(
+                id=log.id,
+                kind="change",
+                created_at=log.created_at,
+                description=_readable_activity(log.changes),
+                actor=log.user,
+                action=log.action,
+            )
+            for log in logs
+        ] + [
+            TaskActivityEntry(
+                id=comment.id,
+                kind="comment",
+                created_at=comment.created_at,
+                description=_activity_excerpt(comment.content),
+                actor=comment.author,
+            )
+            for comment in comments
+        ]
+        entries.sort(key=lambda entry: (entry.created_at, entry.id), reverse=True)
+
+        has_more = len(entries) > limit
+        page = entries[:limit]
+        next_cursor = encode_cursor(page[-1].created_at, page[-1].id) if has_more and page else None
+        return TaskActivitySlice(items=page, next_cursor=next_cursor, has_more=has_more)
+
+    # --- Comentários de Tarefa ---
+
+    async def list_task_comments(
+        self, session: AsyncSession, task_id: uuid.UUID
+    ) -> list[TaskComment]:
+        """Lista os comentários da tarefa em ordem cronológica, com Autor e menções."""
+        stmt = (
+            select(TaskComment)
+            .where(TaskComment.task_id == task_id)
+            .options(*_COMMENT_LOAD_OPTIONS)
+            .order_by(TaskComment.created_at.asc(), TaskComment.id.asc())
+        )
+        result = await session.scalars(stmt)
+        return list(result)
+
+    async def get_task_comment(
+        self, session: AsyncSession, task_id: uuid.UUID, comment_id: uuid.UUID
+    ) -> TaskComment:
+        """Carrega um comentário da tarefa já com Autor, resposta e menções resolvidos."""
+        comment = await session.scalar(
+            select(TaskComment)
+            .where(TaskComment.id == comment_id, TaskComment.task_id == task_id)
+            .options(*_COMMENT_LOAD_OPTIONS)
+        )
+        if comment is None:
+            raise NotFoundError("Comentário não encontrado")
+        return comment
+
+    async def mention_candidates(
+        self, session: AsyncSession, board_id: uuid.UUID
+    ) -> list[MentionCandidate]:
+        """Lista quem pode ser mencionado: os membros do Quadro e o dono dele."""
+        board = await session.scalar(select(Board).where(Board.id == board_id))
+        if board is None:
+            return []
+
+        members = await session.scalars(
+            select(BoardMember)
+            .where(BoardMember.board_id == board_id)
+            .options(selectinload(BoardMember.user))
+            .order_by(BoardMember.created_at.asc())
+        )
+        users = [member.user for member in members if member.user is not None]
+        if board.owner_id not in {user.id for user in users}:
+            owner = await session.scalar(select(User).where(User.id == board.owner_id))
+            if owner is not None:
+                users.append(owner)
+
+        return [
+            MentionCandidate(user_id=user.id, name=mention_display_name(user.nome, user.email))
+            for user in users
+        ]
+
+    async def create_task_comment(
+        self,
+        session: AsyncSession,
+        task_id: uuid.UUID,
+        data: TaskCommentCreate,
+        author_id: uuid.UUID,
+    ) -> TaskComment:
+        """Cria um comentário de topo ou uma resposta de um nível."""
+        board_id = await self._task_board_id(session, task_id)
+        if board_id is None:
+            raise NotFoundError("Tarefa não encontrada")
+
+        if data.parent_id is not None:
+            parent = await session.scalar(
+                select(TaskComment).where(
+                    TaskComment.id == data.parent_id, TaskComment.task_id == task_id
+                )
+            )
+            if parent is None:
+                raise NotFoundError("Comentário não encontrado")
+            if parent.parent_id is not None:
+                raise UnprocessableEntityError("Não é possível responder a uma resposta")
+
+        comment = TaskComment(task_id=task_id, author_id=author_id, **data.model_dump())
+        session.add(comment)
+        await session.flush()
+        mentioned = await self._sync_mentions(session, comment, board_id)
+        await self._notificar_conversa(session, comment, board_id, mentioned)
+        await session.commit()
+        return await self.get_task_comment(session, task_id, comment.id)
+
+    async def update_task_comment(
+        self,
+        session: AsyncSession,
+        task_id: uuid.UUID,
+        comment_id: uuid.UUID,
+        data: TaskCommentWrite,
+        user_id: uuid.UUID,
+    ) -> TaskComment:
+        """Edita o comentário do próprio Autor e registra o instante da edição."""
+        comment = await self.get_task_comment(session, task_id, comment_id)
+        if comment.author_id != user_id:
+            raise ForbiddenError("Só o autor pode editar este comentário")
+
+        comment.content = data.content
+        comment.edited_at = datetime.now(UTC)
+        board_id = await self._task_board_id(session, task_id)
+        if board_id is not None:
+            await self._sync_mentions(session, comment, board_id)
+        await session.commit()
+        session.expire(comment)
+        return await self.get_task_comment(session, task_id, comment_id)
+
+    async def delete_task_comment(
+        self,
+        session: AsyncSession,
+        task_id: uuid.UUID,
+        comment_id: uuid.UUID,
+        user_id: uuid.UUID,
+        role: BoardRole,
+    ) -> None:
+        """Apaga o comentário do próprio Autor, ou qualquer um para `admin/owner`."""
+        comment = await session.scalar(
+            select(TaskComment).where(TaskComment.id == comment_id, TaskComment.task_id == task_id)
+        )
+        if comment is None:
+            raise NotFoundError("Comentário não encontrado")
+        if comment.author_id != user_id and not has_board_role(role, BoardRole.ADMIN):
+            raise ForbiddenError("Você só pode apagar os seus comentários")
+
+        # As respostas saem aqui porque o SQLite não aplica a FK em cascata.
+        reply_ids = select(TaskComment.id).where(TaskComment.parent_id == comment.id)
+        await session.execute(
+            delete(TaskCommentMention).where(TaskCommentMention.comment_id.in_(reply_ids))
+        )
+        await session.execute(
+            delete(TaskCommentMention).where(TaskCommentMention.comment_id == comment.id)
+        )
+        await session.execute(delete(TaskComment).where(TaskComment.parent_id == comment.id))
+        await session.delete(comment)
+        await session.commit()
+
+    async def _task_board_id(self, session: AsyncSession, task_id: uuid.UUID) -> uuid.UUID | None:
+        """Resolve o Quadro da tarefa, que define quem pode ser mencionado."""
+        return await session.scalar(
+            select(BoardColumn.board_id)
+            .join(Task, Task.column_id == BoardColumn.id)
+            .where(Task.id == task_id)
+        )
+
+    async def _sync_mentions(
+        self, session: AsyncSession, comment: TaskComment, board_id: uuid.UUID
+    ) -> list[uuid.UUID]:
+        """Regrava os vínculos de menção a partir do texto atual do comentário."""
+        candidates = await self.mention_candidates(session, board_id)
+        mentioned = find_mentions(comment.content, candidates)
+        await session.execute(
+            delete(TaskCommentMention).where(TaskCommentMention.comment_id == comment.id)
+        )
+        session.add_all(
+            TaskCommentMention(comment_id=comment.id, user_id=user_id) for user_id in mentioned
+        )
+        return mentioned
+
+    async def _notificar_conversa(
+        self,
+        session: AsyncSession,
+        comment: TaskComment,
+        board_id: uuid.UUID,
+        mentioned: list[uuid.UUID],
+    ) -> None:
+        """Notifica cada destinatário uma vez: menção vence resposta, que vence comentário."""
+        destinatarios: dict[uuid.UUID, NotificacaoTipo] = {
+            user_id: NotificacaoTipo.TASK_MENTION for user_id in mentioned
+        }
+
+        if comment.parent_id is not None:
+            parent_author_id = await session.scalar(
+                select(TaskComment.author_id).where(TaskComment.id == comment.parent_id)
+            )
+            if parent_author_id is not None:
+                destinatarios.setdefault(parent_author_id, NotificacaoTipo.TASK_REPLY)
+        else:
+            assignee_id = await session.scalar(
+                select(Task.assignee_id).where(Task.id == comment.task_id)
+            )
+            creator_id = await session.scalar(
+                select(TaskAuditLog.user_id)
+                .where(
+                    TaskAuditLog.task_id == comment.task_id,
+                    TaskAuditLog.action == "CREATED",
+                )
+                .order_by(TaskAuditLog.created_at.asc())
+                .limit(1)
+            )
+            for user_id in (assignee_id, creator_id):
+                if user_id is not None:
+                    destinatarios.setdefault(user_id, NotificacaoTipo.TASK_COMMENT)
+
+        por_tipo: dict[NotificacaoTipo, list[uuid.UUID]] = {}
+        for user_id, tipo in destinatarios.items():
+            por_tipo.setdefault(tipo, []).append(user_id)
+
+        for tipo, recipients in por_tipo.items():
+            await notificar_conversa_de_tarefa(
+                session,
+                tipo=tipo,
+                task_id=comment.task_id,
+                board_id=board_id,
+                comment_id=comment.id,
+                recipients=recipients,
+                actor_id=comment.author_id,
+            )
 
     # --- Operações de Membros ---
 

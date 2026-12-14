@@ -1,0 +1,3 @@
+# Markdown seguro em tarefas e comentários
+
+A descrição da **Tarefa** e os **Comentários de tarefa** guardam markdown cru e são renderizados com um subconjunto GFM, sanitizado no servidor, sem HTML cru, imagens embutidas ou scripts. Os normalizadores deixam de colapsar quebras de linha nesses campos, porque a estrutura do texto é parte do conteúdo. Foi considerada a alternativa de texto puro, que não atende ao pedido, e a de um editor rich text, que prende o conteúdo a um formato proprietário e complica colar markdown de um agente. A sanitização na leitura permite atualizar a lista de tags permitidas sem migrar o conteúdo; o custo é uma dependência de renderização e testes de XSS.

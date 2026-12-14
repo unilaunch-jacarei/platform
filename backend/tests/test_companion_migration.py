@@ -1,25 +1,7 @@
-import os
 import sqlite3
-import subprocess
-import sys
 from pathlib import Path
 
-BACKEND_ROOT = Path(__file__).parents[1]
-
-
-def run_alembic(database: Path, *arguments: str) -> None:
-    environment = {
-        **os.environ,
-        "DATABASE_URL": f"sqlite+aiosqlite:///{database}",
-    }
-    subprocess.run(
-        [sys.executable, "-m", "alembic", *arguments],
-        cwd=BACKEND_ROOT,
-        env=environment,
-        check=True,
-        capture_output=True,
-        text=True,
-    )
+from migration_helpers import run_alembic
 
 
 def test_companion_migration_backfills_status_and_creates_tables(tmp_path: Path) -> None:
@@ -94,9 +76,12 @@ def test_companion_migration_backfills_status_and_creates_tables(tmp_path: Path)
         }
 
     assert statuses == {
-        "A Fazer": "backlog",
+        "Backlog": "backlog",
+        "Em refinamento": "refinement",
+        "A Fazer": "todo",
         "Em andamento": "in_progress",
-        "Code Review": "review",
+        "Pronto pra testes": "ready_for_testing",
+        "Em teste": "testing",
         "Concluído": "done",
     }
     assert "assignee_id" in task_columns

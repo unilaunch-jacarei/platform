@@ -1,3 +1,5 @@
+import { asRecord } from './json.ts';
+
 export type ScreenshotUser = {
 	id: string;
 	email: string;
@@ -33,12 +35,6 @@ export type BoardScreenshots = {
 	totalScreenshots: number;
 	tasks: ScreenshotTaskGroup[];
 };
-
-type RecordValue = Record<string, unknown>;
-
-function asRecord(value: unknown): RecordValue | null {
-	return value && typeof value === 'object' ? (value as RecordValue) : null;
-}
 
 export function parseScreenshotUser(value: unknown): ScreenshotUser | null {
 	const user = asRecord(value);

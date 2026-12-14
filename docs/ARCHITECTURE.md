@@ -25,6 +25,9 @@ backend/
 │   │   │   ├── ponto/           # Ponto legado (contabilização migrou para o Companion)
 │   │   │   ├── badges/          # Catálogo de conquistas e concessões aos usuários
 │   │   │   ├── social/          # Feed, publicações, comentários, curtidas e salvamentos
+│   │   │   ├── dashboard/       # Read model dos indicadores do Dashboard
+│   │   │   ├── configuracoes/   # Preferências por usuário (tema e notificações)
+│   │   │   ├── notificacoes/    # Lista por destinatário, idempotente por evento
 │   │   │   └── leads/           # Captação e catálogos de leads
 │   │   ├── infra/               # Rate limiter (SlowAPI), e-mail e métricas
 │   │   ├── config.py            # Pydantic Settings e validações de produção
@@ -57,11 +60,14 @@ companion/                       # Platform Companion (Rust + Tauri 2)
 
 | Domínio | Responsabilidade |
 | --- | --- |
-| Boards | Projetos, tarefas, status de colunas, permissões e auditoria. O dashboard usa o status da coluna para calcular o progresso. |
+| Boards | Projetos, tarefas, status de colunas, permissões e auditoria. Expõe o detalhe individual da **Tarefa**, a conversa (**Comentários de tarefa** com **Respostas** de um nível e **Menções**) e a **Atividade da tarefa**, que une auditoria e comentários na leitura. O dashboard usa o status da coluna para calcular o progresso. |
 | Ponto | **Descontinuado na interface.** Os endpoints e a tabela seguem como legado, sem uso pelo web. |
 | Companion | Sessão por tarefa atribuída e em andamento, com heartbeat, encerramento por inatividade e evidências. É a **fonte única de horas trabalhadas**. |
 | Badges | Catálogo de conquistas automáticas (critério mensurável) e por mérito. Conquistas de projeto podem ser criadas/concedidas por owner/admin; globais, pelo moderador. Cada concessão recebe um certificado Ed25519 verificável. A avaliação automática de critérios de tempo está pendente. |
 | Social | Publicações do feed, comentários (um nível de resposta), curtidas e salvamentos. Distingue conteúdo escrito por usuários de atividades geradas pela plataforma, com vínculo opcional a projeto e referência ao evento de origem. |
+| Dashboard | Read model dos indicadores do Dashboard, agregado em consulta sobre Boards, Companion, Badges e Social a cada leitura. Não tem tabela própria, migration de dados nem escrita; é exposto por uma única rota autenticada `GET /api/v1/dashboard`, sem identificador de usuário por parâmetro e com os limites `recent_limit` e `badges_limit` validados. Ver [ADR 0004](adr/0004-dashboard-indicadores.md). |
+| Configurações | Preferências por conta — tema e grupos de notificação — em tabela um para um com o usuário. A ausência de linha significa preferências padrão. Ver [ADR 0007](adr/0007-configuracoes-preferencias.md). |
+| Notificações | Lista persistida por **destinatário**, gerada na transação do evento de origem (comentário, resposta, curtida, conquista, tarefa atribuída e concluída, comentário, resposta e menção de tarefa), com idempotência por evento e curtidas agregadas. A leitura recalcula o acesso ao quadro e a visibilidade da publicação; o grupo **Tarefas** das preferências filtra os tipos de tarefa. Ver [ADR 0006](adr/0006-notificacoes.md). |
 
 O Companion reutiliza a hierarquia de permissões de Boards e calcula a duração no servidor. A consolidação soma as sessões **encerradas** por usuário e projeto (`GET /api/v1/companion/hours`). Owner e admin do quadro também veem o total por membro e o total do projeto (`GET /api/v1/companion/boards/{board_id}/hours`); member, viewer e não membros recebem 403. O web é somente leitura: iniciar e encerrar horas é exclusivo do Companion. Ver [ADR 0002](adr/0002-companion-fonte-unica-de-horas.md).
 
@@ -126,9 +132,26 @@ POST   /api/v1/auth/register            # Cadastro de novo usuário
 POST   /api/v1/auth/forgot-password     # Solicitação de recuperação de senha
 POST   /api/v1/auth/reset-password      # Redefinição de senha com token
 GET    /api/v1/usuarios/me              # Perfil do usuário atual autenticado
-PATCH  /api/v1/usuarios/me              # Atualização de perfil
+PATCH  /api/v1/usuarios/me              # Atualiza só nome e dados do Perfil; recusa e-mail e senha
+GET    /api/v1/usuarios/me/perfil       # Perfil próprio: identidade e dados acadêmicos
+PATCH  /api/v1/usuarios/me/perfil       # Atualiza nome, curso, semestre e bio do próprio Perfil
+POST   /api/v1/usuarios/me/imagem       # Envia a foto, recorta em quadrado e grava as variantes
+DELETE /api/v1/usuarios/me/imagem       # Remove a foto e volta à inicial
+GET    /api/v1/usuarios/me/imagem/{tamanho}          # Variante da foto do próprio Perfil
+GET    /api/v1/usuarios/imagem/{versao}/{tamanho}    # Variante da foto de uma identidade pública
+GET    /api/v1/usuarios/me/preferencias # Preferências da conta, com os padrões quando nunca houve escrita
+PUT    /api/v1/usuarios/me/preferencias # Substitui tema e grupos de notificação da conta
+PUT    /api/v1/usuarios/me/senha        # Troca a senha exigindo a atual (5/minuto por conta)
 GET    /api/v1/boards                   # Quadros acessíveis
+GET    /api/v1/boards/{id}              # Quadro com colunas, cartões e membros
+GET    /api/v1/boards/tasks/{id}        # Detalhe da Tarefa com coluna, responsável e markdown renderizado
 PATCH  /api/v1/boards/tasks/{id}        # Inclui responsável e coluna (status)
+GET    /api/v1/boards/tasks/{id}/comments            # Conversa da Tarefa em ordem cronológica
+POST   /api/v1/boards/tasks/{id}/comments            # Comentário de tarefa ou Resposta (um nível)
+PATCH  /api/v1/boards/tasks/{id}/comments/{comment_id}   # Edita o comentário do próprio autor
+DELETE /api/v1/boards/tasks/{id}/comments/{comment_id}   # Autor apaga o próprio; admin/owner apagam qualquer um
+GET    /api/v1/boards/tasks/{id}/activity            # Atividade da tarefa: auditoria + comentários, por cursor
+POST   /api/v1/markdown/preview         # Prévia do markdown sanitizado usado na descrição e na conversa
 GET    /api/v1/badges                   # Catálogo de conquistas
 POST   /api/v1/badges                   # Cadastra conquista (moderador)
 PATCH  /api/v1/badges/{id}              # Atualiza conquista (moderador)
@@ -136,6 +159,11 @@ DELETE /api/v1/badges/{id}              # Remove conquista (moderador)
 GET    /api/v1/badges/me                # Conquistas do usuário autenticado
 POST   /api/v1/badges/{id}/conceder     # Concede a conquista a um usuário (moderador)
 GET    /api/v1/badges/{id}/concedidas   # Quem conquistou, com moderador e justificativa
+GET    /api/v1/dashboard                # Indicadores, gráfico semanal e listas recentes do usuário
+GET    /api/v1/notificacoes             # Notificações visíveis do destinatário, por cursor
+GET    /api/v1/notificacoes/contagem    # Total de notificações não lidas visíveis
+POST   /api/v1/notificacoes/lidas       # Marca todas as notificações visíveis como lidas
+PATCH  /api/v1/notificacoes/{id}/lida   # Marca uma notificação do destinatário como lida
 GET    /api/v1/ponto/ativo              # Registro de ponto em aberto do usuário
 POST   /api/v1/ponto/iniciar            # Abre o registro de ponto em um projeto
 POST   /api/v1/ponto/encerrar           # Encerra o registro ativo e calcula a duração
@@ -150,3 +178,12 @@ GET    /api/v1/boards/{id}/screenshots  # Painel do cliente (viewer+)
 GET    /api/v1/screenshots/{id}         # Conteúdo descriptografado e autorizado
 GET    /health                          # Endpoint de verificação de integridade
 ```
+
+O navegador nunca chama essas rotas diretamente. O BFF espelha as do Kanban em
+`/api/boards/tasks/{id}` (leitura e escrita), `/api/boards/tasks/{id}/comments`
+(leitura e escrita), `/api/boards/tasks/{id}/activity` (leitura por cursor) e
+`/api/markdown/preview`, sempre com o Bearer da sessão e o IP assinado do
+cliente. A entrega da **imagem de perfil** fica em
+`/api/perfil/imagem/{tamanho}?v={versao}`, autenticada, com cache longo e `ETag`;
+o backend expõe apenas a versão, não a URL, para não acoplar o FastAPI à origem
+pública.

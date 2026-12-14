@@ -1,5 +1,30 @@
 import { expect, test } from 'bun:test';
-import { boardProgress, canPublishInProject, parseBoard, type HomeBoard } from './boards';
+import {
+	boardProgress,
+	canPublishInProject,
+	parseBoard,
+	parseColumnStatus,
+	PRIORITY_LABELS,
+	PRIORITY_OPTIONS,
+	resolveDeepLinkTask,
+	type HomeBoard,
+	type HomeColumnStatus
+} from './boards';
+
+test('expõe os rótulos de prioridade num único lugar', () => {
+	expect(PRIORITY_LABELS).toEqual({
+		low: 'Baixa',
+		medium: 'Média',
+		high: 'Alta',
+		urgent: 'Urgente'
+	});
+	expect(PRIORITY_OPTIONS).toEqual([
+		{ value: 'low', label: 'Baixa' },
+		{ value: 'medium', label: 'Média' },
+		{ value: 'high', label: 'Alta' },
+		{ value: 'urgent', label: 'Urgente' }
+	]);
+});
 
 test('calcula o progresso pelo status de todas as colunas', () => {
 	const board = parseBoard({
@@ -7,10 +32,10 @@ test('calcula o progresso pelo status de todas as colunas', () => {
 		title: 'Projeto',
 		columns: [
 			{
-				id: 'review',
-				name: 'Revisão concluída',
-				status: 'review',
-				tasks: [{ id: 'task-1', column_id: 'review', title: 'Revisar' }]
+				id: 'testing',
+				name: 'Em teste',
+				status: 'testing',
+				tasks: [{ id: 'task-1', column_id: 'testing', title: 'Testar' }]
 			},
 			{
 				id: 'delivered',
@@ -28,6 +53,36 @@ test('calcula o progresso pelo status de todas as colunas', () => {
 	});
 
 	expect(board && boardProgress(board.columns)).toBe(67);
+});
+
+test('lê a última movimentação da tarefa, aceitando ausência e data malformada', () => {
+	const board = parseBoard({
+		id: 'board',
+		title: 'Projeto',
+		columns: [
+			{
+				id: 'todo',
+				name: 'A Fazer',
+				status: 'backlog',
+				tasks: [
+					{
+						id: 't1',
+						column_id: 'todo',
+						title: 'Com data',
+						moved_at: '2026-12-13T15:40:00Z'
+					},
+					{ id: 't2', column_id: 'todo', title: 'Sem data' },
+					{ id: 't3', column_id: 'todo', title: 'Data inválida', moved_at: 'ontem' }
+				]
+			}
+		]
+	});
+
+	expect(board?.columns[0].tasks.map((task) => task.moved_at)).toEqual([
+		'2026-12-13T15:40:00Z',
+		null,
+		null
+	]);
 });
 
 test('descarta payloads inválidos', () => {
@@ -51,7 +106,7 @@ test('ordena colunas e tarefas e mapeia membros', () => {
 					{ id: 't1', column_id: 'done', title: 'Primeira', position: 1 }
 				]
 			},
-			{ id: 'todo', name: 'A fazer', status: 'backlog', position: 1, tasks: [] }
+			{ id: 'todo', name: 'A fazer', status: 'todo', position: 1, tasks: [] }
 		],
 		members: [
 			{
@@ -68,7 +123,37 @@ test('ordena colunas e tarefas e mapeia membros', () => {
 	expect(board?.members[0]).toMatchObject({ email: 'ana@example.com', role: 'admin' });
 });
 
-test('infere status pelo nome quando o backend não envia status', () => {
+test('reconhece os sete status do fluxo no parse', () => {
+	const statuses: HomeColumnStatus[] = [
+		'backlog',
+		'refinement',
+		'todo',
+		'in_progress',
+		'ready_for_testing',
+		'testing',
+		'done'
+	];
+	for (const status of statuses) {
+		expect(parseColumnStatus(status)).toBe(status);
+	}
+	expect(parseColumnStatus('review', 'Em review')).toBe('ready_for_testing');
+	expect(parseColumnStatus('review')).toBe('todo');
+});
+
+test('infere o status pelo nome quando o backend não envia status', () => {
+	const porNome: [string, HomeColumnStatus][] = [
+		['Backlog', 'backlog'],
+		['Em refinamento', 'refinement'],
+		['A Fazer', 'todo'],
+		['Em andamento', 'in_progress'],
+		['Pronto pra testes', 'ready_for_testing'],
+		['Em teste', 'testing'],
+		['Concluído', 'done']
+	];
+	for (const [nome, status] of porNome) {
+		expect(parseColumnStatus(undefined, nome)).toBe(status);
+	}
+
 	const board = parseBoard({
 		id: 'board',
 		title: 'Projeto',
@@ -82,13 +167,57 @@ test('progresso é 0 quando não há tarefas', () => {
 	expect(boardProgress([])).toBe(0);
 });
 
+test('mensagem da rota do BFF não quebra o quadro', () => {
+	expect(parseBoard({ id: 'board', title: 'Projeto', members: 'x' })).toMatchObject({
+		members: []
+	});
+});
+
+test('lê a versão da imagem de perfil dos membros, com ausência e payload malformado', () => {
+	const board = parseBoard({
+		id: 'board',
+		title: 'Projeto',
+		members: [
+			{
+				id: 'm1',
+				user_id: 'u1',
+				role: 'member',
+				user: {
+					email: 'ana@example.com',
+					nome: 'Ana',
+					imagem: { versao: '6f2a8c1e-0000-4000-8000-000000000001' }
+				}
+			},
+			{
+				id: 'm2',
+				user_id: 'u2',
+				role: 'member',
+				user: { email: 'bia@example.com', nome: 'Bia', imagem: null }
+			},
+			{
+				id: 'm3',
+				user_id: 'u3',
+				role: 'member',
+				user: { email: 'caio@example.com', nome: 'Caio', imagem: { versao: 42 } }
+			}
+		]
+	});
+
+	expect(board?.members.map((member) => member.imagem)).toEqual([
+		{ versao: '6f2a8c1e-0000-4000-8000-000000000001' },
+		null,
+		null
+	]);
+});
+
 test('dono e membro publicam, viewer e estranho não', () => {
 	const member = (userId: string, role: HomeBoard['members'][number]['role']) => ({
 		id: `member-${userId}`,
 		user_id: userId,
 		role,
 		email: `${userId}@example.com`,
-		nome: null
+		nome: null,
+		imagem: null
 	});
 	const board: HomeBoard = {
 		id: 'board',
@@ -104,4 +233,40 @@ test('dono e membro publicam, viewer e estranho não', () => {
 	expect(canPublishInProject(board, 'viewer')).toBe(false);
 	expect(canPublishInProject(board, 'stranger')).toBe(false);
 	expect(canPublishInProject(board, '')).toBe(false);
+});
+
+test('abre a Tarefa do deep link só quando ela pertence ao Quadro escolhido', () => {
+	const board: HomeBoard = {
+		id: 'board',
+		title: 'Projeto',
+		description: null,
+		owner_id: 'owner',
+		columns: [
+			{
+				id: 'todo',
+				name: 'A fazer',
+				status: 'todo',
+				position: 0,
+				tasks: [
+					{
+						id: 'task-1',
+						column_id: 'todo',
+						title: 'Tarefa',
+						description: null,
+						assignee_id: null,
+						priority: 'medium',
+						due_date: null,
+						position: 0,
+						moved_at: null
+					}
+				]
+			}
+		],
+		members: []
+	};
+
+	expect(resolveDeepLinkTask(board, 'task-1')).toBe('task-1');
+	expect(resolveDeepLinkTask(board, 'task-de-outro-quadro')).toBeNull();
+	expect(resolveDeepLinkTask(board, null)).toBeNull();
+	expect(resolveDeepLinkTask(null, 'task-1')).toBeNull();
 });

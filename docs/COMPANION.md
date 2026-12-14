@@ -57,6 +57,7 @@ Regras:
 - Sessões sem heartbeat por `WORK_SESSION_STALE_SECONDS` (padrão 300s) são encerradas no último heartbeat, evitando horas infladas após fechar o app ou suspender o computador.
 - Fechar a janela ou usar **Fechar Companion** na bandeja interrompe as capturas e tenta encerrar a sessão no servidor em até 5 segundos. Se o servidor estiver indisponível, ele encerra a sessão pela regra de heartbeat.
 - **Consolidação de horas:** a soma considera apenas sessões encerradas, agrupadas por `user_id` e `board_id`. O usuário vê os próprios totais; owner/admin do quadro vê o total por membro e o total do projeto. Sessões ativas não entram no acumulado. O web é somente leitura — a marcação de ponto pelo navegador foi removida (ver [ADR 0002](adr/0002-companion-fonte-unica-de-horas.md)).
+- **Resumo e histórico de horas:** `GET /api/v1/companion/hours/resumo` devolve total de segundos, número de sessões e totais por projeto; `GET /api/v1/companion/sessions` devolve as sessões encerradas em ordem decrescente, paginadas por cursor (`items`, `next_cursor`, `has_more`). Ambos aceitam `inicio`, `fim` (exclusivo) e `projeto`; limites sem fuso são lidos em `America/Sao_Paulo` e convertidos para UTC, e o recorte considera o fim da sessão. Projeto inexistente ou inacessível responde como filtro vazio, sem revelar o quadro.
 
 ### Capturas (`screenshots`)
 
@@ -83,6 +84,8 @@ GET  /api/v1/companion/projects
 GET  /api/v1/companion/tasks
 GET  /api/v1/companion/sessions/active
 GET  /api/v1/companion/hours                        (minhas horas por projeto)
+GET  /api/v1/companion/hours/resumo                 (resumo com filtros e totais por projeto)
+GET  /api/v1/companion/sessions                     (histórico de horas por cursor)
 GET  /api/v1/companion/boards/{board_id}/hours      (owner/admin: total por membro)
 POST /api/v1/companion/sessions
 POST /api/v1/companion/sessions/{id}/heartbeat
