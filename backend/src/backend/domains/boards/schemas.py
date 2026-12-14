@@ -8,6 +8,7 @@ from pydantic import (
     Field,
     ValidationInfo,
     field_validator,
+    model_validator,
 )
 
 from backend.domains.boards.mentions import mention_display_name
@@ -36,6 +37,18 @@ TASK_REQUIRED_FIELD_MESSAGES = {
     "priority": "A prioridade da tarefa não pode ser removida.",
     "position": "A posição da tarefa não pode ser removida.",
 }
+
+MAX_TASK_TECHNOLOGIES = 10
+
+
+def deduplicate_technology_ids(value: list[uuid.UUID] | None) -> list[uuid.UUID] | None:
+    """Remove tecnologias repetidas preservando a ordem e respeita o limite por tarefa."""
+    if value is None:
+        return None
+    unique = list(dict.fromkeys(value))
+    if len(unique) > MAX_TASK_TECHNOLOGIES:
+        raise ValueError("Selecione no máximo 10 tecnologias.")
+    return unique
 
 
 def normalizar_descricao(value: str | None) -> str | None:
@@ -94,6 +107,8 @@ class TaskCreate(BaseModel):
     title: str = Field(min_length=1, max_length=255)
     description: str | None = Field(default=None)
     assignee_id: uuid.UUID | None = Field(default=None)
+    area_id: uuid.UUID | None = Field(default=None)
+    technology_ids: list[uuid.UUID] = Field(default_factory=list)
     priority: TaskPriority = Field(default=TaskPriority.MEDIUM)
     due_date: datetime | None = Field(default=None)
     position: int = Field(default=0, ge=0)
@@ -107,6 +122,9 @@ class TaskCreate(BaseModel):
 
     _normalizar_descricao = field_validator("description", mode="before")(normalizar_descricao)
     _recusar_descricao_longa = field_validator("description", mode="after")(recusar_descricao_longa)
+    _deduplicate_technology_ids = field_validator("technology_ids", mode="after")(
+        deduplicate_technology_ids
+    )
 
 
 class TaskUpdate(BaseModel):
@@ -116,6 +134,8 @@ class TaskUpdate(BaseModel):
     title: str | None = Field(default=None, min_length=1, max_length=255)
     description: str | None = None
     assignee_id: uuid.UUID | None = None
+    area_id: uuid.UUID | None = None
+    technology_ids: list[uuid.UUID] | None = None
     priority: TaskPriority | None = None
     due_date: datetime | None = None
     position: int | None = Field(default=None, ge=0)
@@ -129,6 +149,15 @@ class TaskUpdate(BaseModel):
 
     _normalizar_descricao = field_validator("description", mode="before")(normalizar_descricao)
     _recusar_descricao_longa = field_validator("description", mode="after")(recusar_descricao_longa)
+    _deduplicate_technology_ids = field_validator("technology_ids", mode="after")(
+        deduplicate_technology_ids
+    )
+
+    @model_validator(mode="after")
+    def reject_null_technology_ids(self) -> "TaskUpdate":
+        if "technology_ids" in self.model_fields_set and self.technology_ids is None:
+            raise ValueError("Envie uma lista de tecnologias; use [] para limpar.")
+        return self
 
     @field_validator("title", "column_id", "priority", "position", mode="after")
     @classmethod
@@ -137,6 +166,20 @@ class TaskUpdate(BaseModel):
         if value is None:
             raise ValueError(TASK_REQUIRED_FIELD_MESSAGES[info.field_name])
         return value
+
+
+class TaskAreaRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    name: str
+
+
+class TechnologyRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    name: str
 
 
 class TaskRead(BaseModel):
@@ -154,6 +197,8 @@ class TaskRead(BaseModel):
     moved_at: datetime
     created_at: datetime
     updated_at: datetime
+    area: TaskAreaRead | None = None
+    technologies: list[TechnologyRead] = Field(default_factory=list)
 
     _normalize_moved_at = field_validator("moved_at")(as_utc)
 

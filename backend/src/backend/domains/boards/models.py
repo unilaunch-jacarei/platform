@@ -18,6 +18,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from backend.database import Base
+from backend.domains.leads.models import CatalogStatus, InterestArea
 
 if TYPE_CHECKING:
     from backend.domains.usuarios.models import User
@@ -166,6 +167,42 @@ class BoardColumn(Base):
     )
 
 
+class Technology(Base):
+    """Catálogo normalizado de Tecnologias associadas às Tarefas."""
+
+    __tablename__ = "technologies"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('pending', 'approved', 'merged')",
+            name="ck_technologies_status",
+        ),
+        CheckConstraint(
+            "merged_into_id IS NULL OR merged_into_id <> id",
+            name="ck_technologies_not_self_merged",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(GUID(), primary_key=True, default=uuid.uuid4)
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    normalized_name: Mapped[str] = mapped_column(String(120), nullable=False, unique=True)
+    status: Mapped[str] = mapped_column(
+        String(20), nullable=False, default=CatalogStatus.PENDING, index=True
+    )
+    merged_into_id: Mapped[uuid.UUID | None] = mapped_column(
+        GUID(), ForeignKey("technologies.id", ondelete="RESTRICT"), nullable=True
+    )
+    reviewed_by_id: Mapped[uuid.UUID | None] = mapped_column(
+        GUID(), ForeignKey("usuarios.id", ondelete="SET NULL"), nullable=True
+    )
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+    )
+
+
 class Task(Base):
     __tablename__ = "tasks"
     __table_args__ = (
@@ -197,6 +234,12 @@ class Task(Base):
         default=TaskPriority.MEDIUM,
         server_default=TaskPriority.MEDIUM,
     )
+    area_id: Mapped[uuid.UUID | None] = mapped_column(
+        GUID(),
+        ForeignKey("interest_areas.id", ondelete="RESTRICT"),
+        nullable=True,
+        index=True,
+    )
     due_date: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     position: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -219,6 +262,41 @@ class Task(Base):
 
     column: Mapped[BoardColumn] = relationship(back_populates="tasks", lazy="raise")
     assignee: Mapped["User | None"] = relationship(lazy="raise")
+    area: Mapped[InterestArea | None] = relationship(lazy="raise")
+    technology_links: Mapped[list["TaskTechnology"]] = relationship(
+        back_populates="task", cascade="all, delete-orphan", lazy="raise"
+    )
+    technologies: Mapped[list[Technology]] = relationship(
+        secondary="task_technologies",
+        viewonly=True,
+        lazy="raise",
+        order_by="Technology.name",
+    )
+
+
+class TaskTechnology(Base):
+    """Relacionamento N:N entre Tarefa e Tecnologia."""
+
+    __tablename__ = "task_technologies"
+
+    task_id: Mapped[uuid.UUID] = mapped_column(
+        GUID(),
+        ForeignKey("tasks.id", ondelete="CASCADE"),
+        primary_key=True,
+        index=True,
+    )
+    technology_id: Mapped[uuid.UUID] = mapped_column(
+        GUID(),
+        ForeignKey("technologies.id", ondelete="RESTRICT"),
+        primary_key=True,
+        index=True,
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    task: Mapped[Task] = relationship(back_populates="technology_links", lazy="raise")
+    technology: Mapped[Technology] = relationship(lazy="raise")
 
 
 class TaskComment(Base):

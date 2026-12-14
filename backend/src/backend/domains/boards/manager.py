@@ -26,6 +26,8 @@ from backend.domains.boards.models import (
     TaskComment,
     TaskCommentMention,
     TaskPriority,
+    TaskTechnology,
+    Technology,
 )
 from backend.domains.boards.schemas import (
     BoardColumnCreate,
@@ -39,6 +41,8 @@ from backend.domains.boards.schemas import (
     TaskCreate,
     TaskUpdate,
 )
+from backend.domains.leads.catalog import normalize_catalog_name
+from backend.domains.leads.models import CatalogStatus, InterestArea
 from backend.domains.notificacoes.models import NotificacaoTipo
 from backend.domains.notificacoes.service import (
     notificar_conversa_de_tarefa,
@@ -71,6 +75,7 @@ TASK_FIELD_LABELS = {
     "title": "título",
     "description": "descrição",
     "assignee_id": "responsável",
+    "area_id": "área",
     "priority": "prioridade",
     "due_date": "prazo",
     "position": "posição",
@@ -136,7 +141,12 @@ def _readable_activity(changes: str | None) -> str:
     return "; ".join(visible) or "Tarefa alterada"
 
 
-def _format_audit_value(field: str, value: object, assignee_names: dict[uuid.UUID, str]) -> str:
+def _format_audit_value(
+    field: str,
+    value: object,
+    assignee_names: dict[uuid.UUID, str],
+    area_names: dict[uuid.UUID, str] | None = None,
+) -> str:
     """Descreve um valor de campo para o texto da auditoria."""
     if value is None:
         return "vazio"
@@ -144,7 +154,19 @@ def _format_audit_value(field: str, value: object, assignee_names: dict[uuid.UUI
         return f"'{TASK_PRIORITY_LABELS[TaskPriority(value)]}'"
     if field == "assignee_id":
         return f"'{assignee_names.get(value, str(value))}'"
+    if field == "area_id":
+        return f"'{(area_names or {}).get(value, str(value))}'"
     text = value.date().isoformat() if isinstance(value, datetime) else str(value)
+    if len(text) > AUDIT_VALUE_MAX_LENGTH:
+        text = f"{text[: AUDIT_VALUE_MAX_LENGTH - 1]}…"
+    return f"'{text}'"
+
+
+def _format_name_list(names: list[str]) -> str:
+    """Descreve a lista de tecnologias da auditoria em ordem alfabética."""
+    if not names:
+        return "vazio"
+    text = ", ".join(sorted(names))
     if len(text) > AUDIT_VALUE_MAX_LENGTH:
         text = f"{text[: AUDIT_VALUE_MAX_LENGTH - 1]}…"
     return f"'{text}'"
@@ -234,7 +256,10 @@ class BoardManager:
         reloaded = await session.scalar(
             select(BoardColumn)
             .where(BoardColumn.id == column.id)
-            .options(selectinload(BoardColumn.tasks))
+            .options(
+                selectinload(BoardColumn.tasks).selectinload(Task.area),
+                selectinload(BoardColumn.tasks).selectinload(Task.technologies),
+            )
         )
         if reloaded is None:
             raise RuntimeError("Coluna criada não pôde ser recarregada")
@@ -251,7 +276,10 @@ class BoardManager:
         column = await session.scalar(
             select(BoardColumn)
             .where(BoardColumn.id == column_id)
-            .options(selectinload(BoardColumn.tasks))
+            .options(
+                selectinload(BoardColumn.tasks).selectinload(Task.area),
+                selectinload(BoardColumn.tasks).selectinload(Task.technologies),
+            )
         )
         if column is None:
             raise NotFoundError("Coluna não encontrada")
@@ -291,7 +319,10 @@ class BoardManager:
         reloaded = await session.scalar(
             select(BoardColumn)
             .where(BoardColumn.id == column_id)
-            .options(selectinload(BoardColumn.tasks))
+            .options(
+                selectinload(BoardColumn.tasks).selectinload(Task.area),
+                selectinload(BoardColumn.tasks).selectinload(Task.technologies),
+            )
         )
         if reloaded is None:
             raise NotFoundError("Coluna não encontrada")
@@ -314,12 +345,23 @@ class BoardManager:
         column = await session.scalar(select(BoardColumn).where(BoardColumn.id == data.column_id))
         if column is None:
             raise NotFoundError("Coluna de destino não encontrada")
+        area = await self._resolve_area(session, data.area_id)
+        technologies = await self._resolve_technologies(session, data.technology_ids)
 
-        task = Task(**data.model_dump(), moved_at=datetime.now(UTC))
+        payload = data.model_dump(exclude={"area_id", "technology_ids"})
+        task = Task(
+            **payload,
+            area_id=area.id if area is not None else None,
+            moved_at=datetime.now(UTC),
+        )
         if column.status == BoardColumnStatus.DONE:
             task.completed_at = datetime.now(UTC)
         session.add(task)
         await session.flush()
+        session.add_all(
+            TaskTechnology(task_id=task.id, technology_id=technology.id)
+            for technology in technologies
+        )
 
         # Cria registro de auditoria imutável (CREATED)
         audit = TaskAuditLog(
@@ -350,8 +392,7 @@ class BoardManager:
             )
 
         await session.commit()
-        await session.refresh(task)
-        return task
+        return await self.get_task(session, task.id)
 
     async def update_task(
         self, session: AsyncSession, task_id: uuid.UUID, data: TaskUpdate, user_id: uuid.UUID
@@ -371,7 +412,20 @@ class BoardManager:
         board_id = board_row.board_id if board_row else None
         board_owner_id = board_row.owner_id if board_row else None
         previous_assignee_id = task.assignee_id
+        previous_area_id = task.area_id
+        previous_technology_ids = list(
+            await session.scalars(
+                select(TaskTechnology.technology_id).where(TaskTechnology.task_id == task_id)
+            )
+        )
         update_data = data.model_dump(exclude_unset=True)
+        resolved_technologies: list[Technology] | None = None
+        if "area_id" in update_data and update_data["area_id"] is not None:
+            await self._resolve_area(session, update_data["area_id"])
+        if "technology_ids" in update_data:
+            resolved_technologies = await self._resolve_technologies(
+                session, update_data.pop("technology_ids")
+            )
         changes_list: list[str] = []
         completed_board_id: uuid.UUID | None = None
         entra_em_andamento = False
@@ -418,6 +472,7 @@ class BoardManager:
         assignee_names = await self._display_names(
             session, {previous_assignee_id, update_data.get("assignee_id")}
         )
+        area_names = await self._area_names(session, {previous_area_id, update_data.get("area_id")})
 
         for key, value in update_data.items():
             if key == "completed_at":
@@ -425,10 +480,36 @@ class BoardManager:
             elif getattr(task, key) != value:
                 changes_list.append(
                     f"Alterado {TASK_FIELD_LABELS[key]} de "
-                    f"{_format_audit_value(key, getattr(task, key), assignee_names)} para "
-                    f"{_format_audit_value(key, value, assignee_names)}"
+                    f"{_format_audit_value(key, getattr(task, key), assignee_names, area_names)} "
+                    f"para {_format_audit_value(key, value, assignee_names, area_names)}"
                 )
                 setattr(task, key, value)
+
+        if resolved_technologies is not None:
+            new_technology_ids = [technology.id for technology in resolved_technologies]
+            old_set = set(previous_technology_ids)
+            new_set = set(new_technology_ids)
+            if old_set != new_set:
+                technology_names = await self._technology_names(session, old_set | new_set)
+                old_names = [technology_names[item_id] for item_id in old_set]
+                new_names = [technology.name for technology in resolved_technologies]
+                changes_list.append(
+                    f"Alterado tecnologias de {_format_name_list(old_names)} para "
+                    f"{_format_name_list(new_names)}"
+                )
+                removed = old_set - new_set
+                if removed:
+                    await session.execute(
+                        delete(TaskTechnology).where(
+                            TaskTechnology.task_id == task.id,
+                            TaskTechnology.technology_id.in_(removed),
+                        )
+                    )
+                session.add_all(
+                    TaskTechnology(task_id=task.id, technology_id=technology_id)
+                    for technology_id in new_technology_ids
+                    if technology_id not in old_set
+                )
 
         if (
             entra_em_andamento
@@ -481,8 +562,7 @@ class BoardManager:
             )
 
         await session.commit()
-        await session.refresh(task)
-        return task
+        return await self.get_task(session, task.id)
 
     @staticmethod
     async def _is_assignable_board_member(
@@ -548,6 +628,7 @@ class BoardManager:
             delete(TaskCommentMention).where(TaskCommentMention.comment_id.in_(comment_ids))
         )
         await session.execute(delete(TaskComment).where(TaskComment.task_id == task.id))
+        await session.execute(delete(TaskTechnology).where(TaskTechnology.task_id == task.id))
 
         audit = TaskAuditLog(
             task_id=None,
@@ -567,7 +648,13 @@ class BoardManager:
         task = await session.scalar(
             select(Task)
             .where(Task.id == task_id)
-            .options(selectinload(Task.column), selectinload(Task.assignee))
+            .options(
+                selectinload(Task.column),
+                selectinload(Task.assignee),
+                selectinload(Task.area),
+                selectinload(Task.technologies),
+            )
+            .execution_options(populate_existing=True)
         )
         if task is None:
             raise NotFoundError("Tarefa não encontrada")
@@ -947,12 +1034,85 @@ class BoardManager:
         await session.delete(member)
         await session.commit()
 
+    async def search_technologies(
+        self, session: AsyncSession, query: str, limit: int
+    ) -> list[Technology]:
+        """Busca Tecnologias aprovadas pelo nome normalizado para o formulário."""
+        normalized = normalize_catalog_name(query)
+        if not normalized:
+            return []
+        result = await session.scalars(
+            select(Technology)
+            .where(
+                Technology.status == CatalogStatus.APPROVED,
+                Technology.normalized_name.contains(normalized),
+            )
+            .order_by(Technology.name, Technology.id)
+            .limit(limit)
+        )
+        return list(result)
+
+    @staticmethod
+    async def _resolve_area(
+        session: AsyncSession, area_id: uuid.UUID | None
+    ) -> InterestArea | None:
+        if area_id is None:
+            return None
+        area = await session.scalar(
+            select(InterestArea).where(InterestArea.id == area_id, InterestArea.active.is_(True))
+        )
+        if area is None:
+            raise UnprocessableEntityError("A área selecionada não existe ou está inativa.")
+        return area
+
+    @staticmethod
+    async def _resolve_technologies(
+        session: AsyncSession, technology_ids: list[uuid.UUID]
+    ) -> list[Technology]:
+        if not technology_ids:
+            return []
+        technologies = list(
+            await session.scalars(select(Technology).where(Technology.id.in_(technology_ids)))
+        )
+        by_id = {technology.id: technology for technology in technologies}
+        if any(technology_id not in by_id for technology_id in technology_ids):
+            raise UnprocessableEntityError("Uma ou mais tecnologias não existem.")
+        if any(technology.status != CatalogStatus.APPROVED for technology in technologies):
+            raise UnprocessableEntityError("Uma ou mais tecnologias não estão aprovadas.")
+        return [by_id[technology_id] for technology_id in technology_ids]
+
+    @staticmethod
+    async def _area_names(
+        session: AsyncSession, area_ids: set[uuid.UUID | None]
+    ) -> dict[uuid.UUID, str]:
+        ids = {area_id for area_id in area_ids if area_id is not None}
+        if not ids:
+            return {}
+        rows = await session.execute(
+            select(InterestArea.id, InterestArea.name).where(InterestArea.id.in_(ids))
+        )
+        return {row.id: row.name for row in rows}
+
+    @staticmethod
+    async def _technology_names(
+        session: AsyncSession, technology_ids: set[uuid.UUID]
+    ) -> dict[uuid.UUID, str]:
+        if not technology_ids:
+            return {}
+        rows = await session.execute(
+            select(Technology.id, Technology.name).where(Technology.id.in_(technology_ids))
+        )
+        return {row.id: row.name for row in rows}
+
     def _board_query(self):
         """Query padrão para listagem e obtenção de Boards com eager
-        loading das colunas, tarefas e membros.
+        loading das colunas, tarefas, classificação e membros.
         """
         return select(Board).options(
-            selectinload(Board.columns).selectinload(BoardColumn.tasks),
+            selectinload(Board.columns).selectinload(BoardColumn.tasks).selectinload(Task.area),
+            selectinload(Board.columns)
+            .selectinload(BoardColumn.tasks)
+            .selectinload(Task.technologies),
             selectinload(Board.members).selectinload(BoardMember.user),
         )
 

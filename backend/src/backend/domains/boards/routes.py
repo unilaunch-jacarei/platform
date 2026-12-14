@@ -35,6 +35,7 @@ from backend.domains.boards.schemas import (
     TaskDetailRead,
     TaskRead,
     TaskUpdate,
+    TechnologyRead,
 )
 from backend.domains.usuarios.auth import current_active_user, current_superuser
 from backend.domains.usuarios.models import User
@@ -54,6 +55,18 @@ async def list_boards(
     """Lista os quadros acessíveis ao usuário autenticado."""
     boards = await board_manager.list(session, current_user)
     return [BoardRead.model_validate(board) for board in boards]
+
+
+@boards_router.get("/catalog/technologies", response_model=list[TechnologyRead])
+async def search_technologies(
+    _current_user: Annotated[User, Depends(current_active_user)],
+    session: Annotated[AsyncSession, Depends(get_db)],
+    q: str = Query(default="", max_length=255),
+    limit: int = Query(default=10, ge=1, le=20),
+) -> list[TechnologyRead]:
+    """Busca Tecnologias aprovadas pelo nome normalizado para o formulário da Tarefa."""
+    technologies = await board_manager.search_technologies(session, q, limit)
+    return [TechnologyRead.model_validate(technology) for technology in technologies]
 
 
 @boards_router.get("/{board_id}", response_model=BoardRead)
