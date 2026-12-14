@@ -46,8 +46,10 @@
 			<div class="ui-alert setup-alert" role="alert">
 				<p>{error}</p>
 				<p class="setup-hint">
-					Verifique as permissões de gravação de tela do sistema e tente novamente. No Linux com
-					Wayland, mantenha esta janela em foco até concluir a autorização.
+					Verifique as permissões de gravação de tela do sistema e tente novamente. No macOS,
+					autorize em Ajustes do Sistema &gt; Privacidade e Segurança &gt; Gravação de Tela e
+					reabra o Companion se necessário. No Linux com Wayland, mantenha esta janela em foco
+					até concluir a autorização.
 				</p>
 			</div>
 		{/if}

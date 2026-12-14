@@ -16,11 +16,60 @@ pub struct CapturedScreen {
     pub monitor_label: String,
 }
 
+#[cfg(target_os = "macos")]
+mod macos_permission {
+    #[link(name = "CoreGraphics", kind = "framework")]
+    extern "C" {
+        fn CGPreflightScreenCaptureAccess() -> bool;
+        fn CGRequestScreenCaptureAccess() -> bool;
+    }
+
+    pub fn preflight() -> bool {
+        unsafe { CGPreflightScreenCaptureAccess() }
+    }
+
+    pub fn request() -> bool {
+        unsafe { CGRequestScreenCaptureAccess() }
+    }
+}
+
+/// Garante a permissão de captura no sistema operacional antes de capturar.
+///
+/// No macOS a permissão precisa ser solicitada explicitamente; no Windows não há
+/// permissão e no Linux o portal do Wayland ou o X11 cuidam da autorização.
+pub fn request_screen_permission() -> Result<(), CommandError> {
+    #[cfg(target_os = "macos")]
+    {
+        if macos_permission::preflight() || macos_permission::request() {
+            return Ok(());
+        }
+        return Err(CommandError::new(
+            "Permita o Companion em Ajustes do Sistema > Privacidade e Segurança > Gravação de Tela e tente novamente. Se necessário, reabra o Companion.",
+            "capture_permission_denied",
+        ));
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    {
+        Ok(())
+    }
+}
+
 /// Captura o monitor principal, reduz para no máximo 1280px e comprime em JPEG.
 ///
 /// A redução é intencional: diminui o tráfego, o custo de armazenamento e a
 /// exposição de detalhes irrelevantes da tela.
 pub fn capture_primary_screen() -> Result<CapturedScreen, CommandError> {
+    #[cfg(target_os = "macos")]
+    {
+        if !macos_permission::preflight() {
+            return Err(CommandError::new(
+                "Não foi possível capturar a tela. Autorize o Companion em Ajustes do Sistema > Privacidade e Segurança > Gravação de Tela e reabra o aplicativo.",
+                "capture_permission_denied",
+            ));
+        }
+    }
+
     let monitors = Monitor::all().map_err(|_| {
         CommandError::new(
             "Não foi possível acessar os monitores. Verifique a permissão de captura de tela.",

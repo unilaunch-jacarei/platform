@@ -165,8 +165,11 @@ pub async fn logout(app: AppHandle) -> Result<(), CommandError> {
 #[tauri::command]
 pub async fn verify_capture_permission(app: AppHandle) -> Result<AppConfig, CommandError> {
     let capture_result = tokio::time::timeout(
-        std::time::Duration::from_secs(30),
-        tokio::task::spawn_blocking(capture::capture_primary_screen),
+        std::time::Duration::from_secs(120),
+        tokio::task::spawn_blocking(|| {
+            capture::request_screen_permission()?;
+            capture::capture_primary_screen()
+        }),
     )
     .await;
 
