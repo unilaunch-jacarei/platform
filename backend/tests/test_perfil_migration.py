@@ -1,30 +1,11 @@
-import os
 import sqlite3
-import subprocess
-import sys
 from pathlib import Path
 
 import pytest
-
-BACKEND_ROOT = Path(__file__).parents[1]
+from migration_helpers import run_alembic
 
 USER_ID = "11111111-1111-1111-1111-111111111111"
 COURSE_ID = "22222222-2222-2222-2222-222222222222"
-
-
-def run_alembic(database: Path, *arguments: str) -> None:
-    environment = {
-        **os.environ,
-        "DATABASE_URL": f"sqlite+aiosqlite:///{database}",
-    }
-    subprocess.run(
-        [sys.executable, "-m", "alembic", *arguments],
-        cwd=BACKEND_ROOT,
-        env=environment,
-        check=True,
-        capture_output=True,
-        text=True,
-    )
 
 
 def columns(database: Path, table: str) -> dict[str, tuple]:

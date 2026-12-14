@@ -1,12 +1,9 @@
-import os
 import sqlite3
-import subprocess
-import sys
 from pathlib import Path
 
 import pytest
+from migration_helpers import run_alembic, sqlite_id
 
-BACKEND_ROOT = Path(__file__).parents[1]
 REVISAO_ANTERIOR = "0030_origem_do_comentario"
 REVISAO_FLUXO = "0031_fluxo_de_colunas"
 
@@ -43,25 +40,6 @@ FLUXO_LEGADO = (
     ("Em review", "review", 2),
     ("Concluído", "done", 3),
 )
-
-
-def run_alembic(database: Path, *arguments: str) -> None:
-    environment = {
-        **os.environ,
-        "DATABASE_URL": f"sqlite+aiosqlite:///{database}",
-    }
-    subprocess.run(
-        [sys.executable, "-m", "alembic", *arguments],
-        cwd=BACKEND_ROOT,
-        env=environment,
-        check=True,
-        capture_output=True,
-        text=True,
-    )
-
-
-def sqlite_id(value: str) -> str:
-    return value.replace("-", "")
 
 
 def conectar(database: Path) -> sqlite3.Connection:

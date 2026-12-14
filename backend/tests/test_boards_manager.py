@@ -3,6 +3,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 import pytest_asyncio
+from board_helpers import coluna_por_status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
@@ -514,10 +515,8 @@ async def test_mover_da_pre_trabalho_para_em_andamento_atribui_quem_moveu(
     await manager.add_member(
         board_session, board.id, BoardMemberCreate(user_id=membro.id, role=BoardRole.MEMBER)
     )
-    origem = next(column for column in board.columns if column.status == source_status)
-    destino = next(
-        column for column in board.columns if column.status == BoardColumnStatus.IN_PROGRESS
-    )
+    origem = coluna_por_status(board.columns, source_status)
+    destino = coluna_por_status(board.columns, BoardColumnStatus.IN_PROGRESS)
     task = await manager.create_task(
         board_session,
         TaskCreate(column_id=origem.id, title="Puxar trabalho"),
@@ -554,10 +553,8 @@ async def test_mover_para_em_andamento_mantem_responsavel_existente(
     await manager.add_member(
         board_session, board.id, BoardMemberCreate(user_id=quem_move.id, role=BoardRole.MEMBER)
     )
-    origem = next(column for column in board.columns if column.status == BoardColumnStatus.TODO)
-    destino = next(
-        column for column in board.columns if column.status == BoardColumnStatus.IN_PROGRESS
-    )
+    origem = coluna_por_status(board.columns, BoardColumnStatus.TODO)
+    destino = coluna_por_status(board.columns, BoardColumnStatus.IN_PROGRESS)
     task = await manager.create_task(
         board_session,
         TaskCreate(column_id=origem.id, title="Já atribuída", assignee_id=responsavel.id),
@@ -589,10 +586,8 @@ async def test_responsavel_explicito_no_patch_prevalece_sobre_auto_assign(
     await manager.add_member(
         board_session, board.id, BoardMemberCreate(user_id=quem_move.id, role=BoardRole.MEMBER)
     )
-    origem = next(column for column in board.columns if column.status == BoardColumnStatus.BACKLOG)
-    destino = next(
-        column for column in board.columns if column.status == BoardColumnStatus.IN_PROGRESS
-    )
+    origem = coluna_por_status(board.columns, BoardColumnStatus.BACKLOG)
+    destino = coluna_por_status(board.columns, BoardColumnStatus.IN_PROGRESS)
     task = await manager.create_task(
         board_session,
         TaskCreate(column_id=origem.id, title="Atribuir junto"),
@@ -624,10 +619,8 @@ async def test_auto_assign_nao_atribui_a_viewer_nem_a_conta_de_fora(
     await manager.add_member(
         board_session, board.id, BoardMemberCreate(user_id=viewer.id, role=BoardRole.VIEWER)
     )
-    origem = next(column for column in board.columns if column.status == BoardColumnStatus.TODO)
-    destino = next(
-        column for column in board.columns if column.status == BoardColumnStatus.IN_PROGRESS
-    )
+    origem = coluna_por_status(board.columns, BoardColumnStatus.TODO)
+    destino = coluna_por_status(board.columns, BoardColumnStatus.IN_PROGRESS)
     task_viewer = await manager.create_task(
         board_session, TaskCreate(column_id=origem.id, title="Do viewer"), user_id=board_user.id
     )
@@ -661,10 +654,8 @@ async def test_auto_assign_nao_atribui_a_superusuario_sem_vinculo(
     board = await manager.create(
         board_session, BoardCreate(title="Superusuário externo"), owner_id=board_user.id
     )
-    origem = next(column for column in board.columns if column.status == BoardColumnStatus.TODO)
-    destino = next(
-        column for column in board.columns if column.status == BoardColumnStatus.IN_PROGRESS
-    )
+    origem = coluna_por_status(board.columns, BoardColumnStatus.TODO)
+    destino = coluna_por_status(board.columns, BoardColumnStatus.IN_PROGRESS)
     task = await manager.create_task(
         board_session, TaskCreate(column_id=origem.id, title="Sem vínculo"), user_id=board_user.id
     )
@@ -690,12 +681,8 @@ async def test_entrar_em_andamento_vindo_de_outra_coluna_nao_atribui(
     await manager.add_member(
         board_session, board.id, BoardMemberCreate(user_id=membro.id, role=BoardRole.MEMBER)
     )
-    origem = next(
-        column for column in board.columns if column.status == BoardColumnStatus.READY_FOR_TESTING
-    )
-    destino = next(
-        column for column in board.columns if column.status == BoardColumnStatus.IN_PROGRESS
-    )
+    origem = coluna_por_status(board.columns, BoardColumnStatus.READY_FOR_TESTING)
+    destino = coluna_por_status(board.columns, BoardColumnStatus.IN_PROGRESS)
     task = await manager.create_task(
         board_session, TaskCreate(column_id=origem.id, title="Voltar"), user_id=board_user.id
     )

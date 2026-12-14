@@ -1,30 +1,12 @@
-import os
 import sqlite3
-import subprocess
-import sys
 from pathlib import Path
 
 import pytest
+from migration_helpers import run_alembic
 
-BACKEND_ROOT = Path(__file__).parents[1]
 REVISAO_ANTERIOR = "0022_dashboard_indicators"
 REVISAO = "0023_preferencias"
 USUARIO = "11111111-1111-1111-1111-111111111111"
-
-
-def run_alembic(database: Path, *arguments: str) -> None:
-    environment = {
-        **os.environ,
-        "DATABASE_URL": f"sqlite+aiosqlite:///{database}",
-    }
-    subprocess.run(
-        [sys.executable, "-m", "alembic", *arguments],
-        cwd=BACKEND_ROOT,
-        env=environment,
-        check=True,
-        capture_output=True,
-        text=True,
-    )
 
 
 def table_names(database: Path) -> set[str]:
