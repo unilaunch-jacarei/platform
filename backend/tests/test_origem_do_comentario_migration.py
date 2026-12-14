@@ -1,10 +1,8 @@
-import os
 import sqlite3
-import subprocess
-import sys
 from pathlib import Path
 
-BACKEND_ROOT = Path(__file__).parents[1]
+from migration_helpers import run_alembic, sqlite_id
+
 REVISAO_ANTERIOR = "0029_notificacoes_de_tarefa"
 REVISAO_ORIGEM = "0030_origem_do_comentario"
 
@@ -13,25 +11,6 @@ BOARD_ID = "22222222-2222-2222-2222-222222222222"
 COLUMN_ID = "33333333-3333-3333-3333-333333333333"
 TASK_ID = "44444444-4444-4444-4444-444444444444"
 COMMENT_ID = "55555555-5555-5555-5555-555555555555"
-
-
-def run_alembic(database: Path, *arguments: str) -> None:
-    environment = {
-        **os.environ,
-        "DATABASE_URL": f"sqlite+aiosqlite:///{database}",
-    }
-    subprocess.run(
-        [sys.executable, "-m", "alembic", *arguments],
-        cwd=BACKEND_ROOT,
-        env=environment,
-        check=True,
-        capture_output=True,
-        text=True,
-    )
-
-
-def sqlite_id(value: str) -> str:
-    return value.replace("-", "")
 
 
 def columns(database: Path, table: str) -> dict[str, tuple]:

@@ -114,7 +114,7 @@ _Avoid_: card.
 
 Instante em que a **Tarefa** entrou na **Coluna** atual. É definido na criação e atualizado somente quando a **Tarefa** muda de **Coluna**; edições de título, descrição, responsável, prioridade ou prazo não o alteram. Aparece no **Cartão** e no drawer da **Tarefa**.
 
-_Avoid_: data de atualização, data de modificação, moved_at.
+_Avoid_: data de atualização, data de modificação.
 
 ## Atividade da tarefa
 

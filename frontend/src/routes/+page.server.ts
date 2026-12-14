@@ -124,10 +124,9 @@ export const actions: Actions = {
 		const title = String(formData.get('title') ?? '').trim();
 		const description = String(formData.get('description') ?? '').trim();
 		const columnId = String(formData.get('column_id') ?? '');
-		const rawAssignee = String(formData.get('assignee_id') ?? '');
 		const rawPriority = String(formData.get('priority') ?? 'medium');
 		const priority = parsePriority(rawPriority);
-		const values = { title, description, column_id: columnId, priority, assignee_id: rawAssignee };
+		const values = { title, description, column_id: columnId, priority };
 
 		if (!title) {
 			return fail(400, { error: 'Informe um título para a tarefa.', values });
@@ -138,9 +137,6 @@ export const actions: Actions = {
 		if (!UUID_PATTERN.test(columnId)) {
 			return fail(400, { error: 'Selecione uma coluna válida.', values });
 		}
-		if (rawAssignee && !UUID_PATTERN.test(rawAssignee)) {
-			return fail(400, { error: 'Selecione um responsável válido.', values });
-		}
 
 		try {
 			const response = await backendFetch('/api/v1/boards/tasks', token, {
@@ -150,8 +146,7 @@ export const actions: Actions = {
 					column_id: columnId,
 					title,
 					description: description || null,
-					priority,
-					assignee_id: rawAssignee || null
+					priority
 				})
 			});
 			if (!response.ok) {

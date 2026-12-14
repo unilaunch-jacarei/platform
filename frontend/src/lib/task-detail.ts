@@ -1,5 +1,6 @@
 import {
 	parseColumnStatus,
+	parseMovedAt,
 	parsePriority,
 	type HomeColumnStatus,
 	type HomePriority
@@ -72,7 +73,7 @@ export function parseTaskDetail(payload: unknown): TaskDetail | null {
 		priority: parsePriority(task.priority),
 		due_date: asDate(task.due_date),
 		position: typeof task.position === 'number' ? task.position : 0,
-		moved_at: asDate(task.moved_at),
+		moved_at: parseMovedAt(task.moved_at),
 		created_at: asDate(task.created_at),
 		updated_at: asDate(task.updated_at),
 		completed_at: asDate(task.completed_at)
@@ -116,7 +117,7 @@ export function parseTaskMutation(payload: unknown): TaskMutation | null {
 		priority: parsePriority(task.priority),
 		due_date: asDate(task.due_date),
 		position: typeof task.position === 'number' ? task.position : 0,
-		moved_at: asDate(task.moved_at),
+		moved_at: parseMovedAt(task.moved_at),
 		created_at: asDate(task.created_at),
 		updated_at: asDate(task.updated_at),
 		completed_at: asDate(task.completed_at)

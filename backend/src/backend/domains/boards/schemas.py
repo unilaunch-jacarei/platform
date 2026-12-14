@@ -1,5 +1,5 @@
 import uuid
-from datetime import UTC, datetime
+from datetime import datetime
 from typing import Literal
 
 from pydantic import (
@@ -21,6 +21,7 @@ from backend.domains.boards.models import (
 )
 from backend.domains.usuarios.models import User
 from backend.domains.usuarios.schemas import IdentidadePublicaRead
+from backend.durations import as_utc
 from backend.markdown import MAX_MARKDOWN_LENGTH, render_markdown
 
 TASK_DESCRIPTION_TOO_LONG = "A descrição pode ter no máximo 20.000 caracteres."
@@ -154,12 +155,7 @@ class TaskRead(BaseModel):
     created_at: datetime
     updated_at: datetime
 
-    @field_validator("moved_at")
-    @classmethod
-    def normalize_moved_at(cls, value: datetime) -> datetime:
-        if value.tzinfo is None:
-            return value.replace(tzinfo=UTC)
-        return value.astimezone(UTC)
+    _normalize_moved_at = field_validator("moved_at")(as_utc)
 
 
 class TaskColumnRead(BaseModel):

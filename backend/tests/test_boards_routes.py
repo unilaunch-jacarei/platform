@@ -3,6 +3,7 @@ from datetime import UTC, datetime
 
 import pytest
 import pytest_asyncio
+from board_helpers import coluna_por_status
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
@@ -518,12 +519,8 @@ async def test_task_movement_creates_audit_log_and_cannot_cross_boards(board_cli
     )
     assert first_board_response.status_code == 201
     first_board = first_board_response.json()
-    source_column_id = next(
-        column["id"] for column in first_board["columns"] if column["status"] == "backlog"
-    )
-    target_column_id = next(
-        column["id"] for column in first_board["columns"] if column["status"] == "in_progress"
-    )
+    source_column_id = coluna_por_status(first_board["columns"], "backlog")["id"]
+    target_column_id = coluna_por_status(first_board["columns"], "in_progress")["id"]
 
     task_response = await board_client.post(
         "/api/v1/boards/tasks",
@@ -587,8 +584,8 @@ async def test_task_detail_route_returns_column_assignee_and_completion(
     assert board_response.status_code == 201
     board = board_response.json()
     board_id = board["id"]
-    backlog_column = next(column for column in board["columns"] if column["status"] == "todo")
-    done_column = next(column for column in board["columns"] if column["status"] == "done")
+    backlog_column = coluna_por_status(board["columns"], "todo")
+    done_column = coluna_por_status(board["columns"], "done")
 
     await register_user_token(board_client, "detail-member@example.com")
     async with board_client.board_session_factory() as session:
@@ -816,12 +813,8 @@ async def test_task_update_by_member_records_each_field_in_audit(board_client: A
     )
     assert board_response.status_code == 201
     board = board_response.json()
-    backlog_column_id = next(
-        column["id"] for column in board["columns"] if column["status"] == "todo"
-    )
-    target_column_id = next(
-        column["id"] for column in board["columns"] if column["status"] == "in_progress"
-    )
+    backlog_column_id = coluna_por_status(board["columns"], "todo")["id"]
+    target_column_id = coluna_por_status(board["columns"], "in_progress")["id"]
     member = await add_board_member(
         board_client, board["id"], headers, "audit-member@example.com", "member"
     )
@@ -1175,8 +1168,8 @@ async def test_mover_da_pre_trabalho_para_em_andamento_atribui_quem_moveu_na_rot
     membro = usuarios[email_membro]
     membro_token = await login_token(board_client, email_membro)
     membro_headers = {"Authorization": f"Bearer {membro_token}"}
-    origem = next(column for column in board["columns"] if column["status"] == source_status)
-    destino = next(column for column in board["columns"] if column["status"] == "in_progress")
+    origem = coluna_por_status(board["columns"], source_status)
+    destino = coluna_por_status(board["columns"], "in_progress")
 
     owner_token = await login_token(board_client, f"rota-{source_status}@example.com")
     owner_headers = {"Authorization": f"Bearer {owner_token}"}
@@ -1222,8 +1215,8 @@ async def test_mover_com_responsavel_existente_mantem_no_quadro(board_client: As
     owner_headers = {"Authorization": f"Bearer {owner_token}"}
     movedor_token = await login_token(board_client, "movedor-existente@example.com")
     movedor_headers = {"Authorization": f"Bearer {movedor_token}"}
-    origem = next(column for column in board["columns"] if column["status"] == "todo")
-    destino = next(column for column in board["columns"] if column["status"] == "in_progress")
+    origem = coluna_por_status(board["columns"], "todo")
+    destino = coluna_por_status(board["columns"], "in_progress")
     created = await board_client.post(
         "/api/v1/boards/tasks",
         headers=owner_headers,
@@ -1264,8 +1257,8 @@ async def test_responsavel_explicito_no_patch_precede_o_auto_assign_na_rota(
     owner_headers = {"Authorization": f"Bearer {owner_token}"}
     movedor_token = await login_token(board_client, "movedor-explicito@example.com")
     movedor_headers = {"Authorization": f"Bearer {movedor_token}"}
-    origem = next(column for column in board["columns"] if column["status"] == "backlog")
-    destino = next(column for column in board["columns"] if column["status"] == "in_progress")
+    origem = coluna_por_status(board["columns"], "backlog")
+    destino = coluna_por_status(board["columns"], "in_progress")
     created = await board_client.post(
         "/api/v1/boards/tasks",
         headers=owner_headers,
@@ -1294,9 +1287,9 @@ async def test_responsavel_explicito_no_patch_precede_o_auto_assign_na_rota(
         headers={"Authorization": f"Bearer {responsavel_token}"},
     )
     assert notificacoes.status_code == 200
-    enums = notificacoes.json()["items"]
-    assert [item["type"] for item in enums] == ["task_assigned"]
-    assert enums[0]["actor"]["email"] == "movedor-explicito@example.com"
+    itens = notificacoes.json()["items"]
+    assert [item["type"] for item in itens] == ["task_assigned"]
+    assert itens[0]["actor"]["email"] == "movedor-explicito@example.com"
 
     movedor_notificacoes = await board_client.get("/api/v1/notificacoes", headers=movedor_headers)
     assert movedor_notificacoes.json()["items"] == []
@@ -1316,8 +1309,8 @@ async def test_viewer_nao_pode_mover_para_em_andamento(board_client: AsyncClient
     )
     viewer_token = await login_token(board_client, "viewer-bloqueado@example.com")
     viewer_headers = {"Authorization": f"Bearer {viewer_token}"}
-    origem = next(column for column in board["columns"] if column["status"] == "todo")
-    destino = next(column for column in board["columns"] if column["status"] == "in_progress")
+    origem = coluna_por_status(board["columns"], "todo")
+    destino = coluna_por_status(board["columns"], "in_progress")
     created = await board_client.post(
         "/api/v1/boards/tasks",
         headers=owner_headers,

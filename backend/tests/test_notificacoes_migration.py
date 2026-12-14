@@ -1,13 +1,10 @@
-import os
 import sqlite3
-import subprocess
-import sys
 import uuid
 from pathlib import Path
 
 import pytest
+from migration_helpers import run_alembic
 
-BACKEND_ROOT = Path(__file__).parents[1]
 REVISAO_ANTERIOR = "0024_perfil_academico"
 REVISAO_NOTIFICACOES = "0025_notificacoes"
 
@@ -15,21 +12,6 @@ DESTINATARIO = "11111111-1111-1111-1111-111111111111"
 ATOR = "22222222-2222-2222-2222-222222222222"
 QUADRO = "33333333-3333-3333-3333-333333333333"
 PUBLICACAO = "44444444-4444-4444-4444-444444444444"
-
-
-def run_alembic(database: Path, *arguments: str) -> None:
-    environment = {
-        **os.environ,
-        "DATABASE_URL": f"sqlite+aiosqlite:///{database}",
-    }
-    subprocess.run(
-        [sys.executable, "-m", "alembic", *arguments],
-        cwd=BACKEND_ROOT,
-        env=environment,
-        check=True,
-        capture_output=True,
-        text=True,
-    )
 
 
 def conectar(database: Path) -> sqlite3.Connection:

@@ -48,7 +48,6 @@
 	let newTaskColumn = $state('');
 	let newTaskTitle = $state('');
 	let newTaskDescription = $state('');
-	let newTaskAssignee = $state('');
 	let newTaskPriority = $state<Priority>('medium');
 	let draggingTaskId = $state<string | null>(null);
 	let dropTarget = $state<string | null>(null);
@@ -70,7 +69,6 @@
 		newTaskColumn = columnId;
 		newTaskTitle = '';
 		newTaskDescription = '';
-		newTaskAssignee = '';
 		newTaskPriority = 'medium';
 		isModalOpen = true;
 	}
@@ -396,15 +394,6 @@
 				<select name="priority" bind:value={newTaskPriority}>
 					{#each PRIORITY_OPTIONS as option (option.value)}
 						<option value={option.value}>{option.label}</option>
-					{/each}
-				</select>
-			</label>
-			<label class="field full">
-				<span>Responsável</span>
-				<select name="assignee_id" bind:value={newTaskAssignee}>
-					<option value="">Sem responsável</option>
-					{#each members as member (member.user_id)}
-						<option value={member.user_id}>{authorDisplayName(member)}</option>
 					{/each}
 				</select>
 			</label>
