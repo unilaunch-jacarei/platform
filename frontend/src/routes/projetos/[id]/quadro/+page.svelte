@@ -1,10 +1,15 @@
 <script lang="ts">
+  import { goto, invalidateAll } from "$app/navigation";
   import { enhance, type SubmitFunction } from "$app/forms";
   import { tick } from "svelte";
+  import { page } from "$app/state";
   import type { ActionData, PageData } from "./$types";
   import { boardProgress, type HomePriority as Priority } from "#lib/boards.ts";
-  import ProjectCard from "#lib/components/social/ProjectCard/ProjectCard.svelte";
-  import { formatCicloJornada, projectMemberLabel } from "#lib/projeto.ts";
+  import ProjetoHeader from "#lib/components/social/ProjetoHeader/ProjetoHeader.svelte";
+  import TaskDrawer, {
+    type DrawerTask
+  } from "#lib/components/social/TaskDrawer/TaskDrawer.svelte";
+  import { projectMemberLabel, roleForProjeto } from "#lib/projeto.ts";
   import { sectionTabHref } from "#lib/shell.ts";
 
   let { data, form }: { data: PageData; form: ActionData } = $props();
@@ -24,17 +29,14 @@
 
   let projeto = $derived(data.projeto);
   let columns = $derived(projeto?.columns ?? []);
-  let members = $derived(
-    (projeto?.members ?? []).filter((member) => member.role !== "viewer")
-  );
-  let currentRole = $derived(projeto?.roleFor(data.userId) ?? null);
+  let members = $derived((projeto?.members ?? []).filter((member) => member.role !== "viewer"));
+  let currentRole = $derived(projeto ? roleForProjeto(projeto, data.userId ?? null) : null);
   let canEditTasks = $derived(
     currentRole === "owner" || currentRole === "admin" || currentRole === "member"
   );
-  let progress = $derived(projeto ? boardProgress(projeto.columns) : 0);
-  let ciclo = $derived(formatCicloJornada(projeto?.state));
 
   let activeEntry = $derived(data.activeEntry ?? null);
+  let pontoForThisProjeto = $derived(activeEntry !== null && activeEntry.boardId === projeto?.id);
   let startedAtMs = $derived(
     activeEntry ? new Date(activeEntry.startedAt).getTime() : null
   );
@@ -55,7 +57,7 @@
     return Math.max(0, Math.floor((now - startedAtMs) / 1000));
   });
 
-  function formatDuration(totalSeconds: number) {
+  function formatClockDuration(totalSeconds: number) {
     return [Math.floor(totalSeconds / 3600), Math.floor((totalSeconds % 3600) / 60), totalSeconds % 60]
       .map((unit) => String(unit).padStart(2, "0"))
       .join(":");
@@ -140,11 +142,63 @@
       finishDrag();
       return;
     }
+    if (!canEditTasks) {
+      finishDrag();
+      return;
+    }
+    const currentColumn = columns.find((column) =>
+      column.tasks.some((task) => task.id === taskId)
+    );
+    if (currentColumn?.id === columnId) {
+      finishDrag();
+      return;
+    }
     moveTaskId = taskId;
     moveColumnId = columnId;
     finishDrag();
     await tick();
     moveForm?.requestSubmit();
+  }
+
+  // --- Drawer da Tarefa (nunca página própria; a Tarefa aberta vive em ?tarefa=) ---
+
+  let selectedTaskId = $derived(data.selectedTaskId ?? null);
+  let selectedTask = $derived.by<DrawerTask | null>(() => {
+    if (!projeto || !selectedTaskId) return null;
+    for (const column of projeto.columns) {
+      const task = column.tasks.find((item) => item.id === selectedTaskId);
+      if (task) {
+        return {
+          id: task.id,
+          title: task.title,
+          description: task.description,
+          columnId: column.id,
+          columnName: column.name,
+          assigneeId: task.assignee_id,
+          priority: task.priority,
+          dueDate: task.due_date
+        };
+      }
+    }
+    return null;
+  });
+
+  let drawerMembers = $derived(
+    members.map((member) => ({ userId: member.userId, label: memberLabel(member) }))
+  );
+
+  function taskHref(taskId: string | null) {
+    // A Tarefa aberta vive em `?tarefa=` na rota do Quadro (nunca página própria).
+    const base = sectionTabHref(projeto?.id ?? "", "quadro");
+    return taskId ? `${base}?tarefa=${encodeURIComponent(taskId)}` : base;
+  }
+
+  async function openTask(taskId: string) {
+    await goto(`${taskHref(taskId)}${page.url.hash}`, { reset: false });
+  }
+
+  async function closeTask() {
+    await goto(taskHref(null), { reset: false });
   }
 </script>
 
@@ -174,60 +228,29 @@
       </p>
     </section>
   {:else}
-    <header class="project-header">
-      <div class="project-title">
-        <p class="eyebrow">
-          <a href="/">Início</a> <span aria-hidden="true">/</span> Projeto
-        </p>
-        <h1>{projeto.title}</h1>
-        {#if projeto.description}
-          <p class="description">{projeto.description}</p>
-        {/if}
-      </div>
+    <ProjetoHeader projeto={projeto} active="quadro" role={currentRole} />
 
-      <nav class="section-tabs" aria-label="Seções do Projeto">
-        <a
-          href={sectionTabHref(projeto.id, "quadro")}
-          class="tab active"
-          aria-current="page"
-        >
-          Quadro
-        </a>
-        <a href={sectionTabHref(projeto.id, "metricas")} class="tab">Métricas</a>
-      </nav>
-    </header>
-
-    <section class="overview" aria-label="Resumo do Projeto">
-      <div class="overview-card">
-        <span class="kicker">Estado do Projeto</span>
-        <ProjectCard
-          title={projeto.title}
-          description={projeto.description ?? undefined}
-          status={ciclo.label}
-          statusTone={ciclo.tone}
-          {progress}
-        />
-      </div>
-
-      <div class="overview-card work-clock" class:running={activeEntry !== null}>
-        <span class="kicker">Ponto</span>
-        {#if activeEntry}
-          <span class="clock-dot" aria-hidden="true"></span>
-          <div class="clock-text">
-            <strong aria-live="polite">{formatDuration(elapsedSeconds)}</strong>
-            <span>
-              em {activeEntry.boardTitle ?? projeto.title} desde {formatClock(
-                activeEntry.startedAt
-              )}
-            </span>
-          </div>
-          <form method="POST" action="?/stop_work" use:enhance>
-            <button class="clock-action stop" type="submit">Encerrar trabalho</button>
+    <section class="work-clock" class:running={pontoForThisProjeto} aria-label="Ponto">
+      <span class="kicker">Ponto</span>
+      {#if activeEntry}
+        <span class="clock-dot" aria-hidden="true"></span>
+        <div class="clock-text">
+          <strong aria-live="polite">{formatClockDuration(elapsedSeconds)}</strong>
+          <span>
+            em {activeEntry.boardTitle ?? projeto.title} desde {formatClock(activeEntry.startedAt)}
+          </span>
+        </div>
+        <form method="POST" action="?/stop_work" use:enhance>
+          <button class="clock-action stop" type="submit">Encerrar trabalho</button>
+        </form>
+      {:else}
+        <p class="clock-idle">Nenhum Ponto aberto neste Projeto.</p>
+        {#if canEditTasks}
+          <form method="POST" action="?/start_work" use:enhance>
+            <button class="clock-action start" type="submit">Iniciar trabalho</button>
           </form>
-        {:else}
-          <p class="clock-idle">Nenhum Ponto aberto.</p>
         {/if}
-      </div>
+      {/if}
     </section>
 
     <form
@@ -280,13 +303,21 @@
               {#each column.tasks as task (task.id)}
                 <article
                   class:dragging={draggingTaskId === task.id}
+                  class:selected={selectedTaskId === task.id}
                   class="task-card"
-                  draggable="true"
+                  draggable={canEditTasks}
                   ondragstart={(event) => startDrag(event, task.id)}
                   ondragend={finishDrag}
                 >
                   <header class="task-header">
-                    <h3>{task.title}</h3>
+                    <button
+                      type="button"
+                      class="task-title"
+                      onclick={() => openTask(task.id)}
+                      aria-label={`Abrir detalhe da Tarefa ${task.title}`}
+                    >
+                      {task.title}
+                    </button>
                     {#if canEditTasks}
                       <form method="POST" action="?/delete" use:enhance class="task-delete">
                         <input type="hidden" name="task_id" value={task.id} />
@@ -401,6 +432,22 @@
   </dialog>
 {/if}
 
+{#if projeto && selectedTask}
+  <TaskDrawer
+    task={selectedTask}
+    {projeto}
+    members={drawerMembers}
+    columns={columns.map((column) => ({ id: column.id, name: column.name }))}
+    {priorityOptions}
+    {priorityLabels}
+    audit={data.audit ?? []}
+    loadingAudit={false}
+    companionTime={data.companionTime ?? null}
+    canEdit={canEditTasks}
+    onClose={closeTask}
+  />
+{/if}
+
 <style>
   .quadro-page {
     display: grid;
@@ -433,98 +480,27 @@
     border: 1px solid var(--alert-success-border);
   }
 
-  .project-header {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-end;
-    justify-content: space-between;
-    gap: 0.75rem;
-  }
-
-  .eyebrow {
-    margin: 0 0 0.2rem;
-    color: var(--text-subtle);
-    font: 700 0.66rem var(--app-font-display);
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-  }
-
-  .eyebrow a {
-    color: var(--text-muted);
-    text-decoration: none;
-  }
-
-  h1 {
-    margin: 0;
-    color: var(--text-strong);
-    font: 800 1.45rem var(--app-font-display);
-    letter-spacing: -0.03em;
-  }
-
-  .description {
-    margin: 0.2rem 0 0;
-    max-width: 34rem;
-    color: var(--text-muted);
-    font-size: 0.8rem;
-  }
-
-  .section-tabs {
-    display: inline-flex;
-    gap: 0.25rem;
-    border: 1px solid var(--border-default);
-    border-radius: 0.85rem;
-    padding: 0.2rem;
-    background: var(--surface-panel);
-  }
-
-  .tab {
-    border-radius: 0.65rem;
-    padding: 0.4rem 0.75rem;
-    color: var(--text-muted);
-    font: 700 0.76rem var(--app-font-display);
-    text-decoration: none;
-  }
-
-  .tab:hover {
-    background: var(--surface-hover);
-    color: var(--text-strong);
-  }
-
-  .tab.active {
-    background: var(--rail-active);
-    color: var(--rail-active-fg);
-  }
-
-  .overview {
+  .work-clock {
     display: grid;
-    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
-    gap: 0.75rem;
-  }
-
-  .overview-card {
-    display: grid;
-    align-content: start;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
     gap: 0.5rem;
     border: 1px solid var(--border-default);
     border-radius: var(--app-radius-lg);
-    padding: 0.85rem;
+    padding: 0.75rem 0.85rem;
     background: var(--surface-card);
   }
 
-  .kicker {
+  .work-clock .kicker {
+    grid-column: 1 / -1;
     color: var(--text-subtle);
     font: 700 0.64rem var(--app-font-display);
     letter-spacing: 0.08em;
     text-transform: uppercase;
   }
 
-  .work-clock {
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    align-items: center;
-  }
-
   .clock-idle {
-    grid-column: 1 / -1;
+    grid-column: 1 / -2;
     margin: 0;
     color: var(--text-muted);
     font-size: 0.8rem;
@@ -565,6 +541,11 @@
     padding: 0.5rem 0.8rem;
     font: 700 0.74rem var(--app-font-display);
     cursor: pointer;
+  }
+
+  .clock-action.start {
+    background: var(--brand);
+    color: var(--brand-fg);
   }
 
   .clock-action.stop {
@@ -687,7 +668,11 @@
     background: var(--kanban-card-bg);
     box-shadow: var(--kanban-card-shadow);
     cursor: grab;
-    transition: opacity 0.15s;
+    transition: opacity 0.15s, border-color 0.15s;
+  }
+
+  .task-card.selected {
+    border-color: var(--border-focus);
   }
 
   .task-card.dragging {
@@ -701,11 +686,20 @@
     gap: 0.5rem;
   }
 
-  .task-header h3 {
+  .task-title {
+    border: 0;
+    padding: 0;
     margin: 0 0 0.4rem;
+    background: transparent;
     color: var(--text-strong);
+    text-align: left;
+    cursor: pointer;
     font: 700 0.9rem var(--app-font-display);
     letter-spacing: -0.02em;
+  }
+
+  .task-title:hover {
+    text-decoration: underline;
   }
 
   .task-delete button {
@@ -921,11 +915,5 @@
   .task-form .create {
     background: var(--brand);
     color: var(--brand-fg);
-  }
-
-  @media (max-width: 900px) {
-    .overview {
-      grid-template-columns: minmax(0, 1fr);
-    }
   }
 </style>

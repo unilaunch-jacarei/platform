@@ -2,6 +2,8 @@
   import ThemeToggle from "#lib/components/atoms/ThemeToggle/ThemeToggle.svelte";
   import PresenceDot from "#lib/components/social/PresenceDot/PresenceDot.svelte";
   import { papelContaLabel, type PapelConta } from "#lib/papel-conta.ts";
+  import { derivePresence, presencaStatusLabel, type PresencaPreference } from "#lib/presenca.ts";
+  import { useLocalPresenca } from "#lib/presenca-client.svelte.ts";
 
   type MobileBarProps = {
     user: { nome: string; email: string; papelConta: PapelConta; isSuperuser: boolean };
@@ -9,14 +11,30 @@
     activeBoardId: string | null;
     activePonto: { boardId: string; boardTitle: string | null } | null;
     section: string;
+    pathname: string;
+    presenca: PresencaPreference;
   };
 
-  let { user, projetos, activeBoardId, activePonto, section }: MobileBarProps = $props();
+  let {
+    user,
+    projetos,
+    activeBoardId,
+    activePonto,
+    section,
+    pathname,
+    presenca: initialPresenca
+  }: MobileBarProps = $props();
 
   let open = $state(false);
   let displayName = $derived(user.nome || user.email);
-  let presence = $derived<"focused" | "online">(activePonto ? "focused" : "online");
-  let presenceLabel = $derived(activePonto ? "Focado no Ponto" : "Online na plataforma");
+
+  // Mesma hierarquia do rail: Ponto ativo > rota; Invisível esconde a atividade.
+  let preferencia = useLocalPresenca();
+  let derivedPresence = $derived(
+    derivePresence({ preference: preferencia, activePonto, pathname })
+  );
+  let presence = $derived(derivedPresence.state);
+  let presenceLabel = $derived(presencaStatusLabel(derivedPresence));
 
   function close() {
     open = false;
@@ -103,6 +121,35 @@
           <p class="empty">Nenhum Projeto por aqui ainda.</p>
         {/if}
       </section>
+
+      {#if activeBoardId}
+        <!-- Dentro do Projeto: as duas únicas seções (desktop usa as abas do cabeçalho). -->
+        <section aria-label="Seções do Projeto">
+          <h2>Seções do Projeto</h2>
+          <ul class="menu-links">
+            <li>
+              <a
+                href={`/projetos/${activeBoardId}/quadro`}
+                class:active={section === "quadro"}
+                aria-current={section === "quadro" ? "page" : undefined}
+                onclick={close}
+              >
+                Quadro
+              </a>
+            </li>
+            <li>
+              <a
+                href={`/projetos/${activeBoardId}/metricas`}
+                class:active={section === "metricas"}
+                aria-current={section === "metricas" ? "page" : undefined}
+                onclick={close}
+              >
+                Métricas
+              </a>
+            </li>
+          </ul>
+        </section>
+      {/if}
 
       <section aria-label="Navegar">
         <h2>Navegar</h2>

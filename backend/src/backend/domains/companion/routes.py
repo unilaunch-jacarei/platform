@@ -18,6 +18,7 @@ from backend.config import Settings, get_settings
 from backend.database import get_db
 from backend.domains.companion.manager import companion_manager
 from backend.domains.companion.schemas import (
+    BoardCompanionTimeRead,
     BoardScreenshotsRead,
     CompanionProjectRead,
     CompanionTaskRead,
@@ -201,3 +202,20 @@ async def get_screenshot_content(
             "X-Content-Type-Options": "nosniff",
         },
     )
+
+
+@screenshots_router.get(
+    "/boards/{board_id}/companion-time",
+    response_model=BoardCompanionTimeRead,
+)
+async def get_board_companion_time(
+    board_id: uuid.UUID,
+    current_user: CurrentUser,
+    session: DatabaseSession,
+) -> BoardCompanionTimeRead:
+    """Tempo do Companion por Tarefa em um Projeto (fonte rotulada, sem imagens).
+
+    Alimenta as Métricas do Projeto sem somar Ponto e Companion (ADR 0001) e
+    sem expor Evidências (ADR 0002, item 7).
+    """
+    return await companion_manager.board_companion_time(session, current_user, board_id)
