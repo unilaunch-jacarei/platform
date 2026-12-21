@@ -4,7 +4,10 @@ from typing import Self
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from backend.domains.badges.models import BadgeCriteriaType, BadgeGrantType
+from backend.domains.badges.models import BadgeCriteriaType, BadgeGrantType, BadgeRaridade
+from backend.domains.creditos.models import DEFAULT_CREDIT_REWARD_BY_RARIDADE
+
+MAX_PINNED_BADGES = 3
 
 
 def _normalize_text(value: str | None) -> str | None:
@@ -47,6 +50,8 @@ class BadgeCreate(BaseModel):
     grant_type: BadgeGrantType = Field(default=BadgeGrantType.AUTOMATIC)
     criteria_type: BadgeCriteriaType | None = None
     criteria_value: int | None = Field(default=None, ge=1)
+    raridade: BadgeRaridade = Field(default=BadgeRaridade.COMUM)
+    credit_reward: int | None = Field(default=None, ge=0)
 
     @field_validator("name", "description", "icon", "image_url", mode="before")
     @classmethod
@@ -56,6 +61,8 @@ class BadgeCreate(BaseModel):
     @model_validator(mode="after")
     def check_criteria(self) -> Self:
         validate_grant_criteria(self.grant_type, self.criteria_type, self.criteria_value)
+        if self.credit_reward is None:
+            self.credit_reward = DEFAULT_CREDIT_REWARD_BY_RARIDADE[self.raridade.value]
         return self
 
 
@@ -69,6 +76,8 @@ class BadgeUpdate(BaseModel):
     grant_type: BadgeGrantType | None = None
     criteria_type: BadgeCriteriaType | None = None
     criteria_value: int | None = Field(default=None, ge=1)
+    raridade: BadgeRaridade | None = None
+    credit_reward: int | None = Field(default=None, ge=0)
 
     @field_validator("name", "description", "icon", "image_url", mode="before")
     @classmethod
@@ -87,6 +96,8 @@ class BadgeRead(BaseModel):
     grant_type: BadgeGrantType
     criteria_type: BadgeCriteriaType | None
     criteria_value: int | None
+    raridade: BadgeRaridade
+    credit_reward: int
     created_at: datetime
     updated_at: datetime
 
@@ -120,8 +131,38 @@ class UserBadgeRead(BaseModel):
     awarded_at: datetime
     awarded_by_id: uuid.UUID | None
     justification: str | None
+    is_pinned: bool = False
     badge: BadgeRead | None = None
     user: BadgeAwardUserRead | None = None
+
+    @field_validator("awarded_at")
+    @classmethod
+    def normalize_datetime(cls, value: datetime) -> datetime:
+        if value.tzinfo is None:
+            return value.replace(tzinfo=UTC)
+        return value.astimezone(UTC)
+
+
+class PinBadgeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    is_pinned: bool
+
+
+class ComunidadeUserRead(BaseModel):
+    """Representação pública de participante para o feed de conquistas (sem e-mail)."""
+
+    id: uuid.UUID
+    nome: str
+    papel_conta: str
+
+
+class ComunidadeBadgeAwardRead(BaseModel):
+    id: uuid.UUID
+    badge: BadgeRead
+    user: ComunidadeUserRead
+    awarded_at: datetime
+    is_pinned: bool
 
     @field_validator("awarded_at")
     @classmethod
