@@ -157,6 +157,7 @@ POST   /api/v1/companion/sessions/{id}/heartbeat
 POST   /api/v1/companion/sessions/{id}/stop
 POST   /api/v1/companion/sessions/{id}/screenshots
 GET    /api/v1/boards/{id}/companion-time # Tempo do Companion por Tarefa (sem imagens; nunca somado ao Ponto)
+GET    /api/v1/ponto/boards/{id}/ponto-time  # Tempo do Ponto por Projeto (membro+; nunca somado ao Companion)
 GET    /api/v1/boards/{id}/screenshots  # Evidências para Auditoria (apenas Moderador)
 GET    /api/v1/screenshots/{id}         # Conteúdo descriptografado (apenas Moderador)
 GET    /health                          # Endpoint de verificação de integridade
