@@ -51,6 +51,14 @@
   --color-state-danger-soft: var(--state-danger-soft);
   --color-state-info: var(--state-info);
   --color-state-info-soft: var(--state-info-soft);
+  --color-rarity-comum: var(--rarity-comum);
+  --color-rarity-comum-soft: var(--rarity-comum-soft);
+  --color-rarity-rara: var(--rarity-rara);
+  --color-rarity-rara-soft: var(--rarity-rara-soft);
+  --color-rarity-epica: var(--rarity-epica);
+  --color-rarity-epica-soft: var(--rarity-epica-soft);
+  --color-rarity-lendaria: var(--rarity-lendaria);
+  --color-rarity-lendaria-soft: var(--rarity-lendaria-soft);
 
   /* Rail / topbar */
   --color-rail: var(--rail-bg);
