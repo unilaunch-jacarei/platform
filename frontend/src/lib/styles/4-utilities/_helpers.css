@@ -29,3 +29,10 @@
   pointer-events: none !important;
   user-select: none !important;
 }
+
+/* 5. Largura de leitura: páginas de leitura (Início, Oportunidades, Currículo
+   Vivo, Auditoria) ficam no mesmo eixo esquerdo da coluna central, limitadas
+   a ~48rem de linha; o Quadro e as Métricas usam a largura inteira. */
+.reading-column {
+  max-width: 48rem;
+}

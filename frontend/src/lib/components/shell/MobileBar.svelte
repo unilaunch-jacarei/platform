@@ -168,16 +168,24 @@
 </nav>
 
 <style>
+  /* Mobile-only: no desktop o rail esquerdo já cobre a navegação (ADR 0002). */
   .mobile-bar {
-    position: fixed;
-    z-index: 30;
-    right: 0;
-    bottom: 0;
-    left: 0;
-    border-top: 1px solid var(--rail-border);
-    background: var(--rail-bg);
-    color: var(--rail-fg);
-    padding-bottom: env(safe-area-inset-bottom, 0);
+    display: none;
+  }
+
+  @media (max-width: 900px) {
+    .mobile-bar {
+      display: block;
+      position: fixed;
+      z-index: 30;
+      right: 0;
+      bottom: 0;
+      left: 0;
+      border-top: 1px solid var(--rail-border);
+      background: var(--rail-bg);
+      color: var(--rail-fg);
+      padding-bottom: env(safe-area-inset-bottom, 0);
+    }
   }
 
   .primary {
@@ -259,7 +267,7 @@
 
   .menu-links a {
     display: block;
-    border-radius: 0.55rem;
+    border-radius: var(--app-radius-sm);
     padding: 0.45rem 0.5rem;
     color: var(--text-body);
     font: 600 0.78rem var(--app-font-display);
@@ -289,7 +297,7 @@
 
   .logout {
     border: 1px solid var(--border);
-    border-radius: 0.7rem;
+    border-radius: var(--app-radius-sm);
     padding: 0.45rem 0.6rem;
     background: transparent;
     color: var(--text-muted);

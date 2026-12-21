@@ -52,9 +52,11 @@
 </script>
 
 <div class="presenca {variant}" data-preference={preferencia}>
-  <PresenceDot state={presencaState} label={statusLabel} />
-  {#if presencaDerivada.visible && presencaDerivada.description}
-    <p class="activity">{presencaDerivada.description}</p>
+  {#if variant === "full"}
+    <PresenceDot state={presencaState} label={statusLabel} />
+    {#if presencaDerivada.visible && presencaDerivada.description}
+      <p class="activity">{presencaDerivada.description}</p>
+    {/if}
   {/if}
 
   <div class="options" role="radiogroup" aria-label="Estado da sua Presença">
@@ -87,6 +89,19 @@
     gap: 0.4rem;
   }
 
+  .compact .options {
+    gap: 0.25rem;
+  }
+
+  /* Compacto (rail): 3 opções em uma linha, alvo confortável de toque. */
+  .compact .option {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 2rem;
+    padding: 0.3rem 0.25rem;
+    font-size: 0.68rem;
+  }
+
   .activity,
   .hint {
     margin: 0;
@@ -112,6 +127,11 @@
     transition: background 0.15s, color 0.15s, border-color 0.15s;
   }
 
+  .option:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
+  }
+
   .option:hover {
     background: var(--surface-hover);
     color: var(--text-body);
@@ -128,6 +148,7 @@
   }
 
   .full .option {
+    min-height: 2.25rem;
     padding: 0.45rem 0.8rem;
     font-size: 0.78rem;
   }

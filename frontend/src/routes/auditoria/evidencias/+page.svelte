@@ -26,7 +26,7 @@
   />
 </svelte:head>
 
-<main class="auditoria-page" aria-labelledby="auditoria-titulo">
+<main class="auditoria-page reading-column" aria-labelledby="auditoria-titulo">
   <header class="page-header">
     <p class="eyebrow">Moderador</p>
     <h1 id="auditoria-titulo">Auditoria de Evidências</h1>
@@ -151,8 +151,8 @@
   h1 {
     margin: 0;
     color: var(--text-strong);
-    font: 800 1.45rem var(--app-font-display);
-    letter-spacing: -0.03em;
+    font: 800 1.625rem/1.2 var(--app-font-display);
+    letter-spacing: -0.025em;
   }
 
   .subtitle {

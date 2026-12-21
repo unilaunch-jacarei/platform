@@ -135,13 +135,14 @@
     padding: 1.5rem 1.75rem 2.5rem;
   }
 
+  /* Padding horizontal simétrico e alinhado à borda da coluna central. */
   .shell-right {
     position: sticky;
     top: 0;
     height: 100vh;
     box-sizing: border-box;
     overflow-y: auto;
-    padding: 1.5rem 1.1rem 1.5rem 0.25rem;
+    padding: 1.5rem 1.25rem 1.5rem 0.75rem;
   }
 
   @media (max-width: 1100px) {

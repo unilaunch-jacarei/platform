@@ -57,9 +57,10 @@
     display: inline-flex;
     align-items: center;
     gap: 0.45rem;
+    min-height: 2.25rem;
     border: 1px solid var(--border);
-    border-radius: 0.7rem;
-    padding: 0.45rem 0.6rem;
+    border-radius: var(--app-radius-sm);
+    padding: 0.45rem 0.65rem;
     background: var(--surface-card);
     color: var(--text-body);
     font: 700 0.74rem var(--app-font-display);
@@ -83,6 +84,7 @@
   }
 
   .theme-toggle.icon {
+    min-width: 2.25rem;
     padding: 0.45rem;
   }
 

@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
+  import type { HTMLAttributes } from "svelte/elements";
 
   export type ChipTone =
     | "neutral"
@@ -9,16 +10,16 @@
     | "danger"
     | "info";
 
-  type ChipProps = {
+  type ChipProps = HTMLAttributes<HTMLSpanElement> & {
     tone?: ChipTone;
     class?: string;
     children?: Snippet;
   };
 
-  let { tone = "neutral", class: className = "", children }: ChipProps = $props();
+  let { tone = "neutral", class: className = "", children, ...rest }: ChipProps = $props();
 </script>
 
-<span class="chip {tone} {className}">
+<span class="chip {tone} {className}" {...rest}>
   {@render children?.()}
 </span>
 

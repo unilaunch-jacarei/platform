@@ -1,8 +1,6 @@
 <script lang="ts">
   import Avatar from "#lib/components/social/Avatar/Avatar.svelte";
-  import PresenceDot from "#lib/components/social/PresenceDot/PresenceDot.svelte";
   import {
-    ATIVOS_NEUTROS_NOTA,
     buildAtivosAgora,
     type AtivoAgora
   } from "#lib/ativos.ts";
@@ -25,28 +23,26 @@
     <h2>Ativos agora</h2>
   </header>
 
-  <div class="neutral">
-    <PresenceDot state="offline" label="Presença de terceiros em breve" />
-    <p>{ATIVOS_NEUTROS_NOTA}</p>
-  </div>
-
   {#if ativos.length > 0}
     <section class="group" aria-label="Conexões">
       <h3>Conexões</h3>
       <ul>
         {#each ativos as ativo (ativo.id)}
-          <li class="contato">
+          <li class="contato" title={ativo.statusLabel}>
             <Avatar name={ativo.label} size="sm" presence={ativo.state} />
             <span class="contato-name">{ativo.label}</span>
-            <PresenceDot state={ativo.state} label={ativo.statusLabel} />
           </li>
         {/each}
       </ul>
     </section>
+    <!-- Aviso único: substitui o rótulo repetido em cada Conexão. -->
+    <p class="neutral-note">Presença de terceiros em breve — por ora, estados neutros.</p>
   {:else}
-    <p class="empty">
-      Você ainda não tem Conexões. Siga colegas de Projeto para acompanhá-los aqui.
-    </p>
+    <div class="neutral">
+      <p>
+        Você ainda não tem Conexões. Siga colegas de Projeto para acompanhá-los aqui.
+      </p>
+    </div>
   {/if}
 </aside>
 
@@ -67,14 +63,14 @@
   h2 {
     margin: 0.2rem 0 0;
     color: var(--text-strong);
-    font: 800 0.95rem var(--app-font-display);
+    font: 700 0.95rem var(--app-font-display);
     letter-spacing: -0.02em;
   }
 
   .neutral {
     display: grid;
     gap: 0.5rem;
-    border: 1px dashed var(--border-default);
+    border: 1px solid var(--border-default);
     border-radius: var(--app-radius-md);
     padding: 0.75rem;
     background: var(--surface-soft);
@@ -95,14 +91,14 @@
   h3 {
     margin: 0;
     color: var(--text-subtle);
-    font: 700 0.66rem var(--app-font-display);
-    letter-spacing: 0.06em;
+    font: 700 0.64rem var(--app-font-display);
+    letter-spacing: 0.08em;
     text-transform: uppercase;
   }
 
   ul {
     display: grid;
-    gap: 0.45rem;
+    gap: 0.35rem;
     margin: 0;
     padding: 0;
     list-style: none;
@@ -111,9 +107,10 @@
   li {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
+    gap: 0.55rem;
+    min-width: 0;
     color: var(--text-body);
-    font-size: 0.78rem;
+    font-size: 0.8rem;
   }
 
   .contato-name {
@@ -124,9 +121,10 @@
     white-space: nowrap;
   }
 
-  .empty {
+  .neutral-note {
     margin: 0;
     color: var(--text-subtle);
-    font-size: 0.72rem;
+    font-size: 0.7rem;
+    line-height: 1.45;
   }
 </style>

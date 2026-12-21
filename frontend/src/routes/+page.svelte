@@ -22,6 +22,11 @@
     return item.boardId ? `/projetos/${item.boardId}` : null;
   }
 
+  /** Rótulo específico do destino: a Tarefa quando houver, senão o Projeto. */
+  function targetLinkLabel(item: ActivityItem) {
+    return item.taskTitle ? 'Abrir Tarefa' : 'Abrir Projeto';
+  }
+
   function actionLabel(item: ActivityItem) {
     if (item.source === 'companion' && item.durationSeconds !== null) {
       return `trabalhou por ${formatDuration(item.durationSeconds)} na Tarefa`;
@@ -38,7 +43,7 @@
   <meta name="description" content="Feed de Atividade dos seus Projetos na UniLaunch." />
 </svelte:head>
 
-<main class="feed-page">
+<main class="feed-page reading-column">
   <header class="feed-header">
     <p class="eyebrow">Sinais reais dos seus Projetos</p>
     <h1>Atividade</h1>
@@ -70,23 +75,16 @@
     <section class="feed" aria-label="Feed de Atividade">
       {#each items as item (item.id)}
         {@const href = targetHref(item)}
-        <div class="feed-item">
-          <ActivityCard
-            actor={item.actorName}
-            action={actionLabel(item)}
-            target={targetLabel(item)}
-            source={item.sourceLabel}
-            sourceTone={item.sourceTone}
-            time={timeLabel(item)}
-          />
-          {#if href}
-            <a class="entity-link" href={href} aria-label={`Abrir ${targetLabel(item)}`}>
-              Abrir {item.source === 'ponto' ? 'Projeto' : 'entidade'}
-            </a>
-          {:else}
-            <span class="entity-target">{targetLabel(item)}</span>
-          {/if}
-        </div>
+        <ActivityCard
+          actor={item.actorName}
+          action={actionLabel(item)}
+          target={targetLabel(item)}
+          source={item.sourceLabel}
+          sourceTone={item.sourceTone}
+          time={timeLabel(item)}
+          {href}
+          hrefLabel={targetLinkLabel(item)}
+        />
       {/each}
     </section>
   {/if}
@@ -115,8 +113,8 @@
   h1 {
     margin: 0;
     color: var(--text-strong);
-    font: 800 1.45rem var(--app-font-display);
-    letter-spacing: -0.03em;
+    font: 800 1.625rem/1.2 var(--app-font-display);
+    letter-spacing: -0.025em;
   }
 
   .subtitle {
@@ -130,27 +128,6 @@
   .feed {
     display: grid;
     gap: 0.6rem;
-  }
-
-  .feed-item {
-    display: grid;
-    gap: 0.35rem;
-  }
-
-  .entity-link {
-    justify-self: start;
-    color: var(--brand-strong);
-    font: 700 0.72rem var(--app-font-display);
-    text-decoration: none;
-  }
-
-  .entity-link:hover {
-    text-decoration: underline;
-  }
-
-  .entity-target {
-    color: var(--text-subtle);
-    font-size: 0.72rem;
   }
 
   .empty-state {

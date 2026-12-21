@@ -381,9 +381,10 @@
   }
 
   .close {
+    min-height: 2.25rem;
     border: 1px solid var(--border);
-    border-radius: 0.6rem;
-    padding: 0.3rem 0.6rem;
+    border-radius: var(--app-radius-sm);
+    padding: 0.3rem 0.7rem;
     background: transparent;
     color: var(--text-muted);
     cursor: pointer;
@@ -460,7 +461,7 @@
     width: 100%;
     box-sizing: border-box;
     border: 1px solid var(--kanban-field-border);
-    border-radius: 0.6rem;
+    border-radius: var(--app-radius-sm);
     padding: 0.45rem 0.6rem;
     background: var(--kanban-select-bg);
     color: var(--kanban-select-fg);
@@ -479,7 +480,7 @@
 
   .danger {
     border: 1px solid var(--alert-danger-border);
-    border-radius: 0.7rem;
+    border-radius: var(--app-radius-sm);
     padding: 0.45rem 0.75rem;
     background: var(--alert-danger-bg);
     color: var(--alert-danger-fg);
@@ -531,7 +532,7 @@
     display: grid;
     gap: 0.1rem;
     border: 1px solid var(--border-subtle);
-    border-radius: 0.7rem;
+    border-radius: var(--app-radius-sm);
     padding: 0.5rem 0.6rem;
     background: var(--surface-soft);
   }
@@ -582,7 +583,8 @@
 
   .primary,
   .ghost {
-    border-radius: 0.8rem;
+    min-height: 2.5rem;
+    border-radius: var(--app-radius-sm);
     padding: 0.5rem 0.85rem;
     cursor: pointer;
     font: 700 0.78rem var(--app-font-display);
@@ -601,8 +603,17 @@
   }
 
   .ghost.small {
-    padding: 0.35rem 0.6rem;
+    min-height: 2rem;
+    padding: 0.35rem 0.65rem;
     font-size: 0.72rem;
+  }
+
+  .primary:focus-visible,
+  .ghost:focus-visible,
+  .close:focus-visible,
+  .danger:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
   }
 
   .hidden-form {
@@ -617,7 +628,7 @@
       max-height: 88dvh;
       border-left: 0;
       border-top: 1px solid var(--modal-border);
-      border-radius: 1.1rem 1.1rem 0 0;
+      border-radius: var(--app-radius-xl) var(--app-radius-xl) 0 0;
     }
   }
 </style>

@@ -26,26 +26,26 @@
 	<meta name="description" content="Seu Currículo Vivo na UniLaunch." />
 </svelte:head>
 
-<main class="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-8">
-	<header class="flex flex-col gap-1">
+<main class="perfil-page reading-column">
+	<header class="perfil-header">
 		<Typography variant="kicker">Currículo Vivo</Typography>
-		<Typography variant="h1">{data.usuario?.nome || 'Participante'}</Typography>
+		<h1 class="perfil-title">{data.usuario?.nome || 'Participante'}</h1>
 	</header>
 
 	{#if data.unavailable}
-		<Card class="max-w-none">
+		<Card class="perfil-card max-w-none">
 			<Typography variant="subtitle">Não foi possível carregar</Typography>
 			<Typography variant="caption">
 				O serviço está indisponível no momento. Tente novamente em instantes.
 			</Typography>
 		</Card>
 	{:else if !data.usuario}
-		<Card class="max-w-none">
+		<Card class="perfil-card max-w-none">
 			<Typography variant="subtitle">Dados indisponíveis</Typography>
 			<Typography variant="caption">Não foi possível carregar seu Currículo Vivo.</Typography>
 		</Card>
 	{:else}
-		<Card class="max-w-none">
+		<Card class="perfil-card max-w-none">
 			<div class="flex flex-col gap-4">
 				<div class="flex flex-col gap-1">
 					<Typography variant="caption">Papel de conta</Typography>
@@ -75,7 +75,7 @@
 			</div>
 		</Card>
 
-		<Card class="max-w-none">
+		<Card class="perfil-card max-w-none">
 			<div class="flex flex-col gap-4">
 				<div class="flex flex-col gap-1">
 					<Typography variant="caption">Conexões</Typography>
@@ -141,6 +141,26 @@
 </main>
 
 <style>
+	.perfil-page {
+		display: flex;
+		flex-direction: column;
+		gap: 1.5rem;
+	}
+
+	.perfil-header {
+		display: flex;
+		flex-direction: column;
+		gap: 0.25rem;
+	}
+
+	/* Mesma escala de título de página das demais rotas do shell. */
+	.perfil-title {
+		margin: 0;
+		color: var(--text-strong);
+		font: 800 1.625rem/1.2 var(--app-font-display);
+		letter-spacing: -0.025em;
+	}
+
 	.conexao-item {
 		display: flex;
 		align-items: center;
@@ -171,6 +191,11 @@
 	.conexao-count {
 		color: var(--text-subtle);
 		font-weight: 500;
+	}
+
+	.perfil-page :global(.perfil-card) {
+		border-radius: var(--app-radius-lg);
+		padding: 1.25rem;
 	}
 
 	.conexao-feedback {

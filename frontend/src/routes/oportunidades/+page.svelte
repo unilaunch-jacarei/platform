@@ -38,7 +38,7 @@
   <meta name="description" content="Vagas em Contratação nos Projetos da UniLaunch." />
 </svelte:head>
 
-<main class="oportunidades-page">
+<main class="oportunidades-page reading-column">
   <header class="page-header">
     <p class="eyebrow">Vitrine de Vagas</p>
     <h1>Oportunidades</h1>
@@ -196,8 +196,8 @@
   h1 {
     margin: 0;
     color: var(--text-strong);
-    font: 800 1.45rem var(--app-font-display);
-    letter-spacing: -0.03em;
+    font: 800 1.625rem/1.2 var(--app-font-display);
+    letter-spacing: -0.025em;
   }
 
   .subtitle {
@@ -250,8 +250,8 @@
     display: grid;
     gap: 0.65rem;
     border: 1px solid var(--border-default);
-    border-radius: var(--app-radius-lg);
-    padding: 0.9rem;
+    border-radius: var(--app-radius-md);
+    padding: 1rem;
     background: var(--surface-card);
   }
 
@@ -400,6 +400,7 @@
     gap: 0.35rem;
     border: 1px solid transparent;
     border-radius: var(--app-radius-sm);
+    min-height: 2.25rem;
     padding: 0.45rem 0.75rem;
     font: 700 0.74rem var(--app-font-display);
     text-decoration: none;

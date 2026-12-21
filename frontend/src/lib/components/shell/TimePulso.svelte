@@ -74,10 +74,9 @@
     <div class="pulse-track" aria-hidden="true">
       <i style={`width: ${projeto.progress}%`}></i>
     </div>
-    <div class="presence-neutral">
+    <p class="presence-neutral">
       <PresenceDot state="offline" label="Presença de terceiros em breve" />
-      <span>Atividade ao vivo do time em breve</span>
-    </div>
+    </p>
   </section>
 </aside>
 
@@ -98,7 +97,7 @@
   h2 {
     margin: 0.2rem 0 0;
     color: var(--text-strong);
-    font: 800 0.95rem var(--app-font-display);
+    font: 700 0.95rem var(--app-font-display);
     letter-spacing: -0.02em;
   }
 
@@ -139,8 +138,8 @@
   h3 {
     margin: 0;
     color: var(--text-subtle);
-    font: 700 0.66rem var(--app-font-display);
-    letter-spacing: 0.06em;
+    font: 700 0.64rem var(--app-font-display);
+    letter-spacing: 0.08em;
     text-transform: uppercase;
   }
 
@@ -182,9 +181,7 @@
   }
 
   .presence-neutral {
-    display: flex;
-    align-items: center;
-    gap: 0.45rem;
+    margin: 0;
     color: var(--text-subtle);
     font-size: 0.7rem;
   }

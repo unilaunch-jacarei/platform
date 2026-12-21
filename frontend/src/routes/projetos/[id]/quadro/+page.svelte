@@ -267,9 +267,11 @@
     </form>
 
     <section class="board-scroll" aria-label="Quadro">
+      <!-- Até 4 colunas cabem na largura da coluna central; acima disso o board rola. -->
       <div
         class="board"
-        style={`grid-template-columns: repeat(${Math.max(columns.length, 1)}, minmax(15rem, 1fr));`}
+        class:board-auto={columns.length > 0 && columns.length <= 4}
+        style={`grid-template-columns: repeat(${Math.max(columns.length, 1)}, minmax(${columns.length > 0 && columns.length <= 4 ? '0' : '15rem'}, 1fr));`}
       >
         {#each columns as column (column.id)}
           <section
@@ -454,7 +456,7 @@
   .quadro-page {
     display: grid;
     align-content: start;
-    gap: 1.1rem;
+    gap: 1.25rem;
     min-width: 0;
   }
 
@@ -538,9 +540,10 @@
   }
 
   .clock-action {
+    min-height: 2.5rem;
     border: 1px solid transparent;
-    border-radius: 0.8rem;
-    padding: 0.5rem 0.8rem;
+    border-radius: var(--app-radius-sm);
+    padding: 0.5rem 0.85rem;
     font: 700 0.74rem var(--app-font-display);
     cursor: pointer;
   }
@@ -566,21 +569,33 @@
     }
   }
 
+  /* O Kanban rola dentro da coluna central sem estourar a página. */
   .board-scroll {
+    min-width: 0;
+    max-width: 100%;
     overflow-x: auto;
     padding-bottom: 0.5rem;
+    overscroll-behavior-x: contain;
   }
 
   .board {
     display: grid;
     gap: 1rem;
     align-items: start;
+    width: max-content;
+    min-width: 100%;
+  }
+
+  /* Com comportamento automático, 4 colunas cabem em ~904px. */
+  .board-auto {
+    width: auto;
+    min-width: 0;
   }
 
   .board-column {
     min-height: 36rem;
     border: 1px solid var(--kanban-col-border);
-    border-radius: 1.1rem;
+    border-radius: var(--app-radius-lg);
     background: var(--kanban-col-bg);
     transition: border-color 0.18s, background 0.18s;
   }
@@ -599,44 +614,43 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 0.7rem 0.8rem 0.4rem;
+    padding: 0.75rem 0.75rem 0.5rem 0.9rem;
   }
 
   .heading-name {
     display: flex;
     align-items: center;
-    gap: 0.55rem;
+    gap: 0.5rem;
+    min-width: 0;
   }
 
   .heading-name i {
-    width: 0.6rem;
-    height: 0.6rem;
+    width: 0.5rem;
+    height: 0.5rem;
+    flex: 0 0 auto;
     border-radius: 50%;
     background: var(--kanban-dot-default);
   }
 
+  /* Título da coluna discreto: abaixo do h1 da página. */
   .heading-name h2 {
     margin: 0;
     color: var(--text-strong);
-    font: 800 0.95rem var(--app-font-display);
-    letter-spacing: -0.02em;
+    font: 700 0.82rem/1.3 var(--app-font-display);
+    letter-spacing: -0.01em;
   }
 
   .heading-name span {
-    display: grid;
-    width: 1.45rem;
-    height: 1.45rem;
-    place-items: center;
-    border-radius: 50%;
-    background: var(--kanban-add-bg);
-    color: var(--text-muted);
-    font-size: 0.7rem;
+    color: var(--text-subtle);
+    font: 600 0.72rem var(--app-font-display);
+    line-height: 1;
   }
 
   .add-card {
     display: grid;
-    width: 1.9rem;
-    height: 1.9rem;
+    width: 2.25rem;
+    height: 2.25rem;
+    flex: 0 0 auto;
     place-items: center;
     border: 0;
     border-radius: 50%;
@@ -644,7 +658,7 @@
     background: transparent;
     color: var(--kanban-icon-fg);
     cursor: pointer;
-    font-size: 1.25rem;
+    font-size: 1.2rem;
     line-height: 1;
   }
 
@@ -653,10 +667,15 @@
     color: var(--kanban-add-hover-fg);
   }
 
+  .add-card:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
+  }
+
   .column-body {
     display: grid;
     gap: 0.6rem;
-    padding: 0.6rem;
+    padding: 0.25rem 0.75rem 0.75rem;
   }
 
   .task-card {
@@ -664,9 +683,9 @@
     min-height: 5.5rem;
     box-sizing: border-box;
     flex-direction: column;
-    padding: 0.95rem;
+    padding: 0.85rem;
     border: 1px solid var(--kanban-card-border);
-    border-radius: 1rem;
+    border-radius: var(--app-radius-md);
     background: var(--kanban-card-bg);
     box-shadow: var(--kanban-card-shadow);
     cursor: grab;
@@ -705,8 +724,10 @@
   }
 
   .task-delete button {
+    min-height: 1.75rem;
     border: 0;
-    padding: 0;
+    border-radius: var(--app-radius-sm);
+    padding: 0 0.35rem;
     background: transparent;
     color: var(--kanban-icon-fg);
     cursor: pointer;
@@ -730,8 +751,9 @@
 
   .task-assignee select {
     width: 100%;
+    min-height: 2.25rem;
     border: 1px solid var(--kanban-select-border);
-    border-radius: 0.6rem;
+    border-radius: var(--app-radius-sm);
     padding: 0.35rem 0.5rem;
     background: var(--kanban-select-bg);
     color: var(--kanban-select-fg);
@@ -822,7 +844,7 @@
     overflow-y: auto;
     transform: translate(-50%, -50%);
     border: 1px solid var(--modal-border);
-    border-radius: 1.15rem;
+    border-radius: var(--app-radius-xl);
     padding: 1.6rem;
     background: var(--modal-bg);
     color: var(--foreground);
@@ -838,14 +860,15 @@
 
   .task-modal h2 {
     margin: 0;
-    font: 800 1.15rem var(--app-font-display);
-    letter-spacing: -0.03em;
+    font: 700 1.15rem var(--app-font-display);
+    letter-spacing: -0.02em;
   }
 
   .task-modal header button.modal-close {
+    min-height: 2.25rem;
     border: 1px solid var(--border);
-    border-radius: 0.6rem;
-    padding: 0.35rem 0.6rem;
+    border-radius: var(--app-radius-sm);
+    padding: 0.35rem 0.7rem;
     background: transparent;
     color: var(--text-muted);
     font: 700 0.72rem var(--app-font-display);
@@ -874,7 +897,7 @@
     width: 100%;
     box-sizing: border-box;
     border: 1px solid var(--kanban-field-border);
-    border-radius: var(--kanban-input-radius);
+    border-radius: var(--app-radius-sm);
     padding: 0.65rem 0.85rem;
     background: var(--kanban-field-bg);
     color: var(--foreground);
@@ -898,8 +921,9 @@
   }
 
   .task-form footer button {
+    min-height: 2.5rem;
     border: 0;
-    border-radius: 0.9rem;
+    border-radius: var(--app-radius-sm);
     padding: 0.62rem 1rem;
     cursor: pointer;
     font: 700 0.82rem var(--app-font-display);

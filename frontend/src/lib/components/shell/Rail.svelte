@@ -87,7 +87,7 @@
               aria-current={activeBoardId === projeto.id ? "page" : undefined}
             >
               <span class="dot" aria-hidden="true"></span>
-              <span class="project-name">{projeto.title}</span>
+              <span class="project-name" title={projeto.title}>{projeto.title}</span>
             </a>
           </li>
         {/each}
@@ -116,8 +116,8 @@
     min-height: 0;
     box-sizing: border-box;
     flex-direction: column;
-    gap: 1rem;
-    padding: 0.95rem 0.8rem 0.9rem;
+    gap: 1.25rem;
+    padding: 1rem 0.85rem 0.9rem;
     border-right: 1px solid var(--rail-border);
     background: var(--rail-bg);
     color: var(--rail-fg);
@@ -144,7 +144,7 @@
     width: 1.7rem;
     height: 1.7rem;
     place-items: center;
-    border-radius: 0.55rem;
+    border-radius: var(--app-radius-sm);
     background: var(--brand);
     color: var(--brand-fg);
     font-size: 0.82rem;
@@ -152,11 +152,11 @@
 
   .rail-nav {
     display: grid;
-    gap: 0.35rem;
+    gap: 0.5rem;
   }
 
   .nav-heading {
-    padding: 0 0.45rem;
+    padding: 0 0.55rem;
     color: var(--rail-fg-muted);
     font: 700 0.64rem var(--app-font-display);
     letter-spacing: 0.08em;
@@ -165,20 +165,23 @@
 
   .rail-nav ul {
     display: grid;
-    gap: 0.15rem;
+    gap: 0.2rem;
     margin: 0;
     padding: 0;
     list-style: none;
   }
 
+  /* Alvos de clique confortáveis: altura mínima de 2.5rem (40px). */
   .rail-nav a {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
-    border-radius: 0.6rem;
-    padding: 0.5rem 0.55rem;
+    gap: 0.55rem;
+    min-height: 2.5rem;
+    box-sizing: border-box;
+    border-radius: var(--app-radius-sm);
+    padding: 0.45rem 0.6rem;
     color: var(--rail-fg);
-    font: 600 0.78rem var(--app-font-display);
+    font: 600 0.84rem/1.3 var(--app-font-display);
     text-decoration: none;
     transition: background 0.15s, color 0.15s;
   }
@@ -197,10 +200,14 @@
     min-height: 0;
   }
 
+  /* Nome do Projeto pode quebrar em até 2 linhas; o ativo já não trunca. */
   .project-name {
+    display: -webkit-box;
     overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    line-height: 1.3;
   }
 
   .dot {
@@ -232,9 +239,11 @@
   }
 
   .logout {
+    min-height: 2.25rem;
+    min-width: 2.25rem;
     border: 1px solid var(--border);
-    border-radius: 0.7rem;
-    padding: 0.45rem 0.6rem;
+    border-radius: var(--app-radius-sm);
+    padding: 0.45rem 0.65rem;
     background: transparent;
     color: var(--text-muted);
     font: 700 0.74rem var(--app-font-display);

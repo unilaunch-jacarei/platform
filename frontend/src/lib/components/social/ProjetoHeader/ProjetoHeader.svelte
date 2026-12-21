@@ -32,8 +32,13 @@
     </p>
     <div class="title-row">
       <h1>{projeto.title}</h1>
-      <Chip tone={ciclo.tone} class="estado">
-        Estado do Projeto: {ciclo.label}
+      <Chip
+        tone={ciclo.tone}
+        class="estado"
+        aria-label={`Estado do Projeto: ${ciclo.label}`}
+        title={`Estado do Projeto: ${ciclo.label}`}
+      >
+        {ciclo.label}
       </Chip>
     </div>
     {#if projeto.description}
@@ -101,14 +106,14 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.55rem;
+    gap: 0.6rem;
   }
 
   h1 {
     margin: 0;
     color: var(--text-strong);
-    font: 800 1.45rem var(--app-font-display);
-    letter-spacing: -0.03em;
+    font: 800 1.625rem/1.2 var(--app-font-display);
+    letter-spacing: -0.025em;
   }
 
   .description {
@@ -160,13 +165,16 @@
     display: inline-flex;
     gap: 0.25rem;
     border: 1px solid var(--border-default);
-    border-radius: 0.85rem;
+    border-radius: var(--app-radius-md);
     padding: 0.2rem;
     background: var(--surface-panel);
   }
 
   .tab {
-    border-radius: 0.65rem;
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.25rem;
+    border-radius: var(--app-radius-sm);
     padding: 0.4rem 0.75rem;
     color: var(--text-muted);
     font: 700 0.76rem var(--app-font-display);
