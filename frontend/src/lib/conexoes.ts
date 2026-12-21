@@ -79,3 +79,82 @@ export function parseConexaoEstado(payload: unknown): ConexaoEstado | null {
 export function conexaoBotaoLabel(seguindo: boolean): string {
 	return seguindo ? 'Deixar de seguir' : 'Seguir';
 }
+
+
+/** Nome exibido de um participante em Conexões: nome → e-mail. */
+export function conexaoLabel(usuario: ConexaoUsuario): string {
+	return usuario.nome?.trim() || usuario.email;
+}
+
+export type ConexaoSecaoKey = 'seguindo' | 'seguidores' | 'colegas';
+
+export type ConexaoItem = {
+	id: string;
+	label: string;
+	/** Já sigo esta pessoa (botão "Deixar de seguir"). */
+	seguindo: boolean;
+	/** Esta pessoa me segue (assimétrico: não há aprovação nem botão de aceitar). */
+	meSegue: boolean;
+	/** Colega de Projeto (conexão natural, derivada dos membros). */
+	colega: boolean;
+};
+
+export type ConexaoSecao = {
+	key: ConexaoSecaoKey;
+	label: string;
+	usuarios: ConexaoItem[];
+};
+
+export type ConexaoVinculo = {
+	seguindo: boolean;
+	meSegue: boolean;
+	colega: boolean;
+};
+
+/** Vínculo entre o usuário atual e um Membro do Projeto (chave: userId no shell). */
+export type VinculoMembro = ConexaoVinculo;
+
+export const CONEXAO_SECOES_LABEL: Record<ConexaoSecaoKey, string> = {
+	seguindo: 'Seguindo',
+	seguidores: 'Seguidores',
+	colegas: 'Colegas de Projeto'
+};
+
+function vinculoDoResumo(resumo: ConexoesResumo, usuarioId: string): ConexaoVinculo {
+	const tem = (lista: ConexaoUsuario[]) => lista.some((usuario) => usuario.id === usuarioId);
+	return {
+		seguindo: tem(resumo.seguindo),
+		meSegue: tem(resumo.seguidores),
+		colega: tem(resumo.colegas)
+	};
+}
+
+/** Estado do vínculo entre eu e um participante, a partir do resumo de Conexões. */
+export function conexaoEstadoDoResumo(
+	resumo: ConexoesResumo | null,
+	usuarioId: string
+): ConexaoVinculo {
+	if (!resumo) return { seguindo: false, meSegue: false, colega: false };
+	return vinculoDoResumo(resumo, usuarioId);
+}
+
+/**
+ * Lista de Conexões do Currículo Vivo: seguindo, seguidores e colegas de
+ * Projeto, cada um com o estado de seguir (sem aprovação, sem "aceitar").
+ */
+export function buildConexoesSeccoes(resumo: ConexoesResumo): ConexaoSecao[] {
+	const secoes: { key: ConexaoSecaoKey; lista: ConexaoUsuario[] }[] = [
+		{ key: 'seguindo', lista: resumo.seguindo },
+		{ key: 'seguidores', lista: resumo.seguidores },
+		{ key: 'colegas', lista: resumo.colegas }
+	];
+	return secoes.map(({ key, lista }) => ({
+		key,
+		label: CONEXAO_SECOES_LABEL[key],
+		usuarios: lista.map((usuario) => ({
+			id: usuario.id,
+			label: conexaoLabel(usuario),
+			...vinculoDoResumo(resumo, usuario.id)
+		}))
+	}));
+}

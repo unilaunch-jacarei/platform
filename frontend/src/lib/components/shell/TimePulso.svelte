@@ -2,13 +2,23 @@
   import Avatar from "#lib/components/social/Avatar/Avatar.svelte";
   import Chip from "#lib/components/social/Chip/Chip.svelte";
   import PresenceDot from "#lib/components/social/PresenceDot/PresenceDot.svelte";
+  import SeguirConexao from "#lib/components/social/SeguirConexao/SeguirConexao.svelte";
   import type { ProjetoResumo } from "#lib/projeto.ts";
+  import type { VinculoMembro } from "#lib/conexoes.ts";
 
   type TimePulsoProps = {
     projeto: ProjetoResumo;
+    /** Estado de vínculo por Membro do Projeto (chave: userId), vindo do layout. */
+    vinculos: Record<string, VinculoMembro>;
+    /** Usuário atual: não há botão de seguir a si mesmo. */
+    currentUserId: string | null;
   };
 
-  let { projeto }: TimePulsoProps = $props();
+  let { projeto, vinculos, currentUserId }: TimePulsoProps = $props();
+  // Estado de vínculo (seguindo / me segue / colega) de cada Membro do Projeto.
+  function seguindo(userId: string): boolean {
+    return vinculos[userId]?.seguindo === true;
+  }
 </script>
 
 <aside class="time-pulso" aria-label="Time do projeto e pulso">
@@ -30,6 +40,14 @@
                 ? "Gerente"
                 : "Desenvolvedor"}
           </Chip>
+          {#if member.userId && member.userId !== currentUserId}
+            <SeguirConexao
+              usuarioId={member.userId}
+              seguindo={seguindo(member.userId)}
+              nome={member.label}
+              size="sm"
+            />
+          {/if}
         </li>
       {/each}
     </ul>
@@ -101,6 +119,7 @@
 
   .member-name {
     flex: 1 1 auto;
+    min-width: 0;
     overflow: hidden;
     color: var(--text-body);
     font-size: 0.78rem;

@@ -136,16 +136,23 @@ class ContratacaoManager:
         result = await session.scalars(stmt)
         return list(result)
 
-    async def create_vaga(
-        self, session: AsyncSession, board_id: uuid.UUID, data: VagaCreate
-    ) -> Vaga:
+    async def _require_projeto_em_contratacao(
+        self, session: AsyncSession, board_id: uuid.UUID
+    ) -> Board:
+        """Exige um Projeto em Contratação: Vagas e Candidaturas só avançam nessa fase."""
         board = await session.scalar(select(Board).where(Board.id == board_id))
         if board is None:
             raise NotFoundError("Board não encontrado")
         if board.estado != EstadoProjeto.CONTRATANDO:
             raise BadRequestError(
-                "Só é possível publicar Vagas em um Projeto que está em Contratação"
+                "Só é possível gerenciar Vagas e Candidaturas em um Projeto que está em Contratação"
             )
+        return board
+
+    async def create_vaga(
+        self, session: AsyncSession, board_id: uuid.UUID, data: VagaCreate
+    ) -> Vaga:
+        await self._require_projeto_em_contratacao(session, board_id)
 
         vaga = Vaga(
             board_id=board_id,
@@ -169,6 +176,7 @@ class ContratacaoManager:
         self, session: AsyncSession, vaga_id: uuid.UUID, data: VagaUpdate
     ) -> Vaga:
         vaga = await self._get_vaga(session, vaga_id)
+        await self._require_projeto_em_contratacao(session, vaga.board_id)
         update_data = data.model_dump(exclude_unset=True)
         for key, value in update_data.items():
             setattr(vaga, key, value)
@@ -312,9 +320,7 @@ class ContratacaoManager:
         """
         candidatura = await self._get_candidatura(session, candidatura_id)
         vaga = await self._get_vaga(session, candidatura.vaga_id)
-        board = await session.scalar(select(Board).where(Board.id == vaga.board_id))
-        if board is None:
-            raise NotFoundError("Board não encontrado")
+        board = await self._require_projeto_em_contratacao(session, vaga.board_id)
 
         existente = await session.scalar(
             select(BoardMember).where(

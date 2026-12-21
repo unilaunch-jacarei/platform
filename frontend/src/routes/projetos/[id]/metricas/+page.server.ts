@@ -1,12 +1,15 @@
 import { fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { backendFetch } from '#lib/server/backend.ts';
+import { backendError, UUID_PATTERN } from '#lib/server/errors.ts';
 import { parseProjetoResumo, type ProjetoResumo } from '#lib/projeto.ts';
 import {
 	parseBoardCompanionTime,
+	parseBoardPontoTime,
 	parseCandidaturas,
 	parseCandidates,
 	type BoardCompanionTime,
+	type BoardPontoTime,
 	type Candidato,
 	type Candidatura
 } from '#lib/metricas.ts';
@@ -17,14 +20,21 @@ import {
 	type Vaga
 } from '#lib/vagas.ts';
 
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const HORA_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
 const CONSTRAINT_TIPOS = ['dedicacao_exclusiva_horas_dia', 'horario_fixo', 'outra'] as const;
+
+/** Mensagens genéricas da Contratação (quando o backend não manda uma própria). */
+const CONTRATACAO_OVERRIDES = {
+	401: 'Você não tem permissão para gerenciar a Contratação deste Projeto.',
+	403: 'Você não tem permissão para gerenciar a Contratação deste Projeto.',
+	404: 'Este registro não existe mais.'
+};
 
 function emptyData(userId: string, notFound: boolean, unavailable: boolean) {
 	return {
 		projeto: null as ProjetoResumo | null,
 		companionTime: null as BoardCompanionTime | null,
+		pontoTime: null as BoardPontoTime | null,
 		candidaturas: [] as Candidatura[],
 		candidatos: [] as Candidato[],
 		candidaturasAvailable: false,
@@ -45,19 +55,23 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 	}
 
 	try {
-		const [boardResponse, companionResponse, candidaturasResponse, candidatosResponse] =
-			await Promise.all([
-				backendFetch(`/api/v1/boards/${params.id}`, locals.token),
-				backendFetch(`/api/v1/boards/${params.id}/companion-time`, locals.token).catch(
-					() => null
-				),
-				backendFetch(`/api/v1/contratacao/boards/${params.id}/candidaturas`, locals.token).catch(
-					() => null
-				),
-				backendFetch(`/api/v1/contratacao/boards/${params.id}/candidatos`, locals.token).catch(
-					() => null
-				)
-			]);
+		const [
+			boardResponse,
+			companionResponse,
+			pontoResponse,
+			candidaturasResponse,
+			candidatosResponse
+		] = await Promise.all([
+			backendFetch(`/api/v1/boards/${params.id}`, locals.token),
+			backendFetch(`/api/v1/boards/${params.id}/companion-time`, locals.token).catch(() => null),
+			backendFetch(`/api/v1/ponto/boards/${params.id}/ponto-time`, locals.token).catch(() => null),
+			backendFetch(`/api/v1/contratacao/boards/${params.id}/candidaturas`, locals.token).catch(
+				() => null
+			),
+			backendFetch(`/api/v1/contratacao/boards/${params.id}/candidatos`, locals.token).catch(
+				() => null
+			)
+		]);
 
 		if (boardResponse.status === 404 || boardResponse.status === 403) {
 			return emptyData(locals.user.id, true, false);
@@ -82,6 +96,11 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 			companionResponse?.ok === true
 				? parseBoardCompanionTime(await companionResponse.json().catch(() => null))
 				: null;
+		// Ponto é registrado por Projeto e mostrado à parte do Companion (ADR 0001).
+		const pontoTime =
+			pontoResponse?.ok === true
+				? parseBoardPontoTime(await pontoResponse.json().catch(() => null))
+				: null;
 		// Candidaturas só aparecem quando há listagem (membro+); Cliente/viewer
 		// recebe 403 e o funil simplesmente não é exibido.
 		const candidaturas =
@@ -102,6 +121,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 		return {
 			projeto,
 			companionTime,
+			pontoTime,
 			candidaturas,
 			candidatos,
 			candidaturasAvailable: candidaturasResponse?.ok === true,
@@ -116,22 +136,6 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 		return emptyData(locals.user.id, false, true);
 	}
 };
-
-async function backendError(response: Response, fallback: string): Promise<string> {
-	try {
-		const body = (await response.json()) as { error?: unknown; detail?: unknown };
-		if (typeof body.error === 'string' && body.error.trim()) return body.error;
-		if (typeof body.detail === 'string' && body.detail.trim()) return body.detail;
-	} catch {
-		/* A resposta pode não conter JSON. */
-	}
-	if (response.status === 401 || response.status === 403) {
-		return 'Você não tem permissão para gerenciar a Contratação deste Projeto.';
-	}
-	if (response.status === 404) return 'Este registro não existe mais.';
-	if (response.status >= 500) return `${fallback} Tente novamente em instantes.`;
-	return fallback;
-}
 
 type ConstraintInput = {
 	tipo: (typeof CONSTRAINT_TIPOS)[number];
@@ -193,6 +197,38 @@ function constraintFromForm(
 	};
 }
 
+/** Ação do Time do Projeto (rail direito): seguir/deixar de seguir um Membro do Projeto. */
+async function seguirMembro(
+	locals: App.Locals,
+	id: FormDataEntryValue | null,
+	deixarDeSeguir: boolean
+) {
+	if (!locals.token) redirect(303, '/login');
+	const usuarioId = String(id ?? '').trim();
+	if (!UUID_PATTERN.test(usuarioId)) return fail(400, { error: 'Participante inválido.' });
+	if (usuarioId === locals.user?.id) {
+		return fail(422, { error: 'Você não pode seguir a si mesmo.' });
+	}
+	try {
+		const response = await backendFetch(`/api/v1/usuarios/${usuarioId}/seguir`, locals.token, {
+			method: deixarDeSeguir ? 'DELETE' : 'POST'
+		});
+		if (!response.ok) {
+			return fail(response.status, {
+				error: await backendError(
+					response,
+					deixarDeSeguir
+						? 'Não foi possível deixar de seguir agora.'
+						: 'Não foi possível seguir agora.'
+				)
+			});
+		}
+	} catch {
+		return fail(503, { error: 'Não foi possível atualizar a Conexão agora. Tente novamente.' });
+	}
+	return { message: deixarDeSeguir ? 'Você deixou de seguir.' : 'Agora você segue esta pessoa.' };
+}
+
 export const actions: Actions = {
 	create_vaga: async ({ request, locals, params }) => {
 		if (!locals.token) redirect(303, '/login');
@@ -242,7 +278,7 @@ export const actions: Actions = {
 			});
 			if (!response.ok) {
 				return fail(response.status, {
-					error: await backendError(response, 'Não foi possível publicar a Vaga.')
+					error: await backendError(response, 'Não foi possível publicar a Vaga.', CONTRATACAO_OVERRIDES)
 				});
 			}
 		} catch {
@@ -298,7 +334,7 @@ export const actions: Actions = {
 			});
 			if (!response.ok) {
 				return fail(response.status, {
-					error: await backendError(response, 'Não foi possível atualizar a Vaga.'),
+					error: await backendError(response, 'Não foi possível atualizar a Vaga.', CONTRATACAO_OVERRIDES),
 					vagaId
 				});
 			}
@@ -324,7 +360,7 @@ export const actions: Actions = {
 			});
 			if (!response.ok) {
 				return fail(response.status, {
-					error: await backendError(response, 'Não foi possível remover a Vaga.'),
+					error: await backendError(response, 'Não foi possível remover a Vaga.', CONTRATACAO_OVERRIDES),
 					vagaId
 				});
 			}
@@ -360,7 +396,7 @@ export const actions: Actions = {
 			);
 			if (!response.ok) {
 				return fail(response.status, {
-					error: await backendError(response, 'Não foi possível adicionar a Constraint.'),
+					error: await backendError(response, 'Não foi possível adicionar a Constraint.', CONTRATACAO_OVERRIDES),
 					vagaId
 				});
 			}
@@ -390,7 +426,7 @@ export const actions: Actions = {
 			);
 			if (!response.ok) {
 				return fail(response.status, {
-					error: await backendError(response, 'Não foi possível remover a Constraint.')
+					error: await backendError(response, 'Não foi possível remover a Constraint.', CONTRATACAO_OVERRIDES)
 				});
 			}
 		} catch {
@@ -418,7 +454,7 @@ export const actions: Actions = {
 			);
 			if (!response.ok) {
 				return fail(response.status, {
-					error: await backendError(response, 'Não foi possível selecionar o candidato.')
+					error: await backendError(response, 'Não foi possível selecionar o candidato.', CONTRATACAO_OVERRIDES)
 				});
 			}
 		} catch {
@@ -446,7 +482,7 @@ export const actions: Actions = {
 			);
 			if (!response.ok) {
 				return fail(response.status, {
-					error: await backendError(response, 'Não foi possível rejeitar a Candidatura.')
+					error: await backendError(response, 'Não foi possível rejeitar a Candidatura.', CONTRATACAO_OVERRIDES)
 				});
 			}
 		} catch {
@@ -456,5 +492,15 @@ export const actions: Actions = {
 		}
 
 		return { message: 'Candidatura rejeitada.', success: true };
+	},
+
+	seguir: async ({ request, locals }) => {
+		const formData = await request.formData();
+		return seguirMembro(locals, formData.get('usuario_id'), false);
+	},
+
+	deixar_de_seguir: async ({ request, locals }) => {
+		const formData = await request.formData();
+		return seguirMembro(locals, formData.get('usuario_id'), true);
 	}
 };

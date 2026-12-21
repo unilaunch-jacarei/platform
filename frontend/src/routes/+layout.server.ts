@@ -3,7 +3,8 @@ import { backendFetch } from '#lib/server/backend.ts';
 import { parseProjetoResumo, parseProjetosOptions, type ProjetoResumo } from '#lib/projeto.ts';
 import { parsePresenca, type PresencaPreference } from '#lib/presenca.ts';
 import { parseConexoesResumo } from '#lib/ativos.ts';
-import type { ConexaoUsuario } from '#lib/conexoes.ts';
+import type { ConexaoUsuario, VinculoMembro } from '#lib/conexoes.ts';
+import { parseConexaoEstado } from '#lib/conexoes.ts';
 
 export type ActivePonto = {
 	boardId: string;
@@ -17,6 +18,8 @@ export type ProjetoShell = {
 	projeto: ProjetoResumo;
 	/** Nomes dos colegas de Projeto (exclui o próprio participante). */
 	colleagues: string[];
+	/** Estado de vínculo por Membro do Projeto (chave: userId), p/ o botão Seguir. */
+	vinculos: Record<string, VinculoMembro>;
 };
 
 const BOARD_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -34,17 +37,41 @@ function parseActivePonto(payload: unknown): ActivePonto | null {
 
 async function buildProjetoShell(
 	response: Response | null,
+	token: string,
 	currentUserId: string
 ): Promise<ProjetoShell | null> {
 	if (!response || !response.ok) return null;
 	const projeto = parseProjetoResumo(await response.json().catch(() => null));
 	if (!projeto) return null;
+
+	// Estado de vínculo com cada Membro do Projeto (fora o usuário atual):
+	// `GET /api/v1/usuarios/{id}/conexoes`. Fetch no servidor (BFF), tolerante a falha.
+	const membros = projeto.members.filter((member) => member.userId !== currentUserId);
+	const estados = await Promise.all(
+		membros.map(async (member) => {
+			const estadoResponse = await backendFetch(
+				`/api/v1/usuarios/${encodeURIComponent(member.userId)}/conexoes`,
+				token
+			).catch(() => null);
+			if (!estadoResponse || !estadoResponse.ok) return [member.userId, null] as const;
+			const estado = parseConexaoEstado(await estadoResponse.json().catch(() => null));
+			return [member.userId, estado] as const;
+		})
+	);
+	const vinculos: Record<string, VinculoMembro> = {};
+	for (const [userId, estado] of estados) {
+		vinculos[userId] = {
+			seguindo: estado?.seguindo === true,
+			meSegue: estado?.me_segue === true,
+			colega: estado?.colegas === true
+		};
+	}
+
 	return {
 		boardId: projeto.id,
 		projeto,
-		colleagues: projeto.members
-			.filter((member) => member.userId !== currentUserId)
-			.map((member) => member.label)
+		colleagues: membros.map((member) => member.label),
+		vinculos
 	};
 }
 
@@ -72,8 +99,16 @@ export const load: LayoutServerLoad = async ({ locals, url }) => {
 	const canFetchBoard = requestedBoardId !== null && BOARD_ID_PATTERN.test(requestedBoardId);
 
 	try {
-		const [boardsResponse, activeResponse, boardResponse, presencaResponse, conexoesResponse] =
-			await Promise.all([
+		// Ordem das respostas espelha a ordem dos fetches (boards, ponto, presença,
+		// conexões, Projeto). Antes o Projeto vinha em 3º lugar e o shell do Projeto
+		// ficava nulo — o rail direito (Time do projeto) não aparecia.
+		const [
+			boardsResponse,
+			activeResponse,
+			presencaResponse,
+			conexoesResponse,
+			boardResponse
+		] = await Promise.all([
 			backendFetch('/api/v1/boards', locals.token),
 			backendFetch('/api/v1/ponto/ativo', locals.token).catch(() => null),
 			backendFetch('/api/v1/usuarios/me/presenca', locals.token).catch(() => null),
@@ -91,7 +126,7 @@ export const load: LayoutServerLoad = async ({ locals, url }) => {
 				? parseActivePonto(await activeResponse.json().catch(() => null))
 				: null;
 
-		const projetoShell = await buildProjetoShell(boardResponse, user.id);
+		const projetoShell = await buildProjetoShell(boardResponse, locals.token, user.id);
 
 		const presenca =
 			presencaResponse?.ok === true

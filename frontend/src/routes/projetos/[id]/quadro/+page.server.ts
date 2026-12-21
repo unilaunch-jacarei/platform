@@ -1,12 +1,21 @@
 import { fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { backendFetch } from '#lib/server/backend.ts';
+import { backendError, UUID_PATTERN } from '#lib/server/errors.ts';
 import { parseProjetoResumo, roleForProjeto, type ProjetoResumo } from '#lib/projeto.ts';
 import { parsePapelConta } from '#lib/papel-conta.ts';
 import { resolveBoardSection, sectionTabHref } from '#lib/shell.ts';
 import { parseAuditLogs, parseBoardCompanionTime, type AuditLog, type BoardCompanionTime } from '#lib/metricas.ts';
 
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+/** Mensagens genéricas do Quadro (quando o backend não manda uma própria). */
+const QUADRO_OVERRIDES = {
+	401: 'Sua sessão expirou ou você não tem permissão neste Projeto.',
+	403: 'Sua sessão expirou ou você não tem permissão neste Projeto.',
+	404: 'A Tarefa selecionada não existe mais.',
+	409: 'Você já tem um Ponto aberto em outro Projeto. Encerre-o antes de abrir outro.'
+};
+const QUADRO_FALLBACK = 'Não foi possível salvar a Tarefa. Confira os dados e tente novamente.';
 
 type PontoEntry = {
 	id: string;
@@ -128,38 +137,57 @@ async function loadQuadro(
 	}
 };
 
-async function backendError(response: Response): Promise<string> {
-	if (response.status === 401 || response.status === 403) {
-		return 'Sua sessão expirou ou você não tem permissão neste Projeto.';
-	}
-	if (response.status === 404) {
-		return 'A Tarefa selecionada não existe mais.';
-	}
-	if (response.status === 409) {
-		return 'Você já tem um Ponto aberto em outro Projeto. Encerre-o antes de abrir outro.';
-	}
-	if (response.status >= 500) {
-		return 'Não foi possível salvar a Tarefa agora. Tente novamente em instantes.';
-	}
+/** Fallback do Quadro (500 ganha a sugestão de tentar de novo). */
+function quadroError(response: Response, fallback = QUADRO_FALLBACK): Promise<string> {
+	const overrides = response.status >= 500
+		? { ...QUADRO_OVERRIDES, 500: `${fallback} Tente novamente em instantes.` }
+		: QUADRO_OVERRIDES;
+	return backendError(response, fallback, overrides);
+}
+
+/** Ação do Time do Projeto (rail direito): seguir/deixar de seguir um Membro do Projeto. */
+async function seguirMembro(
+	locals: App.Locals,
+	id: FormDataEntryValue | null,
+	deixarDeSeguir: boolean
+) {
+	if (!locals.token) redirect(303, '/login');
+	const usuarioId = String(id ?? '').trim();
+	if (!UUID_PATTERN.test(usuarioId)) return fail(400, { error: 'Participante inválido.' });
+	if (usuarioId === locals.user?.id) return fail(422, { error: 'Você não pode seguir a si mesmo.' });
 	try {
-		const body = (await response.json()) as { error?: unknown; detail?: unknown };
-		if (typeof body.error === 'string') return body.error;
-		if (typeof body.detail === 'string') return body.detail;
+		const response = await backendFetch(
+			`/api/v1/usuarios/${usuarioId}/seguir`,
+			locals.token,
+			{ method: deixarDeSeguir ? 'DELETE' : 'POST' }
+		);
+		if (!response.ok) {
+			return fail(response.status, {
+				error: await backendError(
+					response,
+					deixarDeSeguir
+						? 'Não foi possível deixar de seguir agora.'
+						: 'Não foi possível seguir agora.'
+				)
+			});
+		}
 	} catch {
-		/* A resposta pode não conter JSON. */
+		return fail(503, { error: 'Não foi possível atualizar a Conexão agora. Tente novamente.' });
 	}
-	return 'Não foi possível salvar a Tarefa. Confira os dados e tente novamente.';
+	return { message: deixarDeSeguir ? 'Você deixou de seguir.' : 'Agora você segue esta pessoa.' };
 }
 
 async function backendText(response: Response): Promise<string> {
+	let bodyError: string | null = null;
 	try {
 		const body = (await response.json()) as { error?: unknown; detail?: unknown };
-		if (typeof body.error === 'string') return body.error;
-		if (typeof body.detail === 'string') return body.detail;
+		if (typeof body.error === 'string') bodyError = body.error;
+		else if (typeof body.detail === 'string') bodyError = body.detail;
 	} catch {
 		/* sem JSON */
 	}
-	return backendError(response);
+	if (bodyError) return bodyError;
+	return quadroError(response);
 }
 
 export const actions: Actions = {
@@ -197,7 +225,7 @@ export const actions: Actions = {
 				})
 			});
 			if (!response.ok) {
-				return fail(response.status, { error: await backendError(response), values });
+				return fail(response.status, { error: await quadroError(response), values });
 			}
 		} catch {
 			return fail(503, {
@@ -226,7 +254,7 @@ export const actions: Actions = {
 				body: JSON.stringify({ column_id: columnId })
 			});
 			if (!response.ok) {
-				return fail(response.status, { error: await backendError(response), taskId });
+				return fail(response.status, { error: await quadroError(response), taskId });
 			}
 		} catch {
 			return fail(503, { error: 'Não foi possível mover a Tarefa. Tente novamente.' });
@@ -253,7 +281,7 @@ export const actions: Actions = {
 				body: JSON.stringify({ assignee_id: rawAssignee || null })
 			});
 			if (!response.ok) {
-				return fail(response.status, { error: await backendError(response), taskId });
+				return fail(response.status, { error: await quadroError(response), taskId });
 			}
 		} catch {
 			return fail(503, { error: 'Não foi possível definir o responsável. Tente novamente.' });
@@ -307,7 +335,7 @@ export const actions: Actions = {
 				body: JSON.stringify(payload)
 			});
 			if (!response.ok) {
-				return fail(response.status, { error: await backendError(response), taskId });
+				return fail(response.status, { error: await quadroError(response), taskId });
 			}
 		} catch {
 			return fail(503, { error: 'Não foi possível salvar a Tarefa. Tente novamente.' });
@@ -328,7 +356,7 @@ export const actions: Actions = {
 				method: 'DELETE'
 			});
 			if (!response.ok) {
-				return fail(response.status, { error: await backendError(response), taskId });
+				return fail(response.status, { error: await quadroError(response), taskId });
 			}
 		} catch {
 			return fail(503, { error: 'Não foi possível excluir a Tarefa. Tente novamente.' });
@@ -375,5 +403,15 @@ export const actions: Actions = {
 		}
 
 		return { message: 'Ponto encerrado.' };
+	},
+
+	seguir: async ({ request, locals }) => {
+		const formData = await request.formData();
+		return seguirMembro(locals, formData.get('usuario_id'), false);
+	},
+
+	deixar_de_seguir: async ({ request, locals }) => {
+		const formData = await request.formData();
+		return seguirMembro(locals, formData.get('usuario_id'), true);
 	}
 };
