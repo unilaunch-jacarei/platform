@@ -1,4 +1,5 @@
 import type { ChipTone } from '#lib/components/social/Chip/Chip.svelte';
+import { parsePapelConta, type PapelConta } from './papel-conta.ts';
 
 export type BadgeRaridade = 'comum' | 'rara' | 'epica' | 'lendaria';
 export type BadgeGrantType = 'automatic' | 'merit';
@@ -41,7 +42,7 @@ export type ComunidadeBadgeAward = {
 	user: {
 		id: string;
 		nome: string;
-		papelConta: string;
+		papelConta: PapelConta;
 	};
 	awardedAt: string;
 	isPinned: boolean;
@@ -190,7 +191,7 @@ export function parseComunidadeAwards(payload: unknown): ComunidadeBadgeAward[] 
 					typeof userRaw.nome === 'string' && userRaw.nome.trim()
 						? userRaw.nome.trim()
 						: 'Participante',
-				papelConta: typeof userRaw.papel_conta === 'string' ? userRaw.papel_conta : 'desenvolvedor'
+				papelConta: parsePapelConta(userRaw.papel_conta)
 			},
 			awardedAt: rec.awarded_at,
 			isPinned: Boolean(rec.is_pinned)
