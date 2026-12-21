@@ -12,7 +12,8 @@ backend/
 │   ├── backend/
 │   │   ├── domains/
 │   │   │   ├── usuarios/        # Modelos ORM, schemas Pydantic, manager e rotas
-│   │   │   ├── boards/          # Kanban, colunas, tarefas, responsáveis e auditoria
+│   │   │   ├── boards/          # Quadro, colunas, tarefas, responsáveis e auditoria
+│   │   │   ├── contratacao/     # Contratação: Vagas, Constraints e Candidaturas
 │   │   │   ├── companion/       # Sessões por tarefa, capturas e painel do cliente
 │   │   │   ├── ponto/           # Ponto manual por projeto
 │   │   │   ├── badges/          # Catálogo de conquistas e concessões aos usuários
@@ -119,6 +120,22 @@ GET    /api/v1/usuarios/me              # Perfil do usuário atual autenticado
 PATCH  /api/v1/usuarios/me              # Atualização de perfil
 GET    /api/v1/boards                   # Quadros acessíveis
 PATCH  /api/v1/boards/tasks/{id}        # Inclui responsável e coluna (status)
+GET    /api/v1/vagas                    # Vitrine de Vagas em Contratação (autenticados)
+GET    /api/v1/contratacao/boards/{id}/vagas        # Vagas do Projeto (membro+)
+POST   /api/v1/contratacao/boards/{id}/vagas        # Publica Vaga (Gerente)
+PATCH  /api/v1/contratacao/vagas/{id}              # Edita Vaga (Gerente)
+DELETE /api/v1/contratacao/vagas/{id}              # Remove Vaga (Gerente)
+POST   /api/v1/contratacao/vagas/{id}/constraint   # Associa Constraint à Vaga (Gerente)
+PATCH  /api/v1/contratacao/constraints/{id}        # Edita Constraint (Gerente)
+DELETE /api/v1/contratacao/constraints/{id}        # Remove Constraint (Gerente)
+POST   /api/v1/vagas/{id}/candidaturas             # Candidata-se a uma Vaga (Desenvolvedor)
+GET    /api/v1/candidaturas                        # Próprias Candidaturas
+DELETE /api/v1/candidaturas/{id}                   # Retira a própria Candidatura
+GET    /api/v1/contratacao/boards/{id}/candidaturas # Candidaturas do Projeto (membro+)
+GET    /api/v1/contratacao/boards/{id}/candidatos   # Candidatos do Projeto (membro+)
+GET    /api/v1/contratacao/vagas/{id}/candidaturas  # Candidaturas da Vaga (Gerente; member: as suas)
+POST   /api/v1/contratacao/candidaturas/{id}/selecionar  # Seleciona candidato -> member (Gerente)
+POST   /api/v1/contratacao/candidaturas/{id}/rejeitar    # Rejeita Candidatura (Gerente)
 GET    /api/v1/badges                   # Catálogo de conquistas
 POST   /api/v1/badges                   # Cadastra conquista (moderador)
 PATCH  /api/v1/badges/{id}              # Atualiza conquista (moderador)
