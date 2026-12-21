@@ -25,9 +25,13 @@ def run_alembic(database: Path, *arguments: str) -> None:
     )
 
 
-def _presenca_column(database: Path) -> str | None:
+def _usuarios_columns(database: Path) -> dict[str, tuple]:
     with sqlite3.connect(database) as connection:
-        columns = {row[1]: row for row in connection.execute("PRAGMA table_info(usuarios)")}
+        return {row[1]: row for row in connection.execute("PRAGMA table_info(usuarios)")}
+
+
+def _presenca_column(database: Path) -> str | None:
+    columns = _usuarios_columns(database)
     return columns["presenca"][4] if "presenca" in columns else None
 
 
@@ -43,7 +47,7 @@ def test_presenca_migration_adiciona_coluna_e_downgrade_simetrico(tmp_path: Path
             "'Ana', 1, 0, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
         )
 
-    run_alembic(database, "upgrade", "head")
+    run_alembic(database, "upgrade", "0016_presenca")
 
     assert _presenca_column(database) is not None
     with sqlite3.connect(database) as connection:
@@ -57,3 +61,38 @@ def test_presenca_migration_adiciona_coluna_e_downgrade_simetrico(tmp_path: Path
     run_alembic(database, "downgrade", BASE_REVISION)
 
     assert _presenca_column(database) is None
+
+
+def test_presenca_viva_migration_upgrade_e_downgrade(tmp_path: Path) -> None:
+    database = tmp_path / "presenca_viva.db"
+    run_alembic(database, "upgrade", "0016_presenca")
+
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            "INSERT INTO usuarios (id, email, hashed_password, papel_conta, nome, presenca, "
+            "is_active, is_superuser, is_verified, created_at, updated_at) VALUES "
+            "('22222222-2222-2222-2222-222222222222', 'bia@unilaunch.org', 'x', 'desenvolvedor', "
+            "'Bia', 'online', 1, 0, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+        )
+
+    run_alembic(database, "upgrade", "head")
+
+    columns = _usuarios_columns(database)
+    assert "presenca_atividade" in columns
+    assert "presenca_projeto_id" in columns
+    assert "presenca_visto_em" in columns
+
+    with sqlite3.connect(database) as connection:
+        row = connection.execute(
+            "SELECT presenca_atividade, presenca_projeto_id, presenca_visto_em "
+            "FROM usuarios WHERE email='bia@unilaunch.org'"
+        ).fetchone()
+        assert row == (None, None, None)
+
+    run_alembic(database, "downgrade", "0016_presenca")
+
+    columns_after = _usuarios_columns(database)
+    assert "presenca_atividade" not in columns_after
+    assert "presenca_projeto_id" not in columns_after
+    assert "presenca_visto_em" not in columns_after
+    assert "presenca" in columns_after

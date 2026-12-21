@@ -137,6 +137,7 @@ async def test_atividade_inclui_criacao_e_movimentacao_de_tarefa(
     assert latest["task_id"] == task["id"]
     assert latest["task_title"] == "Configurar deploy"
     assert latest["actor"]["nome"] == "dev"
+    assert latest["actor"]["papel_conta"] == "desenvolvedor"
     assert "Em andamento" in latest["detail"]
     assert latest["source"] == "projeto"
     assert isinstance(latest["created_at"], str)
@@ -253,3 +254,23 @@ async def test_atividade_respeita_limite_e_ordem(atividade_client: AsyncClient) 
 
     invalid = await client.get("/api/v1/atividade?limit=0", headers=auth(owner))
     assert invalid.status_code == 422
+
+
+async def test_atividade_retorna_papel_conta_do_ator(atividade_client: AsyncClient) -> None:
+    client = atividade_client
+    owner = await register(client, "gerente@example.com")
+    async with client.session_factory() as session:
+        user = await session.scalar(select(User).where(User.email == "gerente@example.com"))
+        assert user is not None
+        user.papel_conta = "gerente"
+        await session.commit()
+
+    _, board = await create_board(client, owner, "Projeto Papel")
+    backlog = next(column for column in board["columns"] if column["status"] == "backlog")
+    await create_task(client, owner, backlog["id"], "Definir escopo")
+
+    response = await client.get("/api/v1/atividade", headers=auth(owner))
+    assert response.status_code == 200
+    items = response.json()["items"]
+    assert len(items) == 1
+    assert items[0]["actor"]["papel_conta"] == "gerente"

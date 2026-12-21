@@ -284,7 +284,12 @@ class ActivityManager:
     def _actor(self, user: User | None) -> ActivityActorRead | None:
         if user is None:
             return None
-        return ActivityActorRead(id=user.id, nome=user.nome or None, email=user.email)
+        return ActivityActorRead(
+            id=user.id,
+            nome=user.nome or None,
+            email=user.email,
+            papel_conta=user.papel_conta or None,
+        )
 
 
 def _sort_key(value: datetime) -> datetime:

@@ -1,12 +1,9 @@
+from datetime import timedelta
 from enum import StrEnum
 
 
 class EstadoPresenca(StrEnum):
-    """Estado escolhido pela própria pessoa para a sua Presença.
-
-    A atividade exibida (Ponto ativo ou rota) é derivada no frontend a partir de
-    dados reais; o backend guarda só a preferência de exibição.
-    """
+    """Estado escolhido pela própria pessoa para a sua Presença."""
 
     ONLINE = "online"
     FOCADO = "focado"
@@ -14,3 +11,4 @@ class EstadoPresenca(StrEnum):
 
 
 PRESENCA_PADRAO = EstadoPresenca.ONLINE
+PRESENCA_TTL = timedelta(minutes=5)

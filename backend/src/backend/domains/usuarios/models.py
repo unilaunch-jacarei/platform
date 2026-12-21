@@ -1,7 +1,9 @@
+import uuid
 from datetime import datetime
 from enum import StrEnum
 
 from fastapi_users_db_sqlalchemy import SQLAlchemyBaseUserTableUUID
+from fastapi_users_db_sqlalchemy.generics import GUID
 from sqlalchemy import CheckConstraint, DateTime, String, func
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -45,6 +47,11 @@ class User(SQLAlchemyBaseUserTableUUID, Base):
         nullable=False,
         default="online",
         server_default="online",
+    )
+    presenca_atividade: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    presenca_projeto_id: Mapped[uuid.UUID | None] = mapped_column(GUID(), nullable=True)
+    presenca_visto_em: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
     )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False

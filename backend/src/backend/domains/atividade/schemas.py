@@ -21,6 +21,7 @@ class ActivityActorRead(BaseModel):
     id: uuid.UUID
     nome: str | None = None
     email: str | None = None
+    papel_conta: str | None = None
 
 
 class ActivityItemRead(BaseModel):
