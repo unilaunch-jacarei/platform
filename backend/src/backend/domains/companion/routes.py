@@ -176,7 +176,11 @@ async def list_board_screenshots(
     current_user: CurrentUser,
     session: DatabaseSession,
 ) -> BoardScreenshotsRead:
-    """Agrupa as capturas do quadro por tarefa para o painel do cliente."""
+    """Agrupa as capturas do quadro por tarefa para a Auditoria do Moderador.
+
+    Evidências nunca aparecem na interface comum; apenas o Moderador
+    (``is_superuser``) consulta este endpoint (ADR 0002, item 7).
+    """
     return await companion_manager.board_screenshots(session, current_user, board_id)
 
 
@@ -188,7 +192,10 @@ async def get_screenshot_content(
     session: DatabaseSession,
     storage: Storage,
 ) -> Response:
-    """Entrega o conteúdo descriptografado apenas a membros do quadro."""
+    """Entrega o conteúdo descriptografado apenas ao Moderador.
+
+    Membros do Projeto e Cliente recebem 403 mesmo que tenham papel no quadro.
+    """
     payload, content_type, identifier = await companion_manager.get_screenshot_content(
         session, current_user, screenshot_id, storage
     )
