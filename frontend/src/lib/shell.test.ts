@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test';
 import {
 	buildOportunidadesHref,
 	buildPresencaHeartbeat,
+	isShellNavActive,
 	isShellRoute,
 	landingPathForBoard,
 	resolveBoardSection,
@@ -18,6 +19,20 @@ test('resolve a seção do Projeto a partir do pathname', () => {
 	expect(sectionFromPath('/pessoas/user-1')).toBe('pessoas');
 	expect(sectionFromPath('/oportunidades')).toBe('oportunidades');
 	expect(sectionFromPath('/auditoria/evidencias')).toBe('auditoria');
+	expect(sectionFromPath('/badges')).toBe('badges');
+	expect(sectionFromPath('/badges/')).toBe('badges');
+	expect(sectionFromPath('/badges?aba=minhas')).toBe('badges');
+	expect(sectionFromPath('/loja')).toBe('loja');
+	expect(sectionFromPath('/loja/')).toBe('loja');
+});
+
+test('detecta o item de navegação ativo preservando o Início sem Projeto', () => {
+	expect(isShellNavActive('inicio', 'inicio', null)).toBe(true);
+	expect(isShellNavActive('inicio', 'inicio', 'board-1')).toBe(false);
+	expect(isShellNavActive('badges', 'badges', null)).toBe(true);
+	expect(isShellNavActive('loja', 'loja', null)).toBe(true);
+	expect(isShellNavActive('loja', 'badges', null)).toBe(false);
+	expect(isShellNavActive('perfil', 'perfil', null)).toBe(true);
 });
 
 test('identifica rotas que devem renderizar o shell autenticado', () => {
@@ -30,6 +45,8 @@ test('identifica rotas que devem renderizar o shell autenticado', () => {
 	expect(isShellRoute('/pessoas/user-1')).toBe(true);
 	expect(isShellRoute('/oportunidades')).toBe(true);
 	expect(isShellRoute('/auditoria/evidencias')).toBe(true);
+	expect(isShellRoute('/badges')).toBe(true);
+	expect(isShellRoute('/loja')).toBe(true);
 
 	expect(isShellRoute('/login')).toBe(false);
 	expect(isShellRoute('/login/')).toBe(false);
@@ -121,6 +138,26 @@ test('monta payload leve de heartbeat de Presença priorizando Ponto ativo', () 
 		})
 	).toEqual({
 		atividade: 'Vendo um Currículo Vivo',
+		projeto_id: null
+	});
+
+	expect(
+		buildPresencaHeartbeat({
+			pathname: '/badges',
+			activePonto: null
+		})
+	).toEqual({
+		atividade: 'Nas Badges',
+		projeto_id: null
+	});
+
+	expect(
+		buildPresencaHeartbeat({
+			pathname: '/loja',
+			activePonto: null
+		})
+	).toEqual({
+		atividade: 'Na Loja',
 		projeto_id: null
 	});
 });

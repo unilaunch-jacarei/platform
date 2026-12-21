@@ -6,6 +6,7 @@
   import Chip from "../Chip/Chip.svelte";
   import ConfirmDialog from "../ConfirmDialog/ConfirmDialog.svelte";
   import CommentThread from "../CommentThread/CommentThread.svelte";
+  import ProfileHoverCard from "../ProfileHoverCard/ProfileHoverCard.svelte";
   import { papelContaLabel } from "#lib/papel-conta.ts";
   import { formatDateTime, formatRelativeTime } from "#lib/formatters.ts";
   import { postPermalink, type SocialPost } from "#lib/social.ts";
@@ -202,19 +203,23 @@
 
 <article class="post-card" id={`post-${post.id}`}>
   <div class="avatar-col">
-    <a
-      class="avatar-link"
-      href={profileHref}
-      aria-label={`Ver perfil de ${authorName}`}
-    >
-      <Avatar name={authorName} size="md" decorative />
-    </a>
+    <ProfileHoverCard usuarioId={post.author.id} nome={authorName}>
+      <a
+        class="avatar-link"
+        href={profileHref}
+        aria-label={`Ver perfil de ${authorName}`}
+      >
+        <Avatar name={authorName} size="md" decorative />
+      </a>
+    </ProfileHoverCard>
   </div>
 
   <div class="post-main">
     <header class="post-header">
       <div class="author-row">
-        <a class="author-link" href={profileHref}>{authorName}</a>
+        <ProfileHoverCard usuarioId={post.author.id} nome={authorName}>
+          <a class="author-link" href={profileHref}>{authorName}</a>
+        </ProfileHoverCard>
         {#if roleLabel}
           <Chip tone="neutral" class="role-chip">{roleLabel}</Chip>
         {/if}

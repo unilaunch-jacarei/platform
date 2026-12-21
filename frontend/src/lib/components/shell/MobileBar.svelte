@@ -11,7 +11,8 @@
     type PresencaPreference
   } from "#lib/presenca.ts";
   import { choosePresenca, useLocalPresenca } from "#lib/presenca-client.svelte.ts";
-  import { buildPresencaHeartbeat } from "#lib/shell.ts";
+  import { formatNumber } from "#lib/formatters.ts";
+  import { buildPresencaHeartbeat, isShellNavActive } from "#lib/shell.ts";
 
   type MobileBarProps = {
     user: { nome: string; email: string; papelConta: PapelConta; isSuperuser: boolean };
@@ -20,6 +21,7 @@
     activePonto: { boardId: string; boardTitle: string | null } | null;
     section: string;
     pathname: string;
+    creditosSaldo?: number | null;
   };
 
   let {
@@ -28,7 +30,8 @@
     activeBoardId,
     activePonto,
     section,
-    pathname
+    pathname,
+    creditosSaldo = null
   }: MobileBarProps = $props();
 
   let open = $state(false);
@@ -45,9 +48,15 @@
     if (section === "oportunidades") return "Oportunidades";
     if (section === "perfil") return "Currículo Vivo";
     if (section === "pessoas") return "Currículo Vivo";
+    if (section === "badges") return "Badges";
+    if (section === "loja") return "Loja";
     if (section === "auditoria") return "Auditoria";
     return "UniLaunch";
   });
+
+  let creditosLabel = $derived(
+    creditosSaldo === null ? "—" : formatNumber(creditosSaldo)
+  );
 
   let preferencia = useLocalPresenca();
   let derivedPresence = $derived(
@@ -92,7 +101,7 @@
     }
   }
 
-  let isActive = (key: string) => section === key;
+  let isActive = (key: string) => isShellNavActive(key, section, activeBoardId);
 
   $effect(() => {
     if (!open) return;
@@ -172,6 +181,38 @@
         {/each}
       </div>
     </fieldset>
+
+    <section class="sheet-section" aria-label="Explorar">
+      <h2>Explorar</h2>
+      <ul class="menu-links">
+        <li>
+          <a
+            href="/badges"
+            class:active={isActive("badges")}
+            aria-current={isActive("badges") ? "page" : undefined}
+            onclick={() => close(false)}
+          >
+            <Icon name="award" size={17} />
+            <span>Badges</span>
+          </a>
+        </li>
+        <li>
+          <a
+            href="/loja"
+            class:active={isActive("loja")}
+            aria-current={isActive("loja") ? "page" : undefined}
+            onclick={() => close(false)}
+          >
+            <Icon name="store" size={17} />
+            <span>Loja</span>
+            <span class="sheet-saldo tabular-nums">
+              <Icon name="coins" size={13} />
+              <span>{creditosLabel}</span>
+            </span>
+          </a>
+        </li>
+      </ul>
+    </section>
 
     {#if activeBoardId}
       <section class="sheet-section" aria-label="Seções do Projeto">
@@ -305,7 +346,7 @@
       <button
         type="button"
         class="more"
-        class:active={open}
+        class:active={open || isActive("badges") || isActive("loja")}
         bind:this={moreBtnEl}
         aria-expanded={open}
         aria-controls="mobile-menu"
@@ -651,6 +692,20 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .sheet-saldo {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    margin-left: auto;
+    color: var(--text-muted);
+    font: 600 0.72rem/1.2 var(--app-font-mono);
+    white-space: nowrap;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
   }
 
   .ponto-tag {

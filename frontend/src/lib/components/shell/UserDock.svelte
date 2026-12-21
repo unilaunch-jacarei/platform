@@ -10,15 +10,17 @@
     type PresencaPreference
   } from "#lib/presenca.ts";
   import { choosePresenca, useLocalPresenca } from "#lib/presenca-client.svelte.ts";
+  import { formatNumber } from "#lib/formatters.ts";
   import { buildPresencaHeartbeat } from "#lib/shell.ts";
 
   type UserDockProps = {
     user: { nome: string; email: string; papelConta: PapelConta; isSuperuser: boolean };
     activePonto: { boardId: string; boardTitle: string | null } | null;
     pathname: string;
+    creditosSaldo: number | null;
   };
 
-  let { user, activePonto, pathname }: UserDockProps = $props();
+  let { user, activePonto, pathname, creditosSaldo }: UserDockProps = $props();
 
   let open = $state(false);
   let dockEl = $state<HTMLDivElement | null>(null);
@@ -33,6 +35,15 @@
   let activityText = $derived(
     derivedPresence.visible && derivedPresence.activity ? derivedPresence.activity : stateLabel
   );
+  let creditosLabel = $derived(
+    creditosSaldo === null ? "—" : formatNumber(creditosSaldo)
+  );
+  let creditosAria = $derived(
+    creditosSaldo === null
+      ? "Saldo de Créditos indisponível no momento. Abrir Loja"
+      : `${creditosLabel} Créditos. Abrir Loja`
+  );
+  let onLoja = $derived(pathname === "/loja" || pathname.startsWith("/loja/"));
 
   function closePopover(restoreFocus = false) {
     open = false;
@@ -145,6 +156,11 @@
           <span>Currículo Vivo</span>
         </a>
 
+        <a class="popover-link" href="/loja" onclick={() => closePopover(false)}>
+          <Icon name="store" size={16} />
+          <span>Loja de Cosméticos</span>
+        </a>
+
         <form method="POST" action="/logout">
           <button type="submit" class="popover-logout">
             <Icon name="logout" size={16} />
@@ -154,6 +170,23 @@
       </div>
     </div>
   {/if}
+
+  <a
+    class="dock-credits"
+    class:active={onLoja}
+    href="/loja"
+    title="Ver saldo e Loja de Cosméticos"
+    aria-label={creditosAria}
+  >
+    <span class="dock-credits-icon" aria-hidden="true">
+      <Icon name="coins" size={15} />
+    </span>
+    <span class="dock-credits-label">Créditos</span>
+    <strong class="dock-credits-value tabular-nums">{creditosLabel}</strong>
+    <span class="dock-credits-arrow" aria-hidden="true">
+      <Icon name="chevron-right" size={13} />
+    </span>
+  </a>
 
   <button
     type="button"
@@ -183,6 +216,58 @@
     padding: 0.5rem;
     border-top: 1px solid var(--dock-border);
     background: var(--dock-bg);
+  }
+
+  .dock-credits {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    min-height: 2.25rem;
+    margin-bottom: 0.35rem;
+    padding: 0.35rem 0.55rem;
+    box-sizing: border-box;
+    border: 1px solid var(--dock-border);
+    border-radius: var(--app-radius-sm);
+    background: transparent;
+    color: var(--dock-fg);
+    text-decoration: none;
+    transition: background-color 140ms ease, border-color 140ms ease;
+  }
+
+  .dock-credits:hover,
+  .dock-credits.active {
+    background: var(--dock-hover);
+    border-color: var(--border-strong);
+  }
+
+  .dock-credits:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
+  }
+
+  .dock-credits-icon,
+  .dock-credits-arrow {
+    display: inline-flex;
+    flex: 0 0 auto;
+    color: var(--dock-fg-muted);
+  }
+
+  .dock-credits-label {
+    flex: 1 1 auto;
+    min-width: 0;
+    color: var(--dock-fg-muted);
+    font: 600 0.72rem/1.25 var(--app-font-body);
+    white-space: nowrap;
+  }
+
+  .dock-credits-value {
+    color: var(--dock-fg);
+    font: 700 0.8rem/1.25 var(--app-font-display);
+    white-space: nowrap;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
   }
 
   .dock-trigger {
@@ -426,6 +511,7 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
+    .dock-credits,
     .dock-trigger,
     .dock-chevron,
     .presence-option,

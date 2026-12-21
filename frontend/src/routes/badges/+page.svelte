@@ -4,6 +4,7 @@
   import Icon from '#lib/components/atoms/Icon/Icon.svelte';
   import Avatar from '#lib/components/social/Avatar/Avatar.svelte';
   import Chip from '#lib/components/social/Chip/Chip.svelte';
+  import ProfileHoverCard from '#lib/components/social/ProfileHoverCard/ProfileHoverCard.svelte';
   import { formatDate, formatNumber } from '#lib/formatters.ts';
   import { papelContaLabel } from '#lib/papel-conta.ts';
   import {
@@ -230,13 +231,15 @@
       <ul class="community-list">
         {#each data.comunidade as award (award.id)}
           <li class="community-item">
-            <a href={`/pessoas/${award.user.id}`} class="community-user">
-              <Avatar name={award.user.nome} size="md" decorative />
-              <div class="community-user-info">
-                <strong>{award.user.nome}</strong>
-                <span>{papelContaLabel(award.user.papelConta)}</span>
-              </div>
-            </a>
+            <ProfileHoverCard usuarioId={award.user.id} nome={award.user.nome}>
+              <a href={`/pessoas/${award.user.id}`} class="community-user">
+                <Avatar name={award.user.nome} size="md" decorative />
+                <div class="community-user-info">
+                  <strong>{award.user.nome}</strong>
+                  <span>{papelContaLabel(award.user.papelConta)}</span>
+                </div>
+              </a>
+            </ProfileHoverCard>
 
             <div class="community-badge">
               <span class="community-badge-name">{award.badge.name}</span>

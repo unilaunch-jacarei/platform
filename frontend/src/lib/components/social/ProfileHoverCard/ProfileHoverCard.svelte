@@ -121,15 +121,13 @@
     )
   );
   let presenceText = $derived(
-    data?.presenca.ativo && data.presenca.atividade
-      ? data.presenca.atividade
-      : presenceState === "focused"
-        ? "Focado"
-        : presenceState === "online"
-          ? "Online"
-          : presenceState === "invisible"
-            ? "Invisível"
-            : "Offline"
+    presenceState === "focused"
+      ? "Focado"
+      : presenceState === "online"
+        ? "Online"
+        : presenceState === "invisible"
+          ? "Invisível"
+          : "Offline"
   );
 
   let coverClass = $derived(cosmeticoCoverClass(data?.cosmeticosEquipados.capa?.tokenKey));
@@ -565,8 +563,9 @@
 
   .hover-body {
     display: flex;
-    align-items: flex-end;
-    gap: 0.75rem;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.25rem;
     padding: 0 0.95rem;
     margin-top: -1.75rem;
   }
@@ -576,7 +575,7 @@
     align-items: flex-end;
     justify-content: space-between;
     gap: 0.6rem;
-    flex: 1 1 auto;
+    width: 100%;
     min-width: 0;
   }
 
@@ -598,7 +597,7 @@
     display: flex;
     flex-direction: column;
     gap: 0.35rem;
-    padding: 0.65rem 0.95rem 0.75rem;
+    padding: 0.2rem 0 0.75rem;
     min-width: 0;
   }
 
