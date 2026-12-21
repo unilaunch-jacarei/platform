@@ -2,89 +2,87 @@ import { fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { backendFetch } from '#lib/server/backend.ts';
 import { backendError, UUID_PATTERN } from '#lib/server/errors.ts';
-import { parsePapelConta, type PapelConta } from '#lib/papel-conta.ts';
-import { parsePresenca, type PresencaPreference } from '#lib/presenca.ts';
 import { parseConexoes, type ConexoesResumo } from '#lib/conexoes.ts';
-import type { ActivePonto } from '../+layout.server.ts';
+import { parsePerfilAba, parsePerfilPublico, type PerfilPublico } from '#lib/perfil.ts';
 
-export type PerfilUsuario = {
+type MeResponse = {
 	id: string;
 	email: string;
-	nome: string;
-	papel_conta: PapelConta;
 };
 
-function parsePerfilUsuario(payload: unknown): PerfilUsuario | null {
+function parseMe(payload: unknown): MeResponse | null {
 	if (!payload || typeof payload !== 'object') return null;
-	const user = payload as Record<string, unknown>;
-	if (typeof user.id !== 'string' || typeof user.email !== 'string') return null;
-	return {
-		id: user.id,
-		email: user.email,
-		nome: typeof user.nome === 'string' ? user.nome : '',
-		papel_conta: parsePapelConta(user.papel_conta)
-	};
+	const rec = payload as Record<string, unknown>;
+	if (typeof rec.id !== 'string' || typeof rec.email !== 'string') return null;
+	return { id: rec.id, email: rec.email };
 }
 
-function parseActivePonto(payload: unknown): ActivePonto | null {
-	if (!payload || typeof payload !== 'object') return null;
-	const entry = payload as Record<string, unknown>;
-	if (typeof entry.board_id !== 'string') return null;
-	return {
-		boardId: entry.board_id,
-		boardTitle: typeof entry.board_title === 'string' ? entry.board_title : null,
-		startedAt: typeof entry.started_at === 'string' ? entry.started_at : ''
-	};
-}
-
-export const load: PageServerLoad = async ({ locals }) => {
+export const load: PageServerLoad = async ({ locals, url }) => {
 	if (!locals.token) redirect(303, '/login');
+	const aba = parsePerfilAba(url.searchParams.get('aba'));
 
 	try {
-		const [response, presencaResponse, activeResponse, conexoesResponse] = await Promise.all([
+		const [meResponse, conexoesResponse] = await Promise.all([
 			backendFetch('/api/v1/usuarios/me', locals.token),
-			backendFetch('/api/v1/usuarios/me/presenca', locals.token).catch(() => null),
-			backendFetch('/api/v1/ponto/ativo', locals.token).catch(() => null),
-			// Conexões são tolerantes: uma falha aqui nunca derruba o Currículo Vivo.
 			backendFetch('/api/v1/usuarios/me/conexoes', locals.token).catch(() => null)
 		]);
+
 		const conexoes =
 			conexoesResponse?.ok === true
 				? parseConexoes(await conexoesResponse.json().catch(() => null))
 				: null;
-		const presenca =
-			presencaResponse?.ok === true
-				? (parsePresenca(await presencaResponse.json().catch(() => null)) ?? 'online')
-				: ('online' as PresencaPreference);
-		const activePonto =
-			activeResponse?.ok === true
-				? parseActivePonto(await activeResponse.json().catch(() => null))
-				: null;
 
-		if (!response.ok) {
+		if (!meResponse.ok) {
 			return {
-				usuario: null as PerfilUsuario | null,
-				unavailable: response.status >= 500,
-				presenca,
-				activePonto,
-				conexoes
+				perfil: null as PerfilPublico | null,
+				email: null as string | null,
+				conexoes,
+				aba,
+				unavailable: meResponse.status >= 500
 			};
 		}
 
-		const usuario = parsePerfilUsuario(await response.json().catch(() => null));
-		return { usuario, unavailable: false, presenca, activePonto, conexoes };
+		const me = parseMe(await meResponse.json().catch(() => null));
+		if (!me) {
+			return {
+				perfil: null as PerfilPublico | null,
+				email: null as string | null,
+				conexoes,
+				aba,
+				unavailable: true
+			};
+		}
+
+		const perfilResponse = await backendFetch(`/api/v1/usuarios/${me.id}/perfil`, locals.token);
+		if (!perfilResponse.ok) {
+			return {
+				perfil: null as PerfilPublico | null,
+				email: me.email,
+				conexoes,
+				aba,
+				unavailable: perfilResponse.status >= 500
+			};
+		}
+
+		const perfil = parsePerfilPublico(await perfilResponse.json().catch(() => null));
+		return {
+			perfil,
+			email: me.email,
+			conexoes,
+			aba,
+			unavailable: false
+		};
 	} catch {
 		return {
-			usuario: null as PerfilUsuario | null,
-			unavailable: true,
-			presenca: 'online' as PresencaPreference,
-			activePonto: null as ActivePonto | null,
-			conexoes: null as ConexoesResumo | null
+			perfil: null as PerfilPublico | null,
+			email: null as string | null,
+			conexoes: null as ConexoesResumo | null,
+			aba,
+			unavailable: true
 		};
 	}
 };
 
-/** Ações do form de Conexões na lista do Currículo Vivo (`?/seguir` e `?/deixar_de_seguir`). */
 async function seguir(
 	locals: App.Locals,
 	id: FormDataEntryValue | null,
@@ -96,11 +94,9 @@ async function seguir(
 		return fail(400, { error: 'Participante inválido.' });
 	}
 	try {
-		const response = await backendFetch(
-			`/api/v1/usuarios/${usuarioId}/seguir`,
-			locals.token,
-			{ method: deixarDeSeguir ? 'DELETE' : 'POST' }
-		);
+		const response = await backendFetch(`/api/v1/usuarios/${usuarioId}/seguir`, locals.token, {
+			method: deixarDeSeguir ? 'DELETE' : 'POST'
+		});
 		if (!response.ok) {
 			return fail(response.status, {
 				error: await backendError(
