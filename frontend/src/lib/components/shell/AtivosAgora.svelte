@@ -72,9 +72,9 @@
             </a>
             {#if ativo.projetoTitulo}
               <div class="card-meta">
-                <Chip tone="social">
+                <Chip tone="social" class="project-chip" title={ativo.projetoTitulo}>
                   <Icon name="folder" size={12} />
-                  <span>{ativo.projetoTitulo}</span>
+                  <span class="project-chip-text">{ativo.projetoTitulo}</span>
                 </Chip>
               </div>
             {/if}
@@ -152,8 +152,10 @@
 <style>
   .ativos {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     align-content: start;
     gap: 1.15rem;
+    min-width: 0;
   }
 
   .panel-header {
@@ -221,19 +223,24 @@
 
   .cards {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 0.6rem;
     margin: 0;
     padding: 0;
+    min-width: 0;
     list-style: none;
   }
 
   .active-card {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 0.55rem;
+    min-width: 0;
     padding: 0.72rem;
     border: 1px solid var(--border-subtle);
     border-radius: var(--app-radius-md);
     background: var(--surface-card);
+    overflow: hidden;
     transition:
       border-color 140ms ease,
       background-color 140ms ease;
@@ -290,7 +297,21 @@
     display: flex;
     flex-wrap: wrap;
     gap: 0.35rem;
-    padding-left: 2.6rem;
+    min-width: 0;
+    padding-left: 2.5rem;
+  }
+
+  .card-meta :global(.project-chip) {
+    max-width: 100%;
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .card-meta :global(.project-chip-text) {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .quiet-card {

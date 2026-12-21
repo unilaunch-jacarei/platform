@@ -9,7 +9,6 @@ from typing import Literal, cast
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.domains.badges.manager import badge_manager
 from backend.domains.boards.models import (
     Board,
     BoardColumn,
@@ -445,6 +444,8 @@ async def get_perfil_publico(
     atividade_recente = await _build_atividade_recente(
         session, target, visible_board_ids, board_titles, limit_atividade
     )
+
+    from backend.domains.badges.manager import badge_manager
 
     raw_badges = await badge_manager.list_user_badges(session, target.id)
     badges = [item.model_copy(update={"user": None}) for item in raw_badges]

@@ -7,7 +7,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from backend.database import get_db
 from backend.domains.usuarios.auth import auth_backend, current_active_user, fastapi_users
 from backend.domains.usuarios.models import User
-from backend.domains.usuarios.perfil import get_perfil_publico
 from backend.domains.usuarios.schemas import PerfilPublicoRead, UserCreate, UserRead, UserUpdate
 
 auth_router = APIRouter(prefix="/auth", tags=["auth"])
@@ -46,6 +45,8 @@ async def get_user_perfil(
     limit: Annotated[int, Query(ge=1, le=50)] = 20,
 ) -> PerfilPublicoRead:
     """Currículo Vivo público autenticado — nunca inclui e-mail."""
+    from backend.domains.usuarios.perfil import get_perfil_publico
+
     return await get_perfil_publico(session, current_user, user_id, limit_atividade=limit)
 
 
