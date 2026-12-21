@@ -24,6 +24,7 @@ from backend.domains.contratacao.routes import (
 )
 from backend.domains.creditos.routes import creditos_router
 from backend.domains.leads.routes import leads_router, public_leads_router
+from backend.domains.loja.routes import loja_router
 from backend.domains.ponto.routes import ponto_router
 from backend.domains.presenca.routes import presenca_router
 from backend.domains.usuarios.routes import auth_router, users_router
@@ -135,6 +136,7 @@ def create_app() -> FastAPI:
     app.include_router(candidaturas_router, prefix="/api/v1")
     app.include_router(badges_router, prefix="/api/v1")
     app.include_router(creditos_router, prefix="/api/v1")
+    app.include_router(loja_router, prefix="/api/v1")
     app.include_router(ponto_router, prefix="/api/v1")
     app.include_router(companion_router, prefix="/api/v1")
     app.include_router(screenshots_router, prefix="/api/v1")
