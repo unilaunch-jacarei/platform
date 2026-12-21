@@ -3,17 +3,56 @@
   import { onMount } from "svelte";
   import { page } from "$app/state";
   import favicon from "#lib/assets/favicon.svg";
-  import ThemeToggle from "#lib/components/atoms/ThemeToggle/ThemeToggle.svelte";
+  import MobileBar from "#lib/components/shell/MobileBar.svelte";
+  import Rail from "#lib/components/shell/Rail.svelte";
+  import AtivosAgora from "#lib/components/shell/AtivosAgora.svelte";
+  import TimePulso from "#lib/components/shell/TimePulso.svelte";
   import { initTheme } from "#lib/theme.ts";
+  import { parsePapelConta } from "#lib/papel-conta.ts";
+  import { sectionFromPath, type ShellSection } from "#lib/shell.ts";
   import type { LayoutData } from "./$types";
   import "#lib/styles/globals.css";
 
-  // Tipagem recomendada no Svelte 5 usando Snippet
   let { children, data }: { children: Snippet; data: LayoutData } = $props();
 
   onMount(() => {
     initTheme();
   });
+
+  let section = $derived<ShellSection>(sectionFromPath(page.url.pathname));
+  let isShell = $derived(data.userId !== null && data.user !== null);
+
+  let shellUser = $derived.by(() => {
+    if (!data.user) return null;
+    return {
+      nome: data.user.nome ?? "",
+      email: data.user.email ?? "",
+      papelConta: parsePapelConta(data.user.papel_conta),
+      isSuperuser: data.user.is_superuser === true
+    };
+  });
+
+  let activeBoardId = $derived.by(() => {
+    const match = /^\/projetos\/([^/]+)/.exec(page.url.pathname);
+    return match ? decodeURIComponent(match[1]) : null;
+  });
+
+  let activeProjeto = $derived(
+    activeBoardId
+      ? (data.projetoShell?.boardId === activeBoardId ? data.projetoShell : null)
+      : null
+  );
+
+  // Direito no Início: Ativos agora (estados neutros). No Projeto: Time do projeto e pulso.
+  let rightMode = $derived.by<"ativos" | "time" | null>(() => {
+    if (section === "inicio" || section === "oportunidades") return "ativos";
+    if (section === "projeto" || section === "quadro" || section === "metricas") {
+      return activeProjeto ? "time" : null;
+    }
+    return null;
+  });
+
+  let colleagues = $derived(activeProjeto?.colleagues ?? []);
 </script>
 
 <svelte:head>
@@ -30,145 +69,83 @@
   />
 </svelte:head>
 
-{#if data.userId}
-  <header class="topbar">
-    <a class="logo" href="/">UniLaunch</a>
-    <nav class="primary-nav" aria-label="Navegação principal">
-      <a href="/" class:active={page.url.pathname === "/"}>Kanban</a>
-      <a href="/acompanhamento" class:active={page.url.pathname.startsWith("/acompanhamento")}>
-        Acompanhamento
-      </a>
-    </nav>
-    <strong class="topbar-title">
-      {page.url.pathname.startsWith("/acompanhamento") ? "Acompanhamento" : "Kanban"}
-    </strong>
-    <div class="profile-area">
-      <ThemeToggle />
-      <span class="notifications" aria-label="4 notificações">♧<b>4</b></span>
-      <form method="POST" action="/logout">
-        <button type="submit" class="avatar" aria-label="Sair da conta" title="Sair">L</button>
-      </form>
-    </div>
-  </header>
+{#if isShell && shellUser}
+  <div class="shell" data-section={section}>
+    <Rail
+      user={shellUser}
+      projetos={data.projetos}
+      {activeBoardId}
+      activePonto={data.activePonto}
+      {section}
+    />
+
+    <main class="shell-main" id="conteudo">
+      {@render children()}
+    </main>
+
+    {#if rightMode === "ativos"}
+      <div class="shell-right">
+        <AtivosAgora {colleagues} {section} />
+      </div>
+    {:else if rightMode === "time" && activeProjeto}
+      <div class="shell-right">
+        <TimePulso projeto={activeProjeto.projeto} />
+      </div>
+    {/if}
+
+    <MobileBar
+      user={shellUser}
+      projetos={data.projetos}
+      {activeBoardId}
+      activePonto={data.activePonto}
+      {section}
+    />
+  </div>
+{:else}
+  {@render children()}
 {/if}
 
-{@render children()}
-
 <style>
-  .topbar {
-    position: relative;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    min-height: 4.4rem;
+  .shell {
+    display: grid;
+    grid-template-columns: 15.5rem minmax(0, 1fr) 18rem;
+    min-height: 100vh;
+    background: var(--background);
+    color: var(--foreground);
+  }
+
+  .shell-main {
+    min-width: 0;
+    padding: 1.5rem 1.75rem 2.5rem;
+  }
+
+  .shell-right {
+    position: sticky;
+    top: 0;
+    height: 100vh;
     box-sizing: border-box;
-    padding: 0.85rem 1.85rem;
-    background: var(--topbar-bg);
-    color: var(--topbar-fg);
-    border-bottom: 1px solid var(--topbar-border);
+    overflow-y: auto;
+    padding: 1.5rem 1.1rem 1.5rem 0.25rem;
   }
 
-  .logo {
-    color: var(--topbar-fg);
-    font-family: var(--app-font-display);
-    font-weight: 800;
-    text-decoration: none;
-  }
+  @media (max-width: 1100px) {
+    .shell {
+      grid-template-columns: 15.5rem minmax(0, 1fr);
+    }
 
-  .primary-nav {
-    position: absolute;
-    left: 9.5rem;
-    display: flex;
-    align-items: center;
-    gap: 0.4rem;
-  }
-
-  .primary-nav a {
-    border-radius: 0.55rem;
-    padding: 0.4rem 0.65rem;
-    color: var(--topbar-link);
-    font-size: 0.78rem;
-    font-weight: 700;
-    text-decoration: none;
-  }
-
-  .primary-nav a:hover,
-  .primary-nav a.active {
-    background: var(--topbar-link-hover-bg);
-    color: var(--topbar-link-active);
-  }
-
-  .topbar-title {
-    position: absolute;
-    left: 50%;
-    transform: translateX(-50%);
-    color: var(--topbar-fg);
-    font-family: var(--app-font-display);
-    font-size: 0.95rem;
-  }
-
-  .profile-area {
-    display: flex;
-    align-items: center;
-    gap: 0.65rem;
-  }
-
-  .notifications {
-    position: relative;
-    display: grid;
-    width: 2.45rem;
-    height: 2.45rem;
-    place-items: center;
-    border: 1px solid var(--border-strong);
-    border-radius: 50%;
-    color: var(--text-muted);
-    font-size: 1rem;
-  }
-
-  .notifications b {
-    position: absolute;
-    top: -0.3rem;
-    right: -0.18rem;
-    display: grid;
-    width: 1.2rem;
-    height: 1.2rem;
-    place-items: center;
-    border-radius: 50%;
-    background: var(--brand);
-    color: var(--brand-fg);
-    font-size: 0.63rem;
+    .shell-right {
+      display: none;
+    }
   }
 
   @media (max-width: 900px) {
-    .topbar-title {
-      display: none;
+    .shell {
+      display: block;
+      padding-bottom: 4.5rem;
     }
-    .primary-nav {
-      position: static;
-      margin-left: auto;
-      margin-right: 1rem;
-    }
-  }
 
-  @media (max-width: 620px) {
-    .primary-nav a:first-child {
-      display: none;
+    .shell-main {
+      padding: 1.1rem 1rem 1.5rem;
     }
-    .topbar {
-      padding-inline: 1rem;
-    }
-  }
-
-  .avatar {
-    display: grid;
-    width: 2.5rem;
-    height: 2.5rem;
-    place-items: center;
-    border: 0;
-    border-radius: 50%;
-    background: var(--brand);
-    color: var(--brand-fg);
-    cursor: pointer;
-    font: 800 0.9rem var(--app-font-display);
   }
 </style>
