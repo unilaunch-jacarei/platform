@@ -3,7 +3,7 @@
     class?: string;
   };
 
-  let { class: className = "size-6 text-[#A78BFA]" }: IconProps = $props();
+  let { class: className = "size-6 text-brand-strong" }: IconProps = $props();
 </script>
 
 <svg

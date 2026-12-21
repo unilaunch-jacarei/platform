@@ -412,13 +412,15 @@
 	}
 
 	.alert {
-		background: #3a1220;
-		color: #ffb3c0;
+		background: var(--alert-danger-bg);
+		color: var(--alert-danger-fg);
+		border-bottom: 1px solid var(--alert-danger-border);
 	}
 
 	.notice {
-		background: #102a24;
-		color: #8fe3c8;
+		background: var(--alert-success-bg);
+		color: var(--alert-success-fg);
+		border-bottom: 1px solid var(--alert-success-border);
 	}
 
 	.project-overview {
@@ -427,14 +429,14 @@
 		box-sizing: border-box;
 		padding: 1.35rem 1.85rem 1.25rem;
 		border-bottom: 1px solid var(--border);
-		background: #0d1026;
+		background: var(--surface-card);
 	}
 
 	.breadcrumb {
 		display: flex;
 		align-items: center;
 		gap: 0.55rem;
-		color: #6f83a4;
+		color: var(--project-breadcrumb-fg);
 		font-size: 0.96rem;
 		font-weight: 500;
 	}
@@ -445,7 +447,7 @@
 	}
 
 	.breadcrumb b {
-		color: #536078;
+		color: var(--project-breadcrumb-sep);
 	}
 
 	.breadcrumb strong {
@@ -464,10 +466,10 @@
 		width: 2.8rem;
 		height: 2.8rem;
 		place-items: center;
-		border: 1px solid #3d3577;
+		border: 1px solid var(--project-icon-border);
 		border-radius: 50%;
-		background: #201e4a;
-		color: #d6e95d;
+		background: var(--project-icon-bg);
+		color: var(--project-icon-fg);
 		font-size: 1.65rem;
 		font-weight: 800;
 		transform: rotate(-14deg);
@@ -481,7 +483,7 @@
 
 	.project-details p {
 		margin: 0;
-		color: #7085a7;
+		color: var(--text-muted);
 		font-size: 0.77rem;
 	}
 
@@ -499,19 +501,19 @@
 		height: 0.42rem;
 		overflow: hidden;
 		border-radius: 1rem;
-		background: #202744;
+		background: var(--project-progress-track);
 	}
 
 	.progress i {
 		display: block;
 		height: 100%;
 		border-radius: inherit;
-		background: #7859ff;
+		background: var(--project-progress-bar);
 		transition: width 0.2s ease;
 	}
 
 	.project-progress > strong {
-		color: #9073ff;
+		color: var(--project-progress-fg);
 		font-size: 0.9rem;
 	}
 
@@ -533,8 +535,8 @@
 		height: 0.55rem;
 		flex: 0 0 auto;
 		border-radius: 50%;
-		background: #22d6fc;
-		box-shadow: 0 0 0 4px rgba(34, 214, 252, 0.14);
+		background: var(--clock-dot);
+		box-shadow: 0 0 0 4px var(--clock-dot-ring);
 		animation: clock-pulse 1.8s ease-in-out infinite;
 	}
 
@@ -545,7 +547,7 @@
 	}
 
 	.clock-text strong {
-		color: #fff;
+		color: var(--clock-value);
 		font: 700 1rem var(--app-font-mono);
 		letter-spacing: 0.04em;
 	}
@@ -553,7 +555,7 @@
 	.clock-text span {
 		max-width: 17rem;
 		overflow: hidden;
-		color: #7085a7;
+		color: var(--text-muted);
 		font-size: 0.72rem;
 		text-overflow: ellipsis;
 		white-space: nowrap;
@@ -571,23 +573,23 @@
 	}
 
 	.clock-action.start {
-		background: #7859ff;
-		color: #fff;
+		background: var(--clock-action-bg);
+		color: var(--clock-action-fg);
 	}
 
 	.clock-action.start:hover {
-		background: #8a70ff;
+		background: var(--clock-action-bg-hover);
 	}
 
 	.clock-action.stop {
-		border-color: #7b3c50;
-		background: #2b1f3c;
-		color: #ff9ca8;
+		border-color: var(--clock-stop-border);
+		background: var(--clock-stop-bg);
+		color: var(--clock-stop-fg);
 	}
 
 	.clock-action.stop:hover {
-		border-color: #a04961;
-		background: #3a2749;
+		border-color: var(--clock-stop-border);
+		background: var(--clock-stop-bg-hover);
 	}
 
 	@keyframes clock-pulse {
@@ -607,8 +609,8 @@
 	}
 
 	.kanban-column.in-progress {
-		border-color: #4a3d9b;
-		background: rgba(120, 89, 255, 0.06);
+		border-color: var(--kanban-col-progress-border);
+		background: var(--kanban-col-progress-bg);
 	}
 
 	.sr-only {
@@ -626,38 +628,38 @@
 
 	.task-assignee select {
 		width: 100%;
-		border: 1px solid #2b3158;
+		border: 1px solid var(--kanban-select-border);
 		border-radius: 0.6rem;
 		padding: 0.35rem 0.5rem;
-		background: #151a35;
-		color: #b9c3dc;
+		background: var(--kanban-select-bg);
+		color: var(--kanban-select-fg);
 		font: 600 0.7rem var(--app-font-display);
 		outline: none;
 	}
 
 	.task-assignee select:focus-visible {
-		border-color: #7859ff;
-		box-shadow: 0 0 0 2px rgba(120, 89, 255, 0.25);
+		border-color: var(--border-focus);
+		box-shadow: var(--focus-ring);
 	}
 
 	.task-assignee-readonly {
 		margin: 0.2rem 0 0.5rem;
-		color: #8f9dbb;
+		color: var(--text-muted);
 		font-size: 0.72rem;
 	}
 
 	.kanban-column {
 		min-height: 43.8rem;
-		border: 1px solid #302766;
+		border: 1px solid var(--kanban-col-border);
 		border-radius: 1.15rem;
-		background: rgba(10, 13, 32, 0.62);
+		background: var(--kanban-col-bg);
 		transition: border-color 0.18s, background 0.18s;
 	}
 
 	.kanban-column.drop-active {
-		border-color: #7859ff;
-		background: rgba(120, 89, 255, 0.12);
-		box-shadow: inset 0 0 0 1px #7859ff;
+		border-color: var(--border-focus);
+		background: var(--brand-soft);
+		box-shadow: inset 0 0 0 1px var(--border-focus);
 	}
 
 	.column-heading {
@@ -678,12 +680,12 @@
 		width: 0.64rem;
 		height: 0.64rem;
 		border-radius: 50%;
-		background: #7064ff;
+		background: var(--kanban-dot-default);
 	}
 
 	.heading-name h2 {
 		margin: 0;
-		color: #fff;
+		color: var(--text-strong);
 		font: 800 0.98rem var(--app-font-display);
 		letter-spacing: -0.02em;
 	}
@@ -694,8 +696,8 @@
 		height: 1.48rem;
 		place-items: center;
 		border-radius: 50%;
-		background: #1b2344;
-		color: #72809e;
+		background: var(--kanban-add-bg);
+		color: var(--text-muted);
 		font-size: 0.73rem;
 	}
 
@@ -708,15 +710,15 @@
 		border-radius: 50%;
 		padding: 0;
 		background: transparent;
-		color: #71809d;
+		color: var(--kanban-icon-fg);
 		cursor: pointer;
 		font-size: 1.3rem;
 		line-height: 1;
 	}
 
 	.add-card:hover {
-		color: #fff;
-		background: #1b2344;
+		color: var(--kanban-add-hover-fg);
+		background: var(--kanban-add-bg);
 	}
 
 	.column-body {
@@ -731,10 +733,10 @@
 		box-sizing: border-box;
 		flex-direction: column;
 		padding: 1.05rem;
-		border: 1px solid #302766;
+		border: 1px solid var(--kanban-card-border);
 		border-radius: 1.12rem;
-		background: #1d2342;
-		box-shadow: 0 10px 20px rgba(0, 0, 0, 0.07);
+		background: var(--kanban-card-bg);
+		box-shadow: var(--kanban-card-shadow);
 		cursor: grab;
 		transition: opacity 0.15s, transform 0.15s;
 	}
@@ -757,7 +759,7 @@
 
 	.task-header h3 {
 		margin: 0 0 0.44rem;
-		color: #fff;
+		color: var(--text-strong);
 		font: 700 0.94rem var(--app-font-display);
 		letter-spacing: -0.035em;
 	}
@@ -766,19 +768,19 @@
 		border: 0;
 		padding: 0;
 		background: transparent;
-		color: #71809d;
+		color: var(--kanban-icon-fg);
 		cursor: pointer;
 		font-size: 1.1rem;
 		line-height: 1;
 	}
 
 	.task-delete button:hover {
-		color: #ff7b8a;
+		color: var(--state-danger);
 	}
 
 	.task-description {
 		margin: 0 0 0.4rem;
-		color: #8c9ab6;
+		color: var(--text-muted);
 		font-size: 0.72rem;
 	}
 
@@ -787,7 +789,7 @@
 		gap: 0.68rem;
 		align-items: center;
 		margin-top: auto;
-		color: #71809d;
+		color: var(--text-muted);
 		font-size: 0.72rem;
 	}
 
@@ -796,25 +798,25 @@
 	}
 
 	.priority.low {
-		color: #21c99b;
+		color: var(--priority-low);
 	}
 
 	.priority.medium {
-		color: #f3af1d;
+		color: var(--priority-medium);
 	}
 
 	.priority.high {
-		color: #fa535d;
+		color: var(--priority-high);
 	}
 
 	.priority.urgent {
-		color: #ff7ad9;
+		color: var(--priority-urgent);
 	}
 
 	.column-empty {
 		margin: 0;
 		padding: 0.75rem;
-		color: #71809d;
+		color: var(--text-muted);
 		font-size: 0.8rem;
 	}
 
@@ -834,7 +836,7 @@
 
 	.empty-state p {
 		margin: 0;
-		color: #71809d;
+		color: var(--text-muted);
 	}
 
 	.modal-backdrop {
@@ -842,7 +844,7 @@
 		z-index: 20;
 		inset: 0;
 		border: 0;
-		background: rgba(0, 2, 12, 0.78);
+		background: var(--scrim-bg);
 		backdrop-filter: blur(6px);
 		cursor: default;
 	}
@@ -857,12 +859,12 @@
 		box-sizing: border-box;
 		overflow-y: auto;
 		transform: translate(-50%, -50%);
-		border: 1px solid #332777;
+		border: 1px solid var(--modal-border);
 		border-radius: 1.15rem;
 		padding: 1.85rem;
-		background: #10142d;
+		background: var(--modal-bg);
 		color: var(--foreground);
-		box-shadow: 0 24px 70px rgba(0, 0, 0, 0.6);
+		box-shadow: var(--modal-shadow);
 	}
 
 	.task-modal header {
@@ -886,7 +888,7 @@
 		border: 0;
 		padding: 0;
 		background: transparent;
-		color: #71809d;
+		color: var(--kanban-icon-fg);
 		cursor: pointer;
 		font-size: 1.55rem;
 		line-height: 1;
@@ -895,7 +897,7 @@
 	.field {
 		display: grid;
 		gap: 0.5rem;
-		color: #f3f4fb;
+		color: var(--kanban-field-label);
 		font-size: 0.78rem;
 		font-weight: 700;
 	}
@@ -905,7 +907,7 @@
 	}
 
 	.field b {
-		color: #ff5b68;
+		color: var(--state-danger);
 	}
 
 	.field input,
@@ -913,10 +915,10 @@
 	.field select {
 		width: 100%;
 		box-sizing: border-box;
-		border: 1px solid #2b2660;
-		border-radius: 0.95rem;
+		border: 1px solid var(--kanban-field-border);
+		border-radius: var(--kanban-input-radius);
 		padding: 0.72rem 0.92rem;
-		background: #161d30;
+		background: var(--kanban-field-bg);
 		color: var(--foreground);
 		font: 500 0.9rem var(--app-font-display);
 		outline: none;
@@ -928,7 +930,7 @@
 
 	.form-error {
 		margin: 0 0 1rem;
-		color: #ff7b8a;
+		color: var(--state-danger);
 		font-size: 0.82rem;
 	}
 
@@ -947,13 +949,13 @@
 	}
 
 	.task-form .cancel {
-		background: #1b2344;
-		color: #c3cbe0;
+		background: var(--kanban-add-bg);
+		color: var(--text-body);
 	}
 
 	.task-form .create {
-		background: #7859ff;
-		color: #fff;
+		background: var(--brand);
+		color: var(--brand-fg);
 	}
 
 	@media (max-width: 780px) {

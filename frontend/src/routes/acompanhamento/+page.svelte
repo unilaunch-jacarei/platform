@@ -194,7 +194,7 @@
 
 	.eyebrow {
 		margin: 0 0 0.45rem;
-		color: #8f7dff;
+		color: var(--brand-strong);
 		font-size: 0.72rem;
 		font-weight: 800;
 		letter-spacing: 0.09em;
@@ -210,7 +210,7 @@
 	.subtitle {
 		max-width: 42rem;
 		margin: 0.45rem 0 0;
-		color: #8493b1;
+		color: var(--text-muted);
 		font-size: 0.86rem;
 		line-height: 1.55;
 	}
@@ -222,17 +222,17 @@
 	}
 
 	.board-picker label {
-		color: #7f8dab;
+		color: var(--text-muted);
 		font-size: 0.78rem;
 		font-weight: 700;
 	}
 
 	.board-picker select {
 		min-width: 13rem;
-		border: 1px solid #302b67;
+		border: 1px solid var(--kanban-select-border);
 		border-radius: 0.8rem;
 		padding: 0.55rem 0.8rem;
-		background: #151a35;
+		background: var(--kanban-select-bg);
 		color: var(--foreground);
 		font: 600 0.84rem var(--app-font-display);
 		outline: none;
@@ -249,10 +249,10 @@
 		display: grid;
 		gap: 0.15rem;
 		min-width: 9rem;
-		border: 1px solid #2b3158;
+		border: 1px solid var(--border-default);
 		border-radius: 1rem;
 		padding: 0.8rem 1rem;
-		background: #10142b;
+		background: var(--evidence-summary-bg);
 	}
 
 	.summary strong {
@@ -261,7 +261,7 @@
 	}
 
 	.summary span {
-		color: #7d8ba8;
+		color: var(--text-muted);
 		font-size: 0.7rem;
 	}
 
@@ -271,10 +271,10 @@
 	}
 
 	.task-group {
-		border: 1px solid #2b3158;
+		border: 1px solid var(--border-default);
 		border-radius: 1.15rem;
 		padding: 1.15rem;
-		background: #0e1229;
+		background: var(--evidence-group-bg);
 	}
 
 	.task-group-header {
@@ -301,20 +301,20 @@
 	.tag {
 		border-radius: 999px;
 		padding: 0.22rem 0.6rem;
-		background: #1a2142;
-		color: #a9b5d1;
+		background: var(--evidence-tag-bg);
+		color: var(--evidence-tag-fg);
 		font-size: 0.67rem;
 		font-weight: 700;
 	}
 
 	.tag.column {
-		background: #1e1b48;
-		color: #b9a8ff;
+		background: var(--evidence-tag-column-bg);
+		color: var(--evidence-tag-column-fg);
 	}
 
 	.tag.archived {
-		background: #302332;
-		color: #e2a7d4;
+		background: var(--evidence-tag-archived-bg);
+		color: var(--evidence-tag-archived-fg);
 	}
 
 	.task-stats {
@@ -324,12 +324,12 @@
 	}
 
 	.task-stats strong {
-		color: #a894ff;
+		color: var(--brand-strong);
 		font: 800 0.95rem var(--app-font-display);
 	}
 
 	.task-stats span {
-		color: #7482a0;
+		color: var(--text-muted);
 		font-size: 0.68rem;
 	}
 
@@ -346,17 +346,17 @@
 		display: grid;
 		width: 100%;
 		overflow: hidden;
-		border: 1px solid #2b3158;
+		border: 1px solid var(--border-default);
 		border-radius: 0.9rem;
 		padding: 0;
-		background: #141a33;
+		background: var(--evidence-capture-bg);
 		color: inherit;
 		cursor: zoom-in;
 		text-align: left;
 	}
 
 	.capture:hover {
-		border-color: #6f5bff;
+		border-color: var(--border-focus);
 	}
 
 	.capture img {
@@ -364,7 +364,7 @@
 		width: 100%;
 		aspect-ratio: 16 / 10;
 		object-fit: cover;
-		background: #090b1d;
+		background: var(--evidence-capture-img-bg);
 	}
 
 	.capture-footer {
@@ -373,7 +373,7 @@
 		justify-content: space-between;
 		gap: 0.35rem;
 		padding: 0.6rem 0.7rem;
-		color: #8d9bb8;
+		color: var(--text-muted);
 		font-size: 0.67rem;
 	}
 
@@ -386,7 +386,7 @@
 	}
 
 	.empty-state.bordered {
-		border: 1px dashed #2f3460;
+		border: 1px dashed var(--border-default);
 		border-radius: 1rem;
 	}
 
@@ -398,7 +398,7 @@
 	.empty-state p {
 		max-width: 32rem;
 		margin: 0;
-		color: #7d8ba8;
+		color: var(--text-muted);
 		font-size: 0.84rem;
 	}
 
@@ -407,7 +407,7 @@
 		z-index: 30;
 		inset: 0;
 		border: 0;
-		background: rgba(2, 3, 12, 0.88);
+		background: var(--scrim-bg);
 		backdrop-filter: blur(5px);
 	}
 
@@ -421,12 +421,12 @@
 		box-sizing: border-box;
 		overflow: auto;
 		transform: translate(-50%, -50%);
-		border: 1px solid #352d78;
+		border: 1px solid var(--border-strong);
 		border-radius: 1rem;
 		padding: 0.85rem;
-		background: #0d1128;
+		background: var(--evidence-lightbox-bg);
 		color: var(--foreground);
-		box-shadow: 0 30px 90px rgba(0, 0, 0, 0.7);
+		box-shadow: var(--modal-shadow);
 	}
 
 	.lightbox header {
@@ -447,14 +447,14 @@
 	}
 
 	.lightbox header span {
-		color: #8493b1;
+		color: var(--text-muted);
 		font-size: 0.72rem;
 	}
 
 	.lightbox header button {
 		border: 0;
 		background: transparent;
-		color: #9aa7c2;
+		color: var(--text-muted);
 		cursor: pointer;
 		font-size: 1.5rem;
 		line-height: 1;

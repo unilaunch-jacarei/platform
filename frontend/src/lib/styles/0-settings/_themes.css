@@ -1,186 +1,496 @@
-/* src/lib/styles/0-settings/_theme.css */
+/* ==========================================================================
+   UniLaunch — tokens em camadas (ADR 0002, item 8)
+
+   Camada 1 · PRIMITIVAS — paleta bruta; nunca usada direto em componente.
+   Camada 2 · SEMÂNTICAS — papéis (superfície, texto, borda, acento, estado).
+   Camada 3 · TEMA       — overrides por tema (dark neutro padrão; light).
+
+   Dark neutro: superfícies grafite/ardósia, bordas finas, roxo UniLaunch só
+   como acento cirúrgico. Os nomes legados (`--background`, `--foreground`,
+   `--card`, `--primary`, `--muted-foreground`, …) continuam expostos e
+   apontam para as semânticas, para não quebrar os componentes existentes.
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   1. PRIMITIVAS
+   -------------------------------------------------------------------------- */
 :root {
   --font-size: 16px;
   --font-weight-medium: 500;
   --font-weight-normal: 400;
-  --background: #08091a;
-  --foreground: #f1f5f9;
-  --card: #0d1126;
-  --card-foreground: #f1f5f9;
-  --popover: #111827;
-  --popover-foreground: #f1f5f9;
-  --primary: #7c3aed;
-  --primary-foreground: #ffffff;
-  --secondary: #1a1f3a;
-  --secondary-foreground: #cbd5e1;
-  --muted: #a7a7bc;
-  --muted-foreground: #64748b;
-  --accent: #6366f1;
-  --accent-foreground: #ffffff;
-  --destructive: #ef4444;
-  --destructive-foreground: #ffffff;
-  --border: rgba(124, 58, 237, 0.18);
-  --border-strong: rgba(124, 58, 237, 0.3);
-  --surface: rgba(14, 14, 18, 0.9);
-  --surface-soft: #1a1f3a;
-  --surface-strong: #111827;
-  --accent-soft: rgba(124, 58, 237, 0.12);
-  --input: transparent;
-  --input-background: #111827;
-  --switch-background: #374151;
-  --ring: rgba(124, 58, 237, 0.5);
-  --green: #4ade80;
-  --yellow: #fbbf24;
-  --blue: #7dd3fc;
-  --cyan: #2dd4bf;
 
-  --chart-1: #7c3aed;
-  --chart-2: #6366f1;
-  --chart-3: #22d3ee;
-  --chart-4: #10b981;
-  --chart-5: #f59e0b;
+  /* Neutros — cinzas (zinc) para o dark neutro grafite/ardósia */
+  --ul-neutral-950: #09090b;
+  --ul-neutral-925: #0c0c0f;
+  --ul-neutral-900: #111114;
+  --ul-neutral-875: #16161a;
+  --ul-neutral-850: #1b1b20;
+  --ul-neutral-800: #222228;
+  --ul-neutral-750: #2a2a31;
+  --ul-neutral-700: #34343c;
+  --ul-neutral-600: #4a4a54;
+  --ul-neutral-500: #6b6b76;
+  --ul-neutral-400: #9a9aa6;
+  --ul-neutral-300: #b5b5c0;
+  --ul-neutral-200: #d4d4dc;
+  --ul-neutral-100: #e7e7ed;
+  --ul-neutral-50: #f4f4f7;
+  --ul-white: #ffffff;
+  --ul-black: #000000;
 
-  --sidebar: #0a0c1e;
-  --sidebar-foreground: #cbd5e1;
-  --sidebar-primary: #7c3aed;
-  --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #1a1f3a;
-  --sidebar-accent-foreground: #f1f5f9;
-  --sidebar-border: rgba(124, 58, 237, 0.15);
-  --sidebar-ring: rgba(124, 58, 237, 0.5);
+  /* Roxo UniLaunch — acento cirúrgico */
+  --ul-violet-300: #c4b5fd;
+  --ul-violet-400: #a78bfa;
+  --ul-violet-500: #8b5cf6;
+  --ul-violet-600: #7c3aed;
+  --ul-violet-700: #6d28d9;
+  --ul-violet-900: #2e1065;
 
-  --glow-primary:
-    0 0 20px rgba(124, 58, 237, 0.4), 0 0 40px rgba(124, 58, 237, 0.15);
-  --glow-accent:
-    0 0 20px rgba(99, 102, 241, 0.4), 0 0 40px rgba(99, 102, 241, 0.15);
-  --surface-glass: rgba(13, 17, 38, 0.8);
-  --surface-elevated: #111827;
+  /* Estados / dados */
+  --ul-green-400: #4ade80;
+  --ul-green-600: #16a34a;
+  --ul-green-700: #15803d;
+  --ul-green-800: #166534;
+  --ul-amber-400: #fbbf24;
+  --ul-amber-600: #d97706;
+  --ul-amber-700: #b45309;
+  --ul-amber-800: #92400e;
+  --ul-red-300: #fca5a5;
+  --ul-red-400: #f87171;
+  --ul-red-500: #ef4444;
+  --ul-red-600: #dc2626;
+  --ul-red-700: #b91c1c;
+  --ul-cyan-400: #22d3ee;
+  --ul-cyan-500: #06b6d4;
+  --ul-cyan-700: #0e7490;
+  --ul-cyan-800: #155e75;
 
-  --sm-panel-bg: #0d1324;
-  --sm-panel-border: rgba(108, 87, 240, 0.2);
-  --sm-item-color: #ffffff;
-  --sm-logo-color: #ffffff;
-  --topbar-bg: rgba(8, 9, 26, 0.97);
-  --profile-shell-color: #0d1126;
-  --profile-shell-bg: linear-gradient(
-    180deg,
-    rgba(13, 17, 38, 0.99) 0%,
-    rgba(13, 17, 38, 1) 100%
-  );
-  --profile-cover-bg: linear-gradient(
-    135deg,
-    #3b0764 0%,
-    #1e1b4b 50%,
-    #0a0e1a 100%
-  );
-  --profile-cover-glow:
-    radial-gradient(
-      circle at 30% 50%,
-      rgba(124, 58, 237, 0.25) 0%,
-      transparent 60%
-    ),
-    radial-gradient(
-      circle at 70% 50%,
-      rgba(99, 102, 241, 0.2) 0%,
-      transparent 60%
-    );
+  /* Alfa de acento (roxo) sobre superfície */
+  --ul-violet-alpha-06: rgba(124, 58, 237, 0.06);
+  --ul-violet-alpha-08: rgba(124, 58, 237, 0.08);
+  --ul-violet-alpha-12: rgba(124, 58, 237, 0.12);
+  --ul-violet-alpha-18: rgba(124, 58, 237, 0.18);
+  --ul-violet-alpha-25: rgba(124, 58, 237, 0.25);
+  --ul-violet-alpha-35: rgba(124, 58, 237, 0.35);
+  --ul-violet-alpha-50: rgba(124, 58, 237, 0.5);
+
+  /* Alfa de preto/branco (sombras, scrim de modal) */
+  --ul-black-alpha-07: rgba(0, 0, 0, 0.07);
+  --ul-black-alpha-42: rgba(0, 0, 0, 0.42);
+  --ul-black-alpha-60: rgba(0, 0, 0, 0.6);
+  --ul-black-alpha-78: rgba(0, 2, 12, 0.78);
+  --ul-black-alpha-88: rgba(2, 3, 12, 0.88);
+  --ul-white-alpha-80: rgba(255, 255, 255, 0.8);
+  --ul-white-alpha-90: rgba(255, 255, 255, 0.9);
+
+  /* Tipografia */
+  --app-font-display: "Plus Jakarta Sans", system-ui, sans-serif;
+  --app-font-body: "Inter", system-ui, sans-serif;
+  --app-font-mono: "JetBrains Mono", monospace;
 }
 
+/* --------------------------------------------------------------------------
+   2. SEMÂNTICAS — papéis; valores abaixo são o tema escuro (padrão).
+      São sobrescritas no bloco light da camada 3.
+   -------------------------------------------------------------------------- */
+:root {
+  /* Superfícies */
+  --surface-page: var(--ul-neutral-950);
+  --surface-card: var(--ul-neutral-900);
+  --surface-card-raised: var(--ul-neutral-875);
+  --surface-panel: var(--ul-neutral-925);
+  --surface-input: var(--ul-neutral-875);
+  --surface-hover: var(--ul-neutral-850);
+  --surface-elevated: var(--ul-neutral-800);
+  --surface-soft: var(--ul-neutral-875);
+  --surface-strong: var(--ul-neutral-800);
+
+  /* Texto */
+  --text-strong: var(--ul-neutral-50);
+  --text-body: var(--ul-neutral-200);
+  --text-muted: var(--ul-neutral-400);
+  --text-subtle: #7c7c88;
+  --text-on-accent: var(--ul-white);
+
+  /* Bordas (finas, neutras) */
+  --border-default: var(--ul-neutral-800);
+  --border-strong: var(--ul-neutral-700);
+  --border-subtle: color-mix(in srgb, var(--ul-neutral-600) 50%, transparent);
+  --border-focus: var(--ul-violet-500);
+
+  /* Layout: rail / topbar */
+  --rail-bg: var(--ul-neutral-900);
+  --rail-fg: var(--ul-neutral-300);
+  --rail-fg-strong: var(--ul-neutral-100);
+  --rail-fg-muted: var(--ul-neutral-400);
+  --rail-hover: var(--ul-neutral-850);
+  --rail-border: var(--ul-neutral-800);
+  --rail-active: var(--ul-violet-alpha-12);
+  --rail-active-fg: var(--ul-white);
+
+  --topbar-bg: var(--ul-neutral-900);
+  --topbar-fg: var(--ul-neutral-50);
+  --topbar-link: var(--ul-neutral-400);
+  --topbar-link-active: var(--ul-neutral-50);
+  --topbar-link-hover-bg: var(--ul-neutral-850);
+  --topbar-border: var(--ul-neutral-800);
+
+  /* Acento cirúrgico (roxo) */
+  --brand: var(--ul-violet-600);
+  --brand-strong: var(--ul-violet-400);
+  --brand-soft: var(--ul-violet-alpha-12);
+  --brand-ring: var(--ul-violet-alpha-50);
+  --brand-fg: var(--ul-white);
+
+  /* Estados */
+  --state-success: var(--ul-green-400);
+  --state-success-soft: color-mix(in srgb, var(--ul-green-400) 14%, transparent);
+  --state-warning: var(--ul-amber-400);
+  --state-warning-soft: color-mix(in srgb, var(--ul-amber-400) 14%, transparent);
+  --state-danger: var(--ul-red-400);
+  --state-danger-soft: color-mix(in srgb, var(--ul-red-400) 14%, transparent);
+  --state-info: var(--ul-cyan-400);
+  --state-info-soft: color-mix(in srgb, var(--ul-cyan-400) 14%, transparent);
+
+  /* Sombra / foco */
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.24), 0 8px 24px rgba(0, 0, 0, 0.28);
+  --shadow-card-hover: 0 2px 4px rgba(0, 0, 0, 0.28), 0 16px 40px rgba(0, 0, 0, 0.36);
+  --shadow-popover: 0 24px 70px rgba(0, 0, 0, 0.6);
+  --focus-ring: 0 0 0 2px var(--brand-ring);
+  --glow-primary: 0 0 20px rgba(124, 58, 237, 0.4), 0 0 40px rgba(124, 58, 237, 0.15);
+  --glow-accent: 0 0 20px rgba(99, 102, 241, 0.4), 0 0 40px rgba(99, 102, 241, 0.15);
+  --shadow-cta: 0 0 20px rgba(124, 58, 237, 0.35), 0 6px 16px rgba(99, 102, 241, 0.2);
+  --shadow-cta-hover: 0 0 24px rgba(124, 58, 237, 0.45), 0 8px 20px rgba(99, 102, 241, 0.25);
+  --shadow-success-glow: 0 0 30px rgba(52, 211, 153, 0.12);
+  --shadow-card-elevated: 0 24px 80px rgba(0, 0, 0, 0.42), 0 0 0 1px rgba(124, 58, 237, 0.06);
+
+  /* Superfícies especiais / gradientes */
+  --surface-glass: color-mix(in srgb, var(--ul-neutral-900) 80%, transparent);
+  --profile-shell-color: var(--ul-neutral-900);
+  --profile-shell-bg: linear-gradient(180deg, var(--ul-neutral-900) 0%, var(--ul-neutral-900) 100%);
+  --profile-cover-bg: linear-gradient(135deg, var(--ul-violet-900) 0%, var(--ul-neutral-900) 55%, var(--ul-neutral-950) 100%);
+  --profile-cover-glow:
+    radial-gradient(circle at 30% 50%, var(--ul-violet-alpha-25) 0%, transparent 60%),
+    radial-gradient(circle at 70% 50%, rgba(99, 102, 241, 0.2) 0%, transparent 60%);
+
+  /* Componentes legados (sm-*) */
+  --sm-panel-bg: var(--surface-panel);
+  --sm-panel-border: var(--border-default);
+  --sm-item-color: var(--ul-white);
+  --sm-logo-color: var(--ul-white);
+
+  /* Nomes legados — espelham as semânticas */
+  --background: var(--surface-page);
+  --foreground: var(--text-body);
+  --card: var(--surface-card);
+  --card-foreground: var(--text-body);
+  --popover: var(--surface-elevated);
+  --popover-foreground: var(--text-body);
+  --secondary: var(--surface-soft);
+  --secondary-foreground: var(--text-body);
+  --muted: var(--text-muted);
+  --muted-foreground: var(--text-muted);
+  --primary: var(--brand);
+  --primary-foreground: var(--brand-fg);
+  --accent: var(--brand);
+  --accent-foreground: var(--brand-fg);
+  --accent-strong: var(--brand-strong);
+  --accent-soft: var(--brand-soft);
+  --destructive: var(--ul-red-600);
+  --destructive-foreground: var(--text-on-accent);
+  --input: transparent;
+  --input-background: var(--surface-input);
+  --switch-background: var(--ul-neutral-700);
+  --surface: var(--surface-panel);
+  --border: var(--border-default);
+  --border-strong: var(--border-strong);
+  --ring: var(--brand-ring);
+  --green: var(--state-success);
+  --yellow: var(--state-warning);
+  --blue: var(--state-info);
+  --cyan: var(--state-info);
+
+  --sidebar: var(--rail-bg);
+  --sidebar-foreground: var(--rail-fg);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: var(--rail-hover);
+  --sidebar-accent-foreground: var(--rail-fg-strong);
+  --sidebar-border: var(--rail-border);
+  --sidebar-ring: var(--brand-ring);
+
+  --chart-1: var(--ul-violet-500);
+  --chart-2: var(--ul-violet-400);
+  --chart-3: var(--ul-cyan-400);
+  --chart-4: var(--ul-green-400);
+  --chart-5: var(--ul-amber-400);
+
+  /* Componentes: Kanban / detalhes */
+  --kanban-dot-default: var(--ul-violet-500);
+  --kanban-dot-done: var(--ul-green-400);
+  --kanban-col-bg: color-mix(in srgb, var(--ul-neutral-925) 78%, transparent);
+  --kanban-col-border: var(--border-default);
+  --kanban-col-progress-bg: var(--ul-violet-alpha-06);
+  --kanban-col-progress-border: var(--ul-violet-500);
+  --kanban-card-bg: var(--ul-neutral-875);
+  --kanban-card-border: var(--border-default);
+  --kanban-card-shadow: 0 10px 20px var(--ul-black-alpha-07);
+  --kanban-add-bg: var(--ul-neutral-800);
+  --kanban-add-fg: var(--text-muted);
+  --kanban-add-hover-fg: var(--text-strong);
+  --kanban-modal-bg: var(--ul-neutral-900);
+  --kanban-modal-border: var(--border-strong);
+  --kanban-field-bg: var(--ul-neutral-875);
+  --kanban-field-border: var(--border-default);
+  --kanban-field-label: var(--text-strong);
+  --kanban-select-bg: var(--ul-neutral-875);
+  --kanban-select-border: var(--border-default);
+  --kanban-select-fg: var(--text-body);
+  --kanban-icon-fg: var(--text-muted);
+  --kanban-input-radius: 0.95rem;
+
+  /* Prioridades (texto) */
+  --priority-low: var(--ul-green-400);
+  --priority-medium: var(--ul-amber-400);
+  --priority-high: var(--ul-red-400);
+  --priority-urgent: var(--ul-violet-300);
+
+  /* Alertas inline */
+  --alert-danger-bg: color-mix(in srgb, var(--ul-red-500) 16%, var(--surface-card));
+  --alert-danger-fg: var(--ul-red-300);
+  --alert-danger-border: color-mix(in srgb, var(--ul-red-500) 40%, var(--surface-card));
+  --alert-success-bg: color-mix(in srgb, var(--ul-green-600) 16%, var(--surface-card));
+  --alert-success-fg: var(--ul-green-400);
+  --alert-success-border: color-mix(in srgb, var(--ul-green-600) 40%, var(--surface-card));
+
+  /* Ponto / cronômetro */
+  --clock-dot: var(--ul-cyan-400);
+  --clock-dot-ring: color-mix(in srgb, var(--ul-cyan-400) 14%, transparent);
+  --clock-value: var(--text-strong);
+  --clock-action-fg: var(--brand-fg);
+  --clock-action-bg: var(--brand);
+  --clock-action-bg-hover: var(--brand-strong);
+  --clock-stop-bg: color-mix(in srgb, var(--ul-red-400) 14%, var(--surface-card));
+  --clock-stop-fg: var(--ul-red-300);
+  --clock-stop-border: color-mix(in srgb, var(--ul-red-400) 45%, var(--surface-card));
+  --clock-stop-bg-hover: color-mix(in srgb, var(--ul-red-400) 22%, var(--surface-card));
+
+  /* Projeto (overview) */
+  --project-icon-bg: var(--ul-violet-alpha-12);
+  --project-icon-border: var(--ul-violet-alpha-35);
+  --project-icon-fg: var(--ul-violet-300);
+  --project-progress-track: var(--ul-neutral-800);
+  --project-progress-bar: var(--brand);
+  --project-progress-fg: var(--brand-strong);
+  --project-breadcrumb-fg: var(--text-muted);
+  --project-breadcrumb-sep: var(--text-subtle);
+
+  /* Scrim / modal */
+  --scrim-bg: var(--ul-black-alpha-78);
+  --modal-bg: var(--ul-neutral-900);
+  --modal-border: var(--border-strong);
+  --modal-shadow: var(--shadow-popover);
+
+  /* Acompanhamento (Evidências) */
+  --evidence-tag-bg: var(--ul-neutral-800);
+  --evidence-tag-fg: var(--text-muted);
+  --evidence-tag-column-bg: var(--ul-violet-alpha-12);
+  --evidence-tag-column-fg: var(--ul-violet-300);
+  --evidence-tag-archived-bg: color-mix(in srgb, var(--ul-neutral-600) 24%, var(--surface-card));
+  --evidence-tag-archived-fg: var(--text-muted);
+  --evidence-summary-bg: var(--surface-panel);
+  --evidence-group-bg: var(--surface-panel);
+  --evidence-capture-bg: var(--surface-card-raised);
+  --evidence-capture-img-bg: var(--ul-neutral-950);
+  --evidence-lightbox-bg: var(--surface-panel);
+
+  /* Presença */
+  --presence-online: var(--ul-green-400);
+  --presence-focused: var(--ul-violet-400);
+  --presence-invisible: var(--text-subtle);
+  --presence-offline: var(--ul-neutral-600);
+  --chart-5: var(--ul-amber-400);
+}
+
+/* --------------------------------------------------------------------------
+   3. TEMA — dark neutro (padrão) e light
+   -------------------------------------------------------------------------- */
+:root,
 :root.dark,
 body.dark {
-  --background: #08091a;
-  --foreground: #f1f5f9;
-  --card: #0d1126;
-  --card-foreground: #f1f5f9;
-  --popover: #111827;
-  --popover-foreground: #f1f5f9;
-  --primary: #7c3aed;
-  --primary-foreground: #ffffff;
-  --secondary: #1a1f3a;
-  --secondary-foreground: #cbd5e1;
-  --muted: #a7a7bc;
-  --muted-foreground: #64748b;
-  --accent: #6366f1;
-  --accent-foreground: #ffffff;
-  --destructive: #ef4444;
-  --destructive-foreground: #ffffff;
-  --border: rgba(124, 58, 237, 0.18);
-  --input: #111827;
-  --ring: rgba(124, 58, 237, 0.5);
+  color-scheme: dark;
 }
 
 html.light,
 body.light {
-  --background: #f5f3ff;
-  --foreground: #18113a;
-  --card: #ffffff;
-  --card-foreground: #18113a;
-  --popover: #ffffff;
-  --popover-foreground: #18113a;
-  --primary: #7c3aed;
-  --primary-foreground: #ffffff;
-  --secondary: #ede9fe;
-  --secondary-foreground: #5b4a8a;
-  --muted: #f0ebff;
-  --muted-foreground: #6b5b8a;
-  --accent: #6366f1;
-  --accent-foreground: #ffffff;
-  --destructive: #dc2626;
-  --destructive-foreground: #ffffff;
-  --border: rgba(124, 58, 237, 0.15);
-  --border-strong: rgba(124, 58, 237, 0.3);
-  --surface: rgba(255, 255, 255, 0.9);
-  --surface-soft: #f0ebff;
-  --surface-strong: #ffffff;
-  --accent-soft: rgba(124, 58, 237, 0.1);
-  --input: transparent;
-  --input-background: #fafafa;
-  --switch-background: #ddd6fe;
-  --ring: rgba(124, 58, 237, 0.4);
+  color-scheme: light;
 
-  --sidebar: #f0ebff;
-  --sidebar-foreground: #18113a;
-  --sidebar-primary: #7c3aed;
-  --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #ede9fe;
-  --sidebar-accent-foreground: #18113a;
-  --sidebar-border: rgba(124, 58, 237, 0.12);
-  --sidebar-ring: rgba(124, 58, 237, 0.4);
+  /* Superfícies */
+  --surface-page: var(--ul-neutral-50);
+  --surface-card: var(--ul-white);
+  --surface-card-raised: var(--ul-white);
+  --surface-panel: var(--ul-white);
+  --surface-input: var(--ul-white);
+  --surface-hover: var(--ul-neutral-100);
+  --surface-elevated: var(--ul-white);
+  --surface-soft: var(--ul-neutral-100);
+  --surface-strong: var(--ul-neutral-200);
 
-  --surface-glass: rgba(248, 245, 255, 0.9);
-  --surface-elevated: #ffffff;
-  --profile-shell-color: #ffffff;
-  --profile-shell-bg: linear-gradient(
-    180deg,
-    rgba(172, 144, 230, 0.1) 0%,
-    rgba(255, 255, 255, 0.99) 42%,
-    #ffffff 100%
-  );
-  --profile-cover-bg: linear-gradient(
-    135deg,
-    #cbb8ff 0%,
-    #b8c2ff 55%,
-    #acaff6 100%
-  );
+  /* Texto */
+  --text-strong: var(--ul-neutral-900);
+  --text-body: var(--ul-neutral-900);
+  --text-muted: var(--ul-neutral-500);
+  --text-subtle: var(--ul-neutral-500);
+  --text-on-accent: var(--ul-white);
+
+  /* Bordas */
+  --border-default: var(--ul-neutral-200);
+  --border-strong: var(--ul-neutral-300);
+  --border-subtle: var(--ul-neutral-200);
+  --border-focus: var(--ul-violet-600);
+
+  /* Layout: rail / topbar */
+  --rail-bg: var(--ul-white);
+  --rail-fg: var(--ul-neutral-700);
+  --rail-fg-strong: var(--ul-neutral-900);
+  --rail-fg-muted: var(--ul-neutral-500);
+  --rail-hover: var(--ul-neutral-100);
+  --rail-border: var(--ul-neutral-200);
+  --rail-active: var(--ul-violet-alpha-08);
+  --rail-active-fg: var(--ul-neutral-900);
+
+  --topbar-bg: var(--ul-white);
+  --topbar-fg: var(--ul-neutral-900);
+  --topbar-link: var(--ul-neutral-500);
+  --topbar-link-active: var(--ul-neutral-900);
+  --topbar-link-hover-bg: var(--ul-neutral-100);
+  --topbar-border: var(--ul-neutral-200);
+
+  /* Acento cirúrgico (roxo) */
+  --brand: var(--ul-violet-600);
+  --brand-strong: var(--ul-violet-700);
+  --brand-soft: var(--ul-violet-alpha-08);
+  --brand-ring: var(--ul-violet-alpha-50);
+  --brand-fg: var(--ul-white);
+
+  /* Estados */
+  --state-success: var(--ul-green-700);
+  --state-success-soft: color-mix(in srgb, var(--ul-green-700) 12%, transparent);
+  --state-warning: var(--ul-amber-700);
+  --state-warning-soft: color-mix(in srgb, var(--ul-amber-700) 12%, transparent);
+  --state-danger: var(--ul-red-700);
+  --state-danger-soft: color-mix(in srgb, var(--ul-red-700) 10%, transparent);
+  --state-info: var(--ul-cyan-700);
+  --state-info-soft: color-mix(in srgb, var(--ul-cyan-700) 12%, transparent);
+
+  /* Sombra / foco */
+  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.06), 0 8px 24px rgba(15, 23, 42, 0.08);
+  --shadow-card-hover: 0 2px 4px rgba(15, 23, 42, 0.08), 0 16px 40px rgba(15, 23, 42, 0.12);
+  --shadow-popover: 0 24px 70px rgba(15, 23, 42, 0.16);
+  --focus-ring: 0 0 0 2px var(--brand-ring);
+  --glow-primary: 0 0 20px rgba(124, 58, 237, 0.12), 0 0 40px rgba(124, 58, 237, 0.05);
+  --glow-accent: 0 0 20px rgba(99, 102, 241, 0.12), 0 0 40px rgba(99, 102, 241, 0.05);
+  --shadow-cta: 0 0 16px rgba(124, 58, 237, 0.18), 0 4px 12px rgba(99, 102, 241, 0.12);
+  --shadow-cta-hover: 0 0 20px rgba(124, 58, 237, 0.24), 0 6px 16px rgba(99, 102, 241, 0.16);
+  --shadow-success-glow: 0 0 30px rgba(22, 163, 74, 0.12);
+  --shadow-card-elevated: 0 24px 80px rgba(15, 23, 42, 0.14), 0 0 0 1px rgba(124, 58, 237, 0.06);
+
+  /* Superfícies especiais / gradientes */
+  --surface-glass: color-mix(in srgb, var(--ul-white) 85%, transparent);
+  --profile-shell-color: var(--ul-white);
+  --profile-shell-bg: linear-gradient(180deg, var(--ul-neutral-100) 0%, var(--ul-white) 42%, var(--ul-white) 100%);
+  --profile-cover-bg: linear-gradient(135deg, var(--ul-violet-300) 0%, var(--ul-violet-400) 50%, var(--ul-neutral-200) 100%);
   --profile-cover-glow:
-    radial-gradient(
-      circle at 25% 50%,
-      rgba(124, 58, 237, 0.16) 0%,
-      transparent 62%
-    ),
-    radial-gradient(
-      circle at 72% 50%,
-      rgba(99, 102, 241, 0.14) 0%,
-      transparent 62%
-    );
-  --glow-primary:
-    0 0 20px rgba(124, 58, 237, 0.15), 0 0 40px rgba(124, 58, 237, 0.06);
-  --glow-accent:
-    0 0 20px rgba(99, 102, 241, 0.15), 0 0 40px rgba(99, 102, 241, 0.06);
+    radial-gradient(circle at 25% 50%, rgba(124, 58, 237, 0.16) 0%, transparent 62%),
+    radial-gradient(circle at 72% 50%, rgba(99, 102, 241, 0.14) 0%, transparent 62%);
 
-  --sm-panel-bg: #f5f3ff;
-  --sm-panel-border: rgba(124, 58, 237, 0.2);
-  --sm-item-color: #18113a;
-  --sm-logo-color: #18113a;
-  --topbar-bg: rgba(245, 243, 255, 0.97);
+  /* Componentes legados (sm-*) */
+  --sm-panel-bg: var(--ul-neutral-50);
+  --sm-panel-border: var(--ul-neutral-200);
+  --sm-item-color: var(--ul-neutral-900);
+  --sm-logo-color: var(--ul-neutral-900);
+
+  /* Gráficos */
+  --chart-1: var(--ul-violet-600);
+  --chart-2: var(--ul-violet-500);
+  --chart-3: var(--ul-cyan-500);
+  --chart-4: var(--ul-green-600);
+  --chart-5: var(--ul-amber-600);
+
+  /* Componentes: Kanban / detalhes (ajustes para contraste AA no claro) */
+  --kanban-dot-default: var(--ul-violet-600);
+  --kanban-dot-done: var(--ul-green-700);
+  --kanban-col-bg: var(--ul-neutral-50);
+  --kanban-col-border: var(--border-default);
+  --kanban-col-progress-bg: var(--ul-violet-alpha-08);
+  --kanban-col-progress-border: var(--ul-violet-600);
+  --kanban-card-bg: var(--ul-white);
+  --kanban-card-border: var(--border-default);
+  --kanban-card-shadow: 0 4px 14px rgba(15, 23, 42, 0.06);
+  --kanban-add-bg: var(--ul-neutral-100);
+  --kanban-add-fg: var(--text-muted);
+  --kanban-add-hover-fg: var(--text-strong);
+  --kanban-modal-bg: var(--ul-white);
+  --kanban-modal-border: var(--border-strong);
+  --kanban-field-bg: var(--ul-white);
+  --kanban-field-border: var(--border-default);
+  --kanban-field-label: var(--ul-neutral-900);
+  --kanban-select-bg: var(--ul-white);
+  --kanban-select-border: var(--border-default);
+  --kanban-select-fg: var(--text-body);
+  --kanban-icon-fg: var(--text-muted);
+
+  --priority-low: var(--ul-green-700);
+  --priority-medium: var(--ul-amber-700);
+  --priority-high: var(--ul-red-700);
+  --priority-urgent: var(--ul-violet-600);
+
+  --alert-danger-bg: color-mix(in srgb, var(--ul-red-700) 10%, var(--ul-white));
+  --alert-danger-fg: var(--ul-red-700);
+  --alert-danger-border: color-mix(in srgb, var(--ul-red-700) 30%, var(--ul-white));
+  --alert-success-bg: color-mix(in srgb, var(--ul-green-700) 10%, var(--ul-white));
+  --alert-success-fg: var(--ul-green-800);
+  --alert-success-border: color-mix(in srgb, var(--ul-green-700) 30%, var(--ul-white));
+
+  --clock-dot: var(--ul-cyan-700);
+  --clock-dot-ring: color-mix(in srgb, var(--ul-cyan-700) 16%, transparent);
+  --clock-value: var(--ul-neutral-900);
+  --clock-action-fg: var(--ul-white);
+  --clock-action-bg: var(--ul-violet-600);
+  --clock-action-bg-hover: var(--ul-violet-700);
+  --clock-stop-bg: color-mix(in srgb, var(--ul-red-700) 10%, var(--ul-white));
+  --clock-stop-fg: var(--ul-red-700);
+  --clock-stop-border: color-mix(in srgb, var(--ul-red-700) 35%, var(--ul-white));
+  --clock-stop-bg-hover: color-mix(in srgb, var(--ul-red-700) 16%, var(--ul-white));
+
+  --project-icon-bg: var(--ul-violet-alpha-08);
+  --project-icon-border: var(--ul-violet-alpha-25);
+  --project-icon-fg: var(--ul-violet-600);
+  --project-progress-track: var(--ul-neutral-200);
+  --project-progress-bar: var(--ul-violet-600);
+  --project-progress-fg: var(--ul-violet-700);
+  --project-breadcrumb-fg: var(--text-muted);
+  --project-breadcrumb-sep: var(--text-subtle);
+
+  --scrim-bg: rgba(15, 23, 42, 0.5);
+  --modal-bg: var(--ul-white);
+  --modal-border: var(--border-strong);
+  --modal-shadow: 0 24px 70px rgba(15, 23, 42, 0.16);
+
+  --evidence-tag-bg: var(--ul-neutral-100);
+  --evidence-tag-fg: var(--ul-neutral-700);
+  --evidence-tag-column-bg: var(--ul-violet-alpha-08);
+  --evidence-tag-column-fg: var(--ul-violet-700);
+  --evidence-tag-archived-bg: var(--ul-neutral-200);
+  --evidence-tag-archived-fg: var(--ul-neutral-700);
+  --evidence-summary-bg: var(--ul-white);
+  --evidence-group-bg: var(--ul-white);
+  --evidence-capture-bg: var(--ul-neutral-50);
+  --evidence-capture-img-bg: var(--ul-neutral-100);
+  --evidence-lightbox-bg: var(--ul-white);
+
+  --presence-online: var(--ul-green-700);
+  --presence-focused: var(--ul-violet-600);
+  --presence-invisible: var(--ul-neutral-500);
+  --presence-offline: var(--ul-neutral-300);
 }
