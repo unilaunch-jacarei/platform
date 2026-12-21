@@ -6,6 +6,7 @@ import {
 	parsePerfilPublico,
 	perfilAtividadeHref,
 	perfilAtividadeResumo,
+	selectPinnedBadges,
 	splitProjetosLancados
 } from './perfil.ts';
 
@@ -81,6 +82,108 @@ describe('perfil helpers', () => {
 		expect(estadoProjetoLabel(parsed!.projetos[0].state)).toBe('Contratando');
 		expect(perfilAtividadeHref(parsed!.atividadeRecente[0])).toBe('/projetos/b1/quadro?tarefa=t1');
 		expect(perfilAtividadeResumo(parsed!.atividadeRecente[0])).toContain('Moveu');
+	});
+
+	test('parsePerfilPublico lê cosméticos equipados, badges fixadas e raridade', () => {
+		const parsed = parsePerfilPublico({
+			id: 'u1',
+			nome: 'Ana',
+			papel_conta: 'dev',
+			badges: [
+				{
+					id: 'ub1',
+					badge_id: 'b1',
+					awarded_at: '2026-12-01T10:00:00Z',
+					is_pinned: true,
+					badge: { name: 'Pioneira', raridade: 'lendaria', grant_type: 'merit' }
+				},
+				{
+					id: 'ub2',
+					badge_id: 'b2',
+					awarded_at: '2026-12-02T10:00:00Z',
+					is_pinned: false,
+					badge: { name: 'Maratonista', raridade: 'rara', grant_type: 'automatic' }
+				}
+			],
+			badges_destaque: [
+				{
+					id: 'ub1',
+					badge_id: 'b1',
+					awarded_at: '2026-12-01T10:00:00Z',
+					is_pinned: true,
+					badge: { name: 'Pioneira', raridade: 'lendaria', grant_type: 'merit' }
+				}
+			],
+			cosmeticos_equipados: {
+				moldura: {
+					id: 'c1',
+					slug: 'neon-violeta',
+					nome: 'Neon Violeta',
+					raridade: 'comum',
+					token_key: 'neon-violeta',
+					categoria: 'moldura'
+				},
+				titulo: {
+					id: 'c2',
+					slug: 'mentor',
+					nome: 'Mentor',
+					raridade: 'lendaria',
+					token_key: 'mentor',
+					categoria: 'titulo'
+				},
+				capa: null,
+				efeito: null
+			}
+		});
+
+		expect(parsed).not.toBeNull();
+		expect(parsed?.badges[0].raridade).toBe('lendaria');
+		expect(parsed?.badges[0].isPinned).toBe(true);
+		expect(parsed?.badges[1].isPinned).toBe(false);
+		expect(parsed?.badgesDestaque).toHaveLength(1);
+		expect(parsed?.badgesDestaque[0].name).toBe('Pioneira');
+		expect(parsed?.cosmeticosEquipados.moldura?.tokenKey).toBe('neon-violeta');
+		expect(parsed?.cosmeticosEquipados.titulo?.nome).toBe('Mentor');
+		expect(parsed?.cosmeticosEquipados.capa).toBeUndefined();
+	});
+
+	test('parsePerfilPublico mantém compatibilidade quando cosméticos/destaques não vêm no payload', () => {
+		const parsed = parsePerfilPublico({
+			id: 'u1',
+			nome: 'Ana',
+			badges: [
+				{
+					id: 'ub1',
+					badge_id: 'b1',
+					awarded_at: '2026-12-01T10:00:00Z',
+					badge: { name: 'Pioneira', grant_type: 'merit' }
+				}
+			]
+		});
+
+		expect(parsed).not.toBeNull();
+		expect(parsed?.cosmeticosEquipados).toEqual({});
+		expect(parsed?.badgesDestaque).toEqual([]);
+		expect(parsed?.badges[0].raridade).toBe('comum');
+		expect(parsed?.badges[0].isPinned).toBe(false);
+	});
+
+	test('selectPinnedBadges retorna no máximo 3 fixadas', () => {
+		const badges = [1, 2, 3, 4].map((n) => ({
+			id: `ub${n}`,
+			badgeId: `b${n}`,
+			name: `Badge ${n}`,
+			description: null,
+			icon: null,
+			imageUrl: null,
+			grantType: 'merit',
+			raridade: 'comum' as const,
+			awardedAt: '2026-12-01T10:00:00Z',
+			justification: null,
+			isPinned: true
+		}));
+		expect(selectPinnedBadges(badges)).toHaveLength(3);
+		expect(selectPinnedBadges(badges).map((b) => b.id)).toEqual(['ub1', 'ub2', 'ub3']);
 	});
 
 	test('splitProjetosLancados separa projetos lançados de participações', () => {

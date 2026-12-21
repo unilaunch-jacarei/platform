@@ -9,6 +9,7 @@ from typing import Literal, cast
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from backend.domains.badges.schemas import MAX_PINNED_BADGES, UserBadgeRead
 from backend.domains.boards.models import (
     Board,
     BoardColumn,
@@ -21,9 +22,13 @@ from backend.domains.boards.models import (
 from backend.domains.companion.models import WorkSession
 from backend.domains.conexoes.manager import conexao_manager
 from backend.domains.conexoes.models import Conexao
+from backend.domains.loja.manager import loja_manager
+from backend.domains.loja.schemas import EquipamentosRead
 from backend.domains.ponto.models import TimeEntry
 from backend.domains.usuarios.models import PapelConta, User
 from backend.domains.usuarios.schemas import (
+    HoverCardContadoresRead,
+    HoverCardRead,
     PerfilAtividadeActorRead,
     PerfilAtividadeItemRead,
     PerfilContadoresRead,
@@ -375,6 +380,98 @@ async def _build_atividade_recente(
     return items[:limit]
 
 
+async def _build_cosmeticos_equipados(
+    session: AsyncSession, user_id: uuid.UUID
+) -> EquipamentosRead:
+    equipped = await loja_manager.get_equipped_map(session, user_id)
+    return EquipamentosRead(**equipped)
+
+
+async def _build_badges_context(
+    session: AsyncSession, user_id: uuid.UUID
+) -> tuple[list[UserBadgeRead], list[UserBadgeRead], int]:
+    from backend.domains.badges.manager import badge_manager
+
+    raw_badges = await badge_manager.list_user_badges(session, user_id)
+    badges = [item.model_copy(update={"user": None}) for item in raw_badges]
+    destaque = [item for item in badges if item.is_pinned][:MAX_PINNED_BADGES]
+    return badges, destaque, len(badges)
+
+
+async def _visible_boards_for_viewer(
+    session: AsyncSession, viewer: User, target: User, is_self: bool
+) -> list[Board]:
+    target_boards, _ = await _target_boards(session, target.id)
+    if is_self or viewer.is_superuser:
+        return target_boards
+    viewer_board_ids = await _accessible_board_ids(session, viewer)
+    return [board for board in target_boards if board.id in viewer_board_ids]
+
+
+async def get_hover_card(
+    session: AsyncSession,
+    viewer: User,
+    target_id: uuid.UUID,
+) -> HoverCardRead:
+    """Card de Perfil leve: sem e-mail e com Presença respeitando privacidade."""
+    target = await session.scalar(
+        select(User).where(User.id == target_id, User.is_active.is_(True))
+    )
+    if target is None:
+        raise NotFoundError("Usuário não encontrado")
+
+    is_self = viewer.id == target.id
+    if is_self:
+        vinculo = PerfilVinculoRead(seguindo=False, me_segue=False, colegas=False)
+    else:
+        estado = await conexao_manager.estado(session, viewer, target)
+        vinculo = PerfilVinculoRead(
+            seguindo=estado.seguindo,
+            me_segue=estado.me_segue,
+            colegas=estado.colegas,
+        )
+
+    seguindo_count = int(
+        await session.scalar(
+            select(func.count(Conexao.id)).where(Conexao.seguidor_id == target.id)
+        )
+        or 0
+    )
+    seguidores_count = int(
+        await session.scalar(
+            select(func.count(Conexao.id)).where(Conexao.seguido_id == target.id)
+        )
+        or 0
+    )
+
+    visible_boards = await _visible_boards_for_viewer(session, viewer, target, is_self)
+    presenca = await _build_presenca(
+        session,
+        viewer,
+        target,
+        vinculo,
+        {board.id for board in visible_boards},
+    )
+    cosmeticos = await _build_cosmeticos_equipados(session, target.id)
+    _, badges_destaque, total_badges = await _build_badges_context(session, target.id)
+    papel = PapelConta(target.papel_conta) if target.papel_conta else PapelConta.DESENVOLVEDOR
+
+    return HoverCardRead(
+        id=target.id,
+        nome=target.nome or "",
+        papel_conta=papel,
+        presenca=presenca,
+        cosmeticos_equipados=cosmeticos,
+        badges_destaque=badges_destaque,
+        total_badges=total_badges,
+        contadores=HoverCardContadoresRead(
+            seguindo=seguindo_count,
+            seguidores=seguidores_count,
+        ),
+        vinculo=vinculo,
+    )
+
+
 async def get_perfil_publico(
     session: AsyncSession,
     viewer: User,
@@ -445,10 +542,8 @@ async def get_perfil_publico(
         session, target, visible_board_ids, board_titles, limit_atividade
     )
 
-    from backend.domains.badges.manager import badge_manager
-
-    raw_badges = await badge_manager.list_user_badges(session, target.id)
-    badges = [item.model_copy(update={"user": None}) for item in raw_badges]
+    badges, badges_destaque, _ = await _build_badges_context(session, target.id)
+    cosmeticos = await _build_cosmeticos_equipados(session, target.id)
 
     papel = PapelConta(target.papel_conta) if target.papel_conta else PapelConta.DESENVOLVEDOR
 
@@ -467,6 +562,8 @@ async def get_perfil_publico(
         vinculo=vinculo,
         projetos=projetos,
         badges=badges,
+        badges_destaque=badges_destaque,
+        cosmeticos_equipados=cosmeticos,
         resumo_tempo=resumo_tempo,
         atividade_recente=atividade_recente,
     )

@@ -3,6 +3,15 @@
  * (`/perfil` e `/pessoas/[id]`), consumindo `GET /api/v1/usuarios/{id}/perfil`.
  */
 
+import {
+	isBadgeRaridade,
+	MAX_PINNED_BADGES,
+	type BadgeRaridade
+} from '#lib/badges.ts';
+import {
+	parseCosmeticosEquipados,
+	type CosmeticosEquipados
+} from '#lib/cosmeticos.ts';
 import { parsePapelConta, type PapelConta } from '#lib/papel-conta.ts';
 import type { PresenceState } from '#lib/presenca.ts';
 
@@ -54,8 +63,10 @@ export type PerfilBadge = {
 	icon: string | null;
 	imageUrl: string | null;
 	grantType: string;
+	raridade: BadgeRaridade;
 	awardedAt: string;
 	justification: string | null;
+	isPinned: boolean;
 };
 
 export type PerfilResumoTempo = {
@@ -86,6 +97,8 @@ export type PerfilPublico = {
 	vinculo: PerfilVinculo;
 	projetos: PerfilProjeto[];
 	badges: PerfilBadge[];
+	badgesDestaque: PerfilBadge[];
+	cosmeticosEquipados: CosmeticosEquipados;
 	resumoTempo: PerfilResumoTempo;
 	atividadeRecente: PerfilAtividadeItem[];
 };
@@ -162,7 +175,7 @@ export function splitProjetosLancados(projetos: PerfilProjeto[]): {
 	return { lancados, outros };
 }
 
-function parsePresenca(raw: unknown): PerfilPresenca {
+export function parsePerfilPresenca(raw: unknown): PerfilPresenca {
 	const rec = asRecord(raw);
 	const estadoRaw = rec?.estado;
 	const estado =
@@ -206,9 +219,19 @@ function parseBadge(raw: unknown): PerfilBadge | null {
 		icon: typeof badge.icon === 'string' && badge.icon.trim() ? badge.icon.trim() : null,
 		imageUrl: typeof badge.image_url === 'string' && badge.image_url.trim() ? badge.image_url.trim() : null,
 		grantType: typeof badge.grant_type === 'string' ? badge.grant_type : 'merit',
+		raridade: isBadgeRaridade(badge.raridade) ? badge.raridade : 'comum',
 		awardedAt: typeof rec.awarded_at === 'string' ? rec.awarded_at : '',
-		justification: typeof rec.justification === 'string' && rec.justification.trim() ? rec.justification.trim() : null
+		justification: typeof rec.justification === 'string' && rec.justification.trim() ? rec.justification.trim() : null,
+		isPinned: rec.is_pinned === true
 	};
+}
+
+export function selectPinnedBadges(
+	badges: PerfilBadge[],
+	limit: number = MAX_PINNED_BADGES
+): PerfilBadge[] {
+	const safeLimit = Number.isFinite(limit) ? Math.max(0, Math.floor(limit)) : MAX_PINNED_BADGES;
+	return badges.filter((badge) => badge.isPinned).slice(0, safeLimit);
 }
 
 function parseAtividadeItem(raw: unknown): PerfilAtividadeItem | null {
@@ -238,12 +261,21 @@ export function parsePerfilPublico(payload: unknown): PerfilPublico | null {
 	const contadores = asRecord(rec.contadores);
 	const vinculo = asRecord(rec.vinculo);
 	const resumoTempo = asRecord(rec.resumo_tempo);
+	const badges = Array.isArray(rec.badges)
+		? rec.badges.map(parseBadge).filter((b): b is PerfilBadge => b !== null)
+		: [];
+	const badgesDestaque = Array.isArray(rec.badges_destaque)
+		? rec.badges_destaque
+				.map(parseBadge)
+				.filter((b): b is PerfilBadge => b !== null)
+				.slice(0, MAX_PINNED_BADGES)
+		: selectPinnedBadges(badges);
 	return {
 		id: rec.id,
 		nome: typeof rec.nome === 'string' ? rec.nome : '',
 		papelConta: parsePapelConta(rec.papel_conta),
 		createdAt: typeof rec.created_at === 'string' ? rec.created_at : null,
-		presenca: parsePresenca(rec.presenca),
+		presenca: parsePerfilPresenca(rec.presenca),
 		contadores: {
 			seguindo: asNonNegativeInt(contadores?.seguindo),
 			seguidores: asNonNegativeInt(contadores?.seguidores),
@@ -258,9 +290,9 @@ export function parsePerfilPublico(payload: unknown): PerfilPublico | null {
 		projetos: Array.isArray(rec.projetos)
 			? rec.projetos.map(parseProjeto).filter((p): p is PerfilProjeto => p !== null)
 			: [],
-		badges: Array.isArray(rec.badges)
-			? rec.badges.map(parseBadge).filter((b): b is PerfilBadge => b !== null)
-			: [],
+		badges,
+		badgesDestaque,
+		cosmeticosEquipados: parseCosmeticosEquipados(rec.cosmeticos_equipados),
 		resumoTempo: {
 			pontoSeconds: asNonNegativeInt(resumoTempo?.ponto_seconds),
 			companionSeconds: asNonNegativeInt(resumoTempo?.companion_seconds)
