@@ -9,7 +9,7 @@ import { isPapelConta, type PapelConta } from './papel-conta.ts';
 
 export type ActivitySource = 'projeto' | 'ponto' | 'companion';
 
-export type ActivityTab = 'tudo' | 'seguindo' | 'entregas';
+export type ActivityTab = 'tudo' | 'seguindo' | 'publicacoes' | 'entregas' | 'salvos';
 
 export type ActivityActor = {
 	id: string;
@@ -74,7 +74,7 @@ export const DEFAULT_BURST_WINDOW_MINUTES = 30;
 
 const SOURCES: ActivitySource[] = ['projeto', 'ponto', 'companion'];
 
-const TABS: ActivityTab[] = ['tudo', 'seguindo', 'entregas'];
+const TABS: ActivityTab[] = ['tudo', 'seguindo', 'publicacoes', 'entregas', 'salvos'];
 
 const SOURCE_META: Record<ActivitySource, { label: string; tone: ActivityTone }> = {
 	projeto: { label: 'Projeto', tone: 'neutral' },
@@ -254,6 +254,7 @@ export function parseActivityTab(value: string | null | undefined): ActivityTab 
  * - `tudo`: todos os sinais visíveis.
  * - `seguindo`: sinais de participantes que eu sigo (exclui o próprio usuário).
  * - `entregas`: apenas conclusões de Tarefa.
+ * - `publicacoes` / `salvos`: abas de publicações sociais, sem sinais automáticos.
  */
 export function filterAtividadeByTab(
 	items: ActivityItem[],
@@ -263,6 +264,7 @@ export function filterAtividadeByTab(
 ): ActivityItem[] {
 	if (tab === 'tudo') return items;
 	if (tab === 'entregas') return items.filter((item) => item.isDelivery);
+	if (tab === 'publicacoes' || tab === 'salvos') return [];
 
 	const following = followingIds instanceof Set ? followingIds : new Set(followingIds);
 	if (following.size === 0) return [];
