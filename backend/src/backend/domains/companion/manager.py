@@ -47,7 +47,7 @@ _CAPTURE_CLOCK_TOLERANCE = timedelta(minutes=1)
 
 
 class CompanionManager:
-    """Regras de negócio do aplicativo desktop e do painel do cliente."""
+    """Regras de negócio do aplicativo desktop e da Auditoria do Moderador."""
 
     # --- Projetos e tarefas do desenvolvedor ---
 
@@ -335,6 +335,12 @@ class CompanionManager:
             raise NotFoundError("Captura não encontrada")
         return ScreenshotRead.model_validate(reloaded)
 
+    @staticmethod
+    def _ensure_moderator(user: User) -> None:
+        """Evidências só existem para Auditoria: acesso exclusivo do Moderador."""
+        if not user.is_superuser:
+            raise ForbiddenError("Apenas o Moderador pode consultar Evidências")
+
     async def get_screenshot_content(
         self,
         session: AsyncSession,
@@ -342,13 +348,12 @@ class CompanionManager:
         screenshot_id: uuid.UUID,
         storage: ScreenshotStorage,
     ) -> tuple[bytes, str, str]:
+        """Conteúdo descriptografado da captura, restrito ao Moderador."""
+        self._ensure_moderator(user)
+
         screenshot = await self._get_screenshot(session, screenshot_id)
         if screenshot is None:
             raise NotFoundError("Captura não encontrada")
-
-        role = await get_user_board_role(session, screenshot.board_id, user)
-        if not has_board_role(role, BoardRole.VIEWER):
-            raise ForbiddenError("Você não possui acesso a este quadro")
 
         payload = storage.read(screenshot.storage_key)
         return payload, screenshot.content_type, str(screenshot.id)
@@ -356,13 +361,12 @@ class CompanionManager:
     async def board_screenshots(
         self, session: AsyncSession, user: User, board_id: uuid.UUID
     ) -> BoardScreenshotsRead:
+        """Capturas agrupadas por Tarefa; exclusivo da Auditoria do Moderador."""
+        self._ensure_moderator(user)
+
         board = await session.scalar(select(Board).where(Board.id == board_id))
         if board is None:
             raise NotFoundError("Quadro não encontrado")
-
-        role = await get_user_board_role(session, board.id, user)
-        if not has_board_role(role, BoardRole.VIEWER):
-            raise ForbiddenError("Você não possui acesso a este quadro")
 
         screenshots = list(
             await session.scalars(

@@ -17,6 +17,11 @@ export const GET: RequestHandler = async ({ params, locals, getClientAddress }) 
 	if (!locals.token) {
 		return json({ error: 'não autenticado' }, { status: 401 });
 	}
+	// Evidências só existem para Auditoria: o BFF valida o Moderador antes de
+	// chamar o backend (ADR 0002, item 7). Membro do Projeto e Cliente: 403.
+	if (!locals.user?.is_superuser) {
+		return json({ error: 'Acesso restrito ao Moderador' }, { status: 403 });
+	}
 	if (!UUID_PATTERN.test(params.id)) {
 		return json({ error: 'captura inválida' }, { status: 404 });
 	}

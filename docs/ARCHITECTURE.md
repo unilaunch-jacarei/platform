@@ -14,7 +14,7 @@ backend/
 │   │   │   ├── usuarios/        # Modelos ORM, schemas Pydantic, manager e rotas
 │   │   │   ├── boards/          # Quadro, colunas, tarefas, responsáveis e auditoria
 │   │   │   ├── contratacao/     # Contratação: Vagas, Constraints e Candidaturas
-│   │   │   ├── companion/       # Sessões por tarefa, capturas e painel do cliente
+│   │   │   ├── companion/       # Sessões por tarefa, tempo e Evidências (Auditoria do Moderador)
 │   │   │   ├── ponto/           # Ponto manual por projeto
 │   │   │   ├── badges/          # Catálogo de conquistas e concessões aos usuários
 │   │   │   └── leads/           # Captação e catálogos de leads
@@ -32,7 +32,7 @@ frontend/
 │   ├── lib/server/backend.ts    # Helper backendFetch com Bearer token
 │   ├── lib/server/companion-proxy.ts  # Allowlist de rotas nativas do companion
 │   ├── routes/                  # Páginas, form actions e endpoints de proxy
-│   ├── routes/acompanhamento/   # Painel de capturas agrupadas por tarefa
+│   ├── routes/acompanhamento/   # Rota legada: redireciona para Métricas do Projeto
 │   ├── hooks.server.ts          # Validação de sessão SSR e headers OWASP
 │   └── app.d.ts                 # Tipagem de locals.user e locals.token
 ├── Dockerfile
@@ -157,7 +157,7 @@ POST   /api/v1/companion/sessions/{id}/heartbeat
 POST   /api/v1/companion/sessions/{id}/stop
 POST   /api/v1/companion/sessions/{id}/screenshots
 GET    /api/v1/boards/{id}/companion-time # Tempo do Companion por Tarefa (sem imagens; nunca somado ao Ponto)
-GET    /api/v1/boards/{id}/screenshots  # Painel do cliente (viewer+)
-GET    /api/v1/screenshots/{id}         # Conteúdo descriptografado e autorizado
+GET    /api/v1/boards/{id}/screenshots  # Evidências para Auditoria (apenas Moderador)
+GET    /api/v1/screenshots/{id}         # Conteúdo descriptografado (apenas Moderador)
 GET    /health                          # Endpoint de verificação de integridade
 ```
