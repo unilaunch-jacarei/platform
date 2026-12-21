@@ -5,6 +5,7 @@
   export type ChipTone =
     | "neutral"
     | "brand"
+    | "social"
     | "success"
     | "warning"
     | "danger"
@@ -30,9 +31,9 @@
     gap: 0.3rem;
     border: 1px solid transparent;
     border-radius: 999px;
-    padding: 0.18rem 0.55rem;
-    font: 700 0.68rem var(--app-font-display);
-    line-height: 1.4;
+    padding: 0.2rem 0.6rem;
+    font: 600 var(--text-size-xs) var(--app-font-body);
+    line-height: 1.35;
     white-space: nowrap;
   }
 
@@ -46,6 +47,12 @@
     background: var(--brand-soft);
     color: var(--brand-strong);
     border-color: color-mix(in srgb, var(--brand) 30%, transparent);
+  }
+
+  .chip.social {
+    background: var(--social-accent-soft);
+    color: var(--social-accent);
+    border-color: color-mix(in srgb, var(--social-accent) 28%, transparent);
   }
 
   .chip.success {

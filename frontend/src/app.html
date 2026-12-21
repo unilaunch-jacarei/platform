@@ -4,6 +4,7 @@
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
 		<meta name="text-scale" content="scale" />
+		<meta name="theme-color" content="#111319" />
 		<script>
 			// Aplica o tema persistido antes do primeiro paint (default: dark).
 			// Chave e valores devem casar com src/lib/theme.ts.
@@ -14,6 +15,10 @@
 					var root = document.documentElement;
 					root.classList.remove('dark', 'light');
 					root.classList.add(theme);
+					var meta = document.querySelector('meta[name="theme-color"]');
+					if (meta) {
+						meta.setAttribute('content', theme === 'light' ? '#f2f5fa' : '#111319');
+					}
 				} catch (e) {
 					/* localStorage indisponível: mantém dark */
 				}

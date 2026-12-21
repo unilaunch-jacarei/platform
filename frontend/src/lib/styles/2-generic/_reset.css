@@ -1,11 +1,28 @@
 @layer base {
   html {
     scroll-behavior: smooth;
+    scroll-padding-bottom: 5rem;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+  }
+
+  @media (pointer: fine) {
+    html {
+      overscroll-behavior: none;
+    }
   }
 
   body {
     min-height: 100vh;
     font-family: var(--app-font-body);
+    font-size: var(--text-size-body);
+    line-height: var(--leading-body);
     background-color: var(--background);
     color: var(--foreground);
     text-rendering: optimizeLegibility;

@@ -2,8 +2,11 @@ import { beforeEach, describe, expect, test } from 'bun:test';
 import {
 	applyTheme,
 	getTheme,
+	initTheme,
 	setTheme,
+	THEME_COLORS,
 	THEME_STORAGE_KEY,
+	toggleTheme,
 	type Theme
 } from './theme';
 
@@ -118,5 +121,30 @@ describe('tema', () => {
 				root: element as unknown as HTMLElement
 			})
 		).not.toThrow();
+	});
+
+	test('sincroniza <meta name="theme-color"> em initTheme, setTheme e toggleTheme', () => {
+		const attrs = new Map<string, string>();
+		const meta = {
+			setAttribute: (name: string, value: string) => {
+				attrs.set(name, value);
+			}
+		};
+		const env = {
+			storage,
+			root: element as unknown as HTMLElement,
+			meta
+		};
+
+		expect(initTheme(env)).toBe('dark');
+		expect(attrs.get('content')).toBe(THEME_COLORS.dark);
+
+		expect(toggleTheme(env)).toBe('light');
+		expect(attrs.get('content')).toBe(THEME_COLORS.light);
+		expect(element.has('light')).toBe(true);
+
+		setTheme('dark', env);
+		expect(attrs.get('content')).toBe(THEME_COLORS.dark);
+		expect(element.has('dark')).toBe(true);
 	});
 });

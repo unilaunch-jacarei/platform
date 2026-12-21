@@ -18,6 +18,16 @@
     min-height: 2.5rem;
   }
 
+  select {
+    background-color: var(--surface-input);
+    color: var(--text-body);
+  }
+
+  select option {
+    background-color: var(--surface-elevated);
+    color: var(--text-body);
+  }
+
   input:disabled,
   textarea:disabled,
   select:disabled {

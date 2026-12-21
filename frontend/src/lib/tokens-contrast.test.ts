@@ -161,7 +161,28 @@ const PAIRS: [string, string][] = [
 	['--alert-danger-fg', '--alert-danger-bg'],
 	['--alert-success-fg', '--alert-success-bg'],
 	['--topbar-fg', '--topbar-bg'],
-	['--rail-fg', '--rail-bg']
+	['--rail-fg', '--rail-bg'],
+	['--rail-fg-muted', '--rail-bg'],
+	['--dock-fg', '--dock-bg'],
+	['--dock-fg-muted', '--dock-bg'],
+	['--social-accent', '--card'],
+	['--social-accent', '--social-accent-soft'],
+	['--avatar-1-fg', '--avatar-1-bg'],
+	['--avatar-2-fg', '--avatar-2-bg'],
+	['--avatar-3-fg', '--avatar-3-bg'],
+	['--avatar-4-fg', '--avatar-4-bg'],
+	['--avatar-5-fg', '--avatar-5-bg'],
+	['--avatar-6-fg', '--avatar-6-bg'],
+	['--avatar-7-fg', '--avatar-7-bg'],
+	['--avatar-8-fg', '--avatar-8-bg'],
+	['--project-tone-1-fg', '--project-tone-1-bg'],
+	['--project-tone-2-fg', '--project-tone-2-bg'],
+	['--project-tone-3-fg', '--project-tone-3-bg'],
+	['--project-tone-4-fg', '--project-tone-4-bg'],
+	['--project-tone-5-fg', '--project-tone-5-bg'],
+	['--project-tone-6-fg', '--project-tone-6-bg'],
+	['--project-tone-7-fg', '--project-tone-7-bg'],
+	['--project-tone-8-fg', '--project-tone-8-bg']
 ];
 
 test('contraste AA (4.5:1) nos pares texto/fundo do tema dark', () => {
@@ -186,4 +207,27 @@ test('dark e light têm paletas distintas (o toggle muda os tokens)', () => {
 	const darkCard = resolve(dark, '--card');
 	const lightCard = resolve(light, '--card');
 	expect(contrast(darkCard, lightCard)).toBeGreaterThan(10);
+});
+
+test('nenhum token tem autorreferência cíclica nem declaração duplicada', () => {
+	const stripped = THEMES_CSS.replace(/\/\*[\s\S]*?\*\//g, '');
+	const blockRe = /([^{}]+)\{([^{}]+)\}/g;
+	const cycles: string[] = [];
+	const duplicates: string[] = [];
+	for (const match of stripped.matchAll(blockRe)) {
+		const selector = match[1].trim();
+		const seen = new Set<string>();
+		for (const line of match[2].split(';')) {
+			const idx = line.indexOf(':');
+			if (idx < 0) continue;
+			const key = line.slice(0, idx).trim();
+			const value = line.slice(idx + 1).trim();
+			if (!key.startsWith('--')) continue;
+			if (seen.has(key)) duplicates.push(`${selector}: ${key}`);
+			seen.add(key);
+			if (value === `var(${key})`) cycles.push(`${selector}: ${key} -> ${value}`);
+		}
+	}
+	expect(cycles, `Tokens com autorreferência cíclica:\n${cycles.join('\n')}`).toEqual([]);
+	expect(duplicates, `Tokens duplicados no mesmo bloco:\n${duplicates.join('\n')}`).toEqual([]);
 });

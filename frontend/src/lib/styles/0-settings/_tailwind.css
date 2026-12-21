@@ -23,6 +23,7 @@
   --color-border-strong: var(--border-strong);
   --color-border-default: var(--border-default);
   --color-border-subtle: var(--border-subtle);
+  --color-divider-hairline: var(--divider-hairline);
   --color-accent: var(--accent);
   --color-accent-strong: var(--accent-strong);
   --color-accent-soft: var(--accent-soft);
@@ -30,6 +31,14 @@
   --color-brand-strong: var(--brand-strong);
   --color-brand-soft: var(--brand-soft);
   --color-brand-fg: var(--brand-fg);
+  --color-social-accent: var(--social-accent);
+  --color-social-accent-soft: var(--social-accent-soft);
+  --color-social-accent-fg: var(--social-accent-fg);
+  --color-dock: var(--dock-bg);
+  --color-dock-border: var(--dock-border);
+  --color-dock-hover: var(--dock-hover);
+  --color-dock-fg: var(--dock-fg);
+  --color-dock-fg-muted: var(--dock-fg-muted);
   --color-green: var(--green);
   --color-yellow: var(--yellow);
   --color-blue: var(--blue);
