@@ -2,6 +2,7 @@
   import Icon, { type IconName } from "../../atoms/Icon/Icon.svelte";
   import Avatar from "../Avatar/Avatar.svelte";
   import Chip, { type ChipTone } from "../Chip/Chip.svelte";
+  import ProfileHoverCard from "../ProfileHoverCard/ProfileHoverCard.svelte";
   import { papelContaLabel, type PapelConta } from "#lib/papel-conta.ts";
 
   export type ActivityBurstChild = {
@@ -92,9 +93,11 @@
 <article class="activity-item {className}">
   <div class="avatar-col">
     {#if profileHref}
-      <a class="avatar-link" href={profileHref} aria-label={`Ver Currículo Vivo de ${actor}`}>
-        <Avatar name={actor} size="md" decorative={true} />
-      </a>
+      <ProfileHoverCard usuarioId={actorId ?? ""} nome={actor}>
+        <a class="avatar-link" href={profileHref} aria-label={`Ver Currículo Vivo de ${actor}`}>
+          <Avatar name={actor} size="md" decorative={true} />
+        </a>
+      </ProfileHoverCard>
     {:else}
       <Avatar name={actor} size="md" decorative={true} />
     {/if}
@@ -104,7 +107,9 @@
     <header class="meta-header">
       <div class="author-row">
         {#if profileHref}
-          <a class="author-link" href={profileHref}>{actor}</a>
+          <ProfileHoverCard usuarioId={actorId ?? ""} nome={actor}>
+            <a class="author-link" href={profileHref}>{actor}</a>
+          </ProfileHoverCard>
         {:else}
           <strong class="author-name">{actor}</strong>
         {/if}

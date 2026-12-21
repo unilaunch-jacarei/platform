@@ -7,7 +7,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from backend.database import get_db
 from backend.domains.usuarios.auth import auth_backend, current_active_user, fastapi_users
 from backend.domains.usuarios.models import User
-from backend.domains.usuarios.schemas import PerfilPublicoRead, UserCreate, UserRead, UserUpdate
+from backend.domains.usuarios.schemas import (
+    HoverCardRead,
+    PerfilPublicoRead,
+    UserCreate,
+    UserRead,
+    UserUpdate,
+)
 
 auth_router = APIRouter(prefix="/auth", tags=["auth"])
 users_router = APIRouter(prefix="/usuarios", tags=["usuarios"])
@@ -48,6 +54,18 @@ async def get_user_perfil(
     from backend.domains.usuarios.perfil import get_perfil_publico
 
     return await get_perfil_publico(session, current_user, user_id, limit_atividade=limit)
+
+
+@users_router.get("/{user_id}/hover-card", response_model=HoverCardRead)
+async def get_user_hover_card(
+    user_id: uuid.UUID,
+    current_user: CurrentUser,
+    session: DatabaseSession,
+) -> HoverCardRead:
+    """Card de Perfil leve — sem e-mail e com Presença respeitando o modo Invisível."""
+    from backend.domains.usuarios.perfil import get_hover_card
+
+    return await get_hover_card(session, current_user, user_id)
 
 
 # Rotas de Usuários (/api/v1/usuarios/me, /api/v1/usuarios/{id})

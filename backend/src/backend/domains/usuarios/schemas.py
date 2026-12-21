@@ -6,6 +6,7 @@ from fastapi_users import schemas
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 from backend.domains.badges.schemas import UserBadgeRead
+from backend.domains.loja.schemas import EquipamentosRead
 from backend.domains.usuarios.models import PapelConta
 
 
@@ -95,6 +96,25 @@ class PerfilAtividadeItemRead(BaseModel):
         return value.astimezone(UTC)
 
 
+class HoverCardContadoresRead(BaseModel):
+    seguindo: int
+    seguidores: int
+
+
+class HoverCardRead(BaseModel):
+    """Payload leve do Card de Perfil — nunca inclui ``email``."""
+
+    id: uuid.UUID
+    nome: str
+    papel_conta: PapelConta
+    presenca: PerfilPresencaRead
+    cosmeticos_equipados: EquipamentosRead = Field(default_factory=EquipamentosRead)
+    badges_destaque: list[UserBadgeRead] = Field(default_factory=list)
+    total_badges: int = 0
+    contadores: HoverCardContadoresRead
+    vinculo: PerfilVinculoRead
+
+
 class PerfilPublicoRead(BaseModel):
     """Currículo Vivo público autenticado — nunca inclui ``email``."""
 
@@ -107,5 +127,7 @@ class PerfilPublicoRead(BaseModel):
     vinculo: PerfilVinculoRead
     projetos: list[PerfilProjetoRead] = Field(default_factory=list)
     badges: list[UserBadgeRead] = Field(default_factory=list)
+    badges_destaque: list[UserBadgeRead] = Field(default_factory=list)
+    cosmeticos_equipados: EquipamentosRead = Field(default_factory=EquipamentosRead)
     resumo_tempo: PerfilTempoResumoRead
     atividade_recente: list[PerfilAtividadeItemRead] = Field(default_factory=list)

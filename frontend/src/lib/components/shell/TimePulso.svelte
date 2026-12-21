@@ -1,6 +1,7 @@
 <script lang="ts">
   import Icon from "#lib/components/atoms/Icon/Icon.svelte";
   import Avatar from "#lib/components/social/Avatar/Avatar.svelte";
+  import ProfileHoverCard from "#lib/components/social/ProfileHoverCard/ProfileHoverCard.svelte";
   import SeguirConexao from "#lib/components/social/SeguirConexao/SeguirConexao.svelte";
   import type { ProjetoResumo, ProjectMember } from "#lib/projeto.ts";
   import type { VinculoMembro } from "#lib/conexoes.ts";
@@ -90,20 +91,22 @@
               {@const dotState = dotStateFor(member.userId)}
               {@const activity = activityFor(member.userId)}
               <li class="member-card">
-                <a class="member-link" href={`/pessoas/${member.userId}`}>
-                  <Avatar
-                    name={member.label}
-                    size="sm"
-                    presence={dotState}
-                    decorative
-                  />
-                  <div class="member-body">
-                    <span class="member-name">{member.label}</span>
-                    {#if activity}
-                      <span class="member-activity">{activity}</span>
-                    {/if}
-                  </div>
-                </a>
+                <ProfileHoverCard usuarioId={member.userId ?? ""} nome={member.label}>
+                  <a class="member-link" href={`/pessoas/${member.userId}`}>
+                    <Avatar
+                      name={member.label}
+                      size="sm"
+                      presence={dotState}
+                      decorative
+                    />
+                    <div class="member-body">
+                      <span class="member-name">{member.label}</span>
+                      {#if activity}
+                        <span class="member-activity">{activity}</span>
+                      {/if}
+                    </div>
+                  </a>
+                </ProfileHoverCard>
                 {#if member.userId && member.userId !== currentUserId}
                   <div class="member-action">
                     <SeguirConexao
