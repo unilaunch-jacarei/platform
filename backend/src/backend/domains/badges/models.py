@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING
 
 from fastapi_users_db_sqlalchemy.generics import GUID
 from sqlalchemy import (
+    Boolean,
     CheckConstraint,
     DateTime,
     ForeignKey,
@@ -12,6 +13,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    false,
     func,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -39,6 +41,15 @@ class BadgeCriteriaType(StrEnum):
     HOURS_WORKED = "hours_worked"
 
 
+class BadgeRaridade(StrEnum):
+    """Raridade visual e faixa padrão de Créditos da Badge."""
+
+    COMUM = "comum"
+    RARA = "rara"
+    EPICA = "epica"
+    LENDARIA = "lendaria"
+
+
 class Badge(Base):
     """Catálogo de conquistas disponíveis na plataforma."""
 
@@ -60,6 +71,14 @@ class Badge(Base):
             "AND criteria_value IS NULL)",
             name="ck_badges_criteria_consistency",
         ),
+        CheckConstraint(
+            "raridade IN ('comum', 'rara', 'epica', 'lendaria')",
+            name="ck_badges_raridade",
+        ),
+        CheckConstraint(
+            "credit_reward >= 0",
+            name="ck_badges_credit_reward_non_negative",
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(GUID(), primary_key=True, default=uuid.uuid4)
@@ -75,6 +94,18 @@ class Badge(Base):
     )
     criteria_type: Mapped[str | None] = mapped_column(String(30), nullable=True)
     criteria_value: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    raridade: Mapped[str] = mapped_column(
+        String(20),
+        nullable=False,
+        default=BadgeRaridade.COMUM,
+        server_default=BadgeRaridade.COMUM,
+    )
+    credit_reward: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=50,
+        server_default="50",
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, server_default=func.now(), nullable=False
     )
@@ -120,6 +151,12 @@ class UserBadge(Base):
         index=True,
     )
     justification: Mapped[str | None] = mapped_column(Text, nullable=True)
+    is_pinned: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=False,
+        server_default=false(),
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, server_default=func.now(), nullable=False
     )
