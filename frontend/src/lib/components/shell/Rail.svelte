@@ -1,9 +1,9 @@
 <script lang="ts">
-  import ThemeToggle from "#lib/components/atoms/ThemeToggle/ThemeToggle.svelte";
-  import PresencaRail from "#lib/components/shell/PresencaRail.svelte";
+  import Icon, { type IconName } from "#lib/components/atoms/Icon/Icon.svelte";
+  import UserDock from "#lib/components/shell/UserDock.svelte";
   import type { PapelConta } from "#lib/papel-conta.ts";
+  import { initials, projectTone } from "#lib/palette.ts";
   import type { ProjetoOption } from "#lib/projeto.ts";
-  import type { PresencaPreference } from "#lib/presenca.ts";
 
   type ActivePonto = {
     boardId: string;
@@ -18,152 +18,352 @@
     activePonto: ActivePonto | null;
     section: string;
     pathname: string;
-    presenca: PresencaPreference;
   };
 
-  let { user, projetos, activeBoardId, activePonto, section, pathname, presenca }: RailProps =
-    $props();
+  let { user, projetos, activeBoardId, activePonto, section, pathname }: RailProps = $props();
 
-  let secondaryLinks = $derived([
-    { href: "/perfil", label: "Currículo Vivo", key: "perfil" },
-    { href: "/oportunidades", label: "Oportunidades", key: "oportunidades" },
-    { href: "/", label: "Meus projetos", key: "meus-projetos" }
-  ]);
+  type NavItem = {
+    href: string;
+    label: string;
+    key: string;
+    icon: IconName;
+  };
 
-  let isActive = (key: string) => section === key;
+  const navItems: NavItem[] = [
+    { href: "/", label: "Início", key: "inicio", icon: "home" },
+    { href: "/oportunidades", label: "Oportunidades", key: "oportunidades", icon: "compass" },
+    { href: "/perfil", label: "Currículo Vivo", key: "perfil", icon: "user" }
+  ];
+
+  let activeProject = $derived(
+    activeBoardId ? (projetos.find((p) => p.id === activeBoardId) ?? null) : null
+  );
+
+  let isHomeActive = $derived(section === "inicio" && !activeBoardId);
+  let canViewQuadro = $derived(user.papelConta !== "cliente");
+
+  function isNavActive(key: string): boolean {
+    if (key === "inicio") return isHomeActive;
+    return section === key;
+  }
 </script>
 
-<aside class="rail" aria-label="Navegação pessoal">
-  <a class="brand" href="/" aria-label="Início — UniLaunch">
-    <span class="brand-mark" aria-hidden="true">U</span>
-    <span class="brand-name">UniLaunch</span>
-  </a>
+<aside class="rail-shell" aria-label="Navegação principal">
+  <!-- Faixa 1: trilho de Projetos estilo Discord -->
+  <nav class="project-rail" aria-label="Projetos">
+    <div class="squircle-row">
+      {#if isHomeActive}
+        <span class="active-pill" aria-hidden="true"></span>
+      {/if}
+      <a
+        class="squircle brand-squircle"
+        class:active={isHomeActive}
+        href="/"
+        title="UniLaunch — Início"
+        aria-label="UniLaunch — Início"
+        aria-current={isHomeActive ? "page" : undefined}
+      >
+        <span aria-hidden="true">U</span>
+      </a>
+    </div>
 
-  <PresencaRail {user} {activePonto} {pathname} />
+    <div class="rail-divider" role="separator"></div>
 
-  <nav class="rail-nav" aria-label="Destinos">
-    <span class="nav-heading">Navegar</span>
-    <ul>
-      {#each secondaryLinks as link (link.key)}
-        <li>
+    <ul class="project-list">
+      {#each projetos as projeto (projeto.id)}
+        {@const tone = projectTone(projeto.id)}
+        {@const isCurrent = activeBoardId === projeto.id}
+        {@const hasActivePonto = activePonto?.boardId === projeto.id}
+        <li class="squircle-row">
+          {#if isCurrent}
+            <span class="active-pill" aria-hidden="true"></span>
+          {/if}
           <a
-            href={link.href}
-            class:active={isActive(link.key)}
-            aria-current={isActive(link.key) ? "page" : undefined}
+            class="squircle project-squircle"
+            class:active={isCurrent}
+            class:has-ponto={hasActivePonto}
+            href={`/projetos/${projeto.id}`}
+            style:--squircle-bg={tone.bgVar}
+            style:--squircle-fg={tone.fgVar}
+            title={hasActivePonto ? `${projeto.title} · Ponto ativo` : projeto.title}
+            aria-label={hasActivePonto ? `${projeto.title} — Ponto ativo` : projeto.title}
+            aria-current={isCurrent ? "page" : undefined}
           >
-            {link.label}
+            <span aria-hidden="true">{initials(projeto.title)}</span>
+            {#if hasActivePonto}
+              <span class="ponto-dot" aria-hidden="true"></span>
+            {/if}
           </a>
         </li>
       {/each}
     </ul>
   </nav>
 
-  {#if user.isSuperuser}
-    <nav class="rail-nav" aria-label="Moderação">
-      <span class="nav-heading">Moderação</span>
-      <ul>
-        <li>
-          <a
-            href="/auditoria/evidencias"
-            class:active={isActive("auditoria")}
-            aria-current={isActive("auditoria") ? "page" : undefined}
-          >
-            Auditoria de Evidências
-          </a>
-        </li>
-      </ul>
-    </nav>
-  {/if}
+  <!-- Faixa 2: sidebar contextual + User Dock fixo no rodapé -->
+  <div class="sidebar">
+    <header class="sidebar-header">
+      <a class="context-title" href={activeBoardId ? `/projetos/${activeBoardId}` : "/"}>
+        {#if activeProject}
+          <span class="title-text" title={activeProject.title}>{activeProject.title}</span>
+        {:else}
+          <span class="title-text">UniLaunch</span>
+        {/if}
+      </a>
+    </header>
 
-  <nav class="rail-nav projects" aria-label="Projetos">
-    <span class="nav-heading">Projetos</span>
-    {#if projetos.length > 0}
-      <ul>
-        {#each projetos as projeto (projeto.id)}
-          <li>
-            <a
-              href={`/projetos/${projeto.id}`}
-              class:active={activeBoardId === projeto.id}
-              aria-current={activeBoardId === projeto.id ? "page" : undefined}
-            >
-              <span class="dot" aria-hidden="true"></span>
-              <span class="project-name" title={projeto.title}>{projeto.title}</span>
-            </a>
-          </li>
-        {/each}
-      </ul>
-    {:else}
-      <p class="empty">Nenhum Projeto por aqui ainda.</p>
-    {/if}
-  </nav>
+    <div class="sidebar-scroll">
+      <nav class="sidebar-nav" aria-label="Destinos">
+        <ul>
+          {#each navItems as item (item.key)}
+            <li>
+              <a
+                href={item.href}
+                class:active={isNavActive(item.key)}
+                aria-current={isNavActive(item.key) ? "page" : undefined}
+              >
+                <Icon name={item.icon} size={18} />
+                <span>{item.label}</span>
+              </a>
+            </li>
+          {/each}
 
-  <footer class="rail-footer">
-    <ThemeToggle variant="pill" />
-    <form method="POST" action="/logout">
-      <button type="submit" class="logout" aria-label="Sair da conta" title="Sair">
-        Sair
-      </button>
-    </form>
-  </footer>
+          {#if user.isSuperuser}
+            <li>
+              <a
+                href="/auditoria/evidencias"
+                class:active={section === "auditoria"}
+                aria-current={section === "auditoria" ? "page" : undefined}
+              >
+                <Icon name="shield" size={18} />
+                <span>Auditoria</span>
+              </a>
+            </li>
+          {/if}
+        </ul>
+      </nav>
+
+      {#if activeBoardId}
+        <div class="section-divider" role="separator"></div>
+        <nav class="sidebar-nav" aria-label="Seções do Projeto">
+          <span class="section-label">Projeto</span>
+          <ul>
+            {#if canViewQuadro}
+              <li>
+                <a
+                  href={`/projetos/${activeBoardId}/quadro`}
+                  class:active={section === "quadro"}
+                  aria-current={section === "quadro" ? "page" : undefined}
+                >
+                  <Icon name="board" size={18} />
+                  <span>Quadro</span>
+                </a>
+              </li>
+            {/if}
+            <li>
+              <a
+                href={`/projetos/${activeBoardId}/metricas`}
+                class:active={section === "metricas"}
+                aria-current={section === "metricas" ? "page" : undefined}
+              >
+                <Icon name="chart" size={18} />
+                <span>Métricas</span>
+              </a>
+            </li>
+          </ul>
+        </nav>
+      {/if}
+    </div>
+
+    <UserDock {user} {activePonto} {pathname} />
+  </div>
 </aside>
 
 <style>
-  .rail {
+  .rail-shell {
     position: sticky;
     top: 0;
-    display: flex;
+    display: grid;
+    grid-template-columns: 4.25rem minmax(0, 1fr);
     height: 100vh;
     min-height: 0;
     box-sizing: border-box;
-    flex-direction: column;
-    gap: 1.25rem;
-    padding: 1rem 0.85rem 0.9rem;
     border-right: 1px solid var(--rail-border);
     background: var(--rail-bg);
     color: var(--rail-fg);
-    overflow-y: auto;
   }
 
-  .brand {
+  /* Faixa 1: Trilho estreito de Projetos (~68px) */
+  .project-rail {
     display: flex;
+    flex-direction: column;
     align-items: center;
     gap: 0.55rem;
-    padding: 0.15rem 0.35rem;
+    padding: 0.85rem 0;
+    border-right: 1px solid var(--dock-border);
+    background: var(--dock-bg);
+    overflow-y: auto;
+    scrollbar-width: none;
+  }
+
+  .project-rail::-webkit-scrollbar {
+    display: none;
+  }
+
+  .rail-divider {
+    width: 1.75rem;
+    height: 1px;
+    flex: 0 0 auto;
+    background: var(--divider-hairline);
+  }
+
+  .project-list {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.55rem;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .squircle-row {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 100%;
+  }
+
+  .active-pill {
+    position: absolute;
+    left: 0;
+    width: 0.24rem;
+    height: 1.9rem;
+    border-radius: 0 999px 999px 0;
+    background: var(--brand-strong);
+  }
+
+  .squircle {
+    position: relative;
+    display: grid;
+    width: 2.75rem;
+    height: 2.75rem;
+    place-items: center;
+    border-radius: 1rem;
+    text-decoration: none;
+    font: 700 0.86rem/1 var(--app-font-display);
+    transition:
+      border-radius 150ms ease,
+      transform 150ms ease,
+      box-shadow 150ms ease,
+      background-color 150ms ease;
+  }
+
+  .squircle:hover,
+  .squircle.active {
+    border-radius: 0.72rem;
+  }
+
+  .squircle:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
+  }
+
+  .brand-squircle {
+    background: var(--brand);
+    color: var(--brand-fg);
+    font-weight: 800;
+    font-size: 1rem;
+  }
+
+  .project-squircle {
+    background: var(--squircle-bg, var(--surface-card-raised));
+    color: var(--squircle-fg, var(--text-strong));
+  }
+
+  .project-squircle.active {
+    box-shadow: 0 0 0 2px var(--brand-strong);
+  }
+
+  .project-squircle.has-ponto {
+    box-shadow: 0 0 0 2px var(--presence-focused);
+  }
+
+  .ponto-dot {
+    position: absolute;
+    right: -0.15rem;
+    bottom: -0.15rem;
+    width: 0.72rem;
+    height: 0.72rem;
+    box-sizing: border-box;
+    border: 2px solid var(--dock-bg);
+    border-radius: 50%;
+    background: var(--presence-focused);
+  }
+
+  /* Faixa 2: Sidebar contextual */
+  .sidebar {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    height: 100vh;
+    background: var(--rail-bg);
+  }
+
+  .sidebar-header {
+    display: flex;
+    align-items: center;
+    min-height: 3.5rem;
+    padding: 0 1rem;
+    border-bottom: 1px solid var(--rail-border);
+    box-sizing: border-box;
+  }
+
+  .context-title {
+    display: flex;
+    align-items: center;
+    min-width: 0;
     color: var(--rail-fg-strong);
-    font: 800 0.98rem var(--app-font-display);
-    letter-spacing: -0.03em;
+    font: 700 0.96rem/1.25 var(--app-font-display);
+    letter-spacing: -0.02em;
     text-decoration: none;
   }
 
-  .brand:hover {
-    color: var(--rail-fg-strong);
+  .title-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
-  .brand-mark {
+  .sidebar-scroll {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 0.9rem;
+    min-height: 0;
+    padding: 0.85rem 0.65rem;
+    overflow-y: auto;
+  }
+
+  .sidebar-nav {
     display: grid;
-    width: 1.7rem;
-    height: 1.7rem;
-    place-items: center;
-    border-radius: var(--app-radius-sm);
-    background: var(--brand);
-    color: var(--brand-fg);
-    font-size: 0.82rem;
+    gap: 0.35rem;
   }
 
-  .rail-nav {
-    display: grid;
-    gap: 0.5rem;
-  }
-
-  .nav-heading {
-    padding: 0 0.55rem;
+  .section-label {
+    padding: 0 0.65rem;
     color: var(--rail-fg-muted);
-    font: 700 0.64rem var(--app-font-display);
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
+    font: 600 0.76rem var(--app-font-body);
   }
 
-  .rail-nav ul {
+  .section-divider {
+    height: 1px;
+    margin: 0.15rem 0.5rem;
+    background: var(--divider-hairline);
+  }
+
+  .sidebar-nav ul {
     display: grid;
     gap: 0.2rem;
     margin: 0;
@@ -171,96 +371,46 @@
     list-style: none;
   }
 
-  /* Alvos de clique confortáveis: altura mínima de 2.5rem (40px). */
-  .rail-nav a {
+  .sidebar-nav a {
     display: flex;
     align-items: center;
-    gap: 0.55rem;
+    gap: 0.65rem;
     min-height: 2.5rem;
+    padding: 0.45rem 0.65rem;
     box-sizing: border-box;
     border-radius: var(--app-radius-sm);
-    padding: 0.45rem 0.6rem;
     color: var(--rail-fg);
-    font: 600 0.84rem/1.3 var(--app-font-display);
+    font: 600 0.875rem/1.3 var(--app-font-body);
     text-decoration: none;
-    transition: background 0.15s, color 0.15s;
+    transition: background-color 140ms ease, color 140ms ease;
   }
 
-  .rail-nav a:hover {
+  .sidebar-nav a:hover {
     background: var(--rail-hover);
     color: var(--rail-fg-strong);
   }
 
-  .rail-nav a.active {
+  .sidebar-nav a.active {
     background: var(--rail-active);
     color: var(--rail-active-fg);
   }
 
-  .projects {
-    min-height: 0;
+  .sidebar-nav a:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
   }
 
-  /* Nome do Projeto pode quebrar em até 2 linhas; o ativo já não trunca. */
-  .project-name {
-    display: -webkit-box;
-    overflow: hidden;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
-    line-height: 1.3;
-  }
-
-  .dot {
-    width: 0.42rem;
-    height: 0.42rem;
-    flex: 0 0 auto;
-    border-radius: 50%;
-    background: var(--rail-fg-muted);
-  }
-
-  .active .dot {
-    background: var(--brand-strong);
-  }
-
-  .empty {
-    margin: 0;
-    padding: 0 0.45rem;
-    color: var(--text-subtle);
-    font-size: 0.72rem;
-  }
-
-  .rail-footer {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    margin-top: auto;
-    padding-top: 0.75rem;
-    border-top: 1px solid var(--rail-border);
-  }
-
-  .logout {
-    min-height: 2.25rem;
-    min-width: 2.25rem;
-    border: 1px solid var(--border);
-    border-radius: var(--app-radius-sm);
-    padding: 0.45rem 0.65rem;
-    background: transparent;
-    color: var(--text-muted);
-    font: 700 0.74rem var(--app-font-display);
-    cursor: pointer;
-  }
-
-  .logout:hover {
-    background: var(--rail-hover);
-    color: var(--text-strong);
-  }
-
+  /* Em mobile (<=900px), o rail desktop é 100% oculto. */
   @media (max-width: 900px) {
-    .rail {
-      position: static;
-      height: auto;
-      border-right: 0;
-      border-bottom: 1px solid var(--rail-border);
+    .rail-shell {
+      display: none !important;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .squircle,
+    .sidebar-nav a {
+      transition: none;
     }
   }
 </style>

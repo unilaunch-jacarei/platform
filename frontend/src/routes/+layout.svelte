@@ -9,7 +9,14 @@
   import TimePulso from "#lib/components/shell/TimePulso.svelte";
   import { initTheme } from "#lib/theme.ts";
   import { parsePapelConta } from "#lib/papel-conta.ts";
-  import { sectionFromPath, type ShellSection } from "#lib/shell.ts";
+  import { indexPresencaPorUsuario } from "#lib/presenca.ts";
+  import {
+    buildPresencaHeartbeat,
+    isShellRoute,
+    projectIdFromPath,
+    sectionFromPath,
+    type ShellSection
+  } from "#lib/shell.ts";
   import type { ConexoesResumo } from "#lib/conexoes.ts";
   import type { LayoutData } from "./$types";
   import "#lib/styles/globals.css";
@@ -20,8 +27,9 @@
     initTheme();
   });
 
-  let section = $derived<ShellSection>(sectionFromPath(page.url.pathname));
-  let isShell = $derived(data.userId !== null && data.user !== null);
+  let pathname = $derived(page.url.pathname);
+  let section = $derived<ShellSection>(sectionFromPath(pathname));
+  let isShell = $derived(data.userId !== null && data.user !== null && isShellRoute(pathname));
 
   let shellUser = $derived.by(() => {
     if (!data.user) return null;
@@ -33,10 +41,7 @@
     };
   });
 
-  let activeBoardId = $derived.by(() => {
-    const match = /^\/projetos\/([^/]+)/.exec(page.url.pathname);
-    return match ? decodeURIComponent(match[1]) : null;
-  });
+  let activeBoardId = $derived(projectIdFromPath(pathname));
 
   let activeProjeto = $derived(
     activeBoardId
@@ -44,7 +49,8 @@
       : null
   );
 
-  // Direito no Início: Ativos agora (estados neutros). No Projeto: Time do projeto e pulso.
+  // Direito no Início/Oportunidades: Ativos agora. No Projeto: Time do projeto e pulso.
+  // Perfil, Pessoas e Auditoria ficam sem coluna direita (sem coluna fantasma).
   let rightMode = $derived.by<"ativos" | "time" | null>(() => {
     if (section === "inicio" || section === "oportunidades") return "ativos";
     if (section === "projeto" || section === "quadro" || section === "metricas") {
@@ -53,14 +59,48 @@
     return null;
   });
 
-  // conexoes = seguindo + seguidores + colegas (o backend separa; Ativos agora
-  // deduplica). Sem presença de terceiros, os estados ficam neutros.
-  let conexoesShell = $derived<ConexoesResumo>({
-    seguindo: data.conexoes ?? [],
-    seguidores: [],
-    colegas: []
-  });
+  let conexoesShell = $derived<ConexoesResumo>(
+    data.conexoesResumo ?? {
+      seguindo: data.conexoes ?? [],
+      seguidores: [],
+      colegas: []
+    }
+  );
 
+  let presencasIndex = $derived(indexPresencaPorUsuario(data.presencas ?? []));
+
+  // Heartbeat leve de Presença ao vivo na navegação e a cada 2 minutos
+  // enquanto a aba estiver visível.
+  $effect(() => {
+    if (!isShell) return;
+    const payload = buildPresencaHeartbeat({
+      pathname,
+      activePonto: data.activePonto
+    });
+
+    const sendPing = () => {
+      if (document.visibilityState !== "visible") return;
+      void fetch("/api/presenca/ping", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(payload)
+      }).catch(() => {
+        // Heartbeat é best-effort.
+      });
+    };
+
+    sendPing();
+    const interval = window.setInterval(sendPing, 120_000);
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") sendPing();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  });
 </script>
 
 <svelte:head>
@@ -78,16 +118,32 @@
 </svelte:head>
 
 {#if isShell && shellUser}
-  <div class="shell" data-section={section}>
+  <a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
+
+  <div
+    class="shell"
+    data-section={section}
+    data-has-right={rightMode !== null ? "true" : "false"}
+  >
     <Rail
       user={shellUser}
       projetos={data.projetos}
       {activeBoardId}
       activePonto={data.activePonto}
       {section}
-      pathname={page.url.pathname}
-      presenca={data.presenca}
+      {pathname}
     />
+
+    <div class="mobile-chrome">
+      <MobileBar
+        user={shellUser}
+        projetos={data.projetos}
+        {activeBoardId}
+        activePonto={data.activePonto}
+        {section}
+        {pathname}
+      />
+    </div>
 
     <main class="shell-main" id="conteudo">
       {@render children()}
@@ -95,7 +151,11 @@
 
     {#if rightMode === "ativos"}
       <div class="shell-right">
-        <AtivosAgora conexoes={conexoesShell} {section} />
+        <AtivosAgora
+          conexoes={conexoesShell}
+          {section}
+          presencas={data.presencas}
+        />
       </div>
     {:else if rightMode === "time" && activeProjeto}
       <div class="shell-right">
@@ -103,31 +163,51 @@
           projeto={activeProjeto.projeto}
           vinculos={activeProjeto.vinculos}
           currentUserId={data.userId}
+          presencas={presencasIndex}
         />
       </div>
     {/if}
-
-    <MobileBar
-      user={shellUser}
-      projetos={data.projetos}
-      {activeBoardId}
-      activePonto={data.activePonto}
-      {section}
-      pathname={page.url.pathname}
-      presenca={data.presenca}
-    />
   </div>
 {:else}
   {@render children()}
 {/if}
 
 <style>
+  .skip-link {
+    position: fixed;
+    top: -100%;
+    left: 1rem;
+    z-index: 60;
+    padding: 0.6rem 1rem;
+    border-radius: var(--app-radius-sm);
+    background: var(--brand);
+    color: var(--brand-fg);
+    font: 700 0.85rem var(--app-font-display);
+    text-decoration: none;
+    box-shadow: var(--shadow-popover);
+  }
+
+  .skip-link:focus {
+    top: 0.75rem;
+    outline: none;
+    box-shadow: var(--focus-ring), var(--shadow-popover);
+  }
+
   .shell {
     display: grid;
-    grid-template-columns: 15.5rem minmax(0, 1fr) 18rem;
+    grid-template-columns: 18.25rem minmax(0, 1fr) 18.5rem;
     min-height: 100vh;
-    background: var(--background);
-    color: var(--foreground);
+    background: var(--surface-page);
+    color: var(--text-body);
+  }
+
+  /* Sem painel direito (Perfil, Pessoas, Auditoria): remove a track fantasma. */
+  .shell[data-has-right="false"] {
+    grid-template-columns: 18.25rem minmax(0, 1fr);
+  }
+
+  .mobile-chrome {
+    display: none;
   }
 
   .shell-main {
@@ -135,19 +215,44 @@
     padding: 1.5rem 1.75rem 2.5rem;
   }
 
-  /* Padding horizontal simétrico e alinhado à borda da coluna central. */
+  .shell[data-has-right="true"] .shell-main {
+    border-right: 1px solid var(--divider-hairline);
+  }
+
   .shell-right {
     position: sticky;
     top: 0;
     height: 100vh;
     box-sizing: border-box;
     overflow-y: auto;
-    padding: 1.5rem 1.25rem 1.5rem 0.75rem;
+    padding: 1.5rem 1.25rem;
+    background: var(--surface-panel);
+  }
+
+  /* No Quadro, dá prioridade à largura das colunas ocultando o rail direito em notebooks. */
+  @media (max-width: 1280px) {
+    .shell[data-section="quadro"] {
+      grid-template-columns: 18.25rem minmax(0, 1fr);
+    }
+
+    .shell[data-section="quadro"] .shell-main {
+      border-right: 0;
+    }
+
+    .shell[data-section="quadro"] .shell-right {
+      display: none;
+    }
   }
 
   @media (max-width: 1100px) {
-    .shell {
-      grid-template-columns: 15.5rem minmax(0, 1fr);
+    .shell,
+    .shell[data-has-right="false"] {
+      grid-template-columns: 18.25rem minmax(0, 1fr);
+    }
+
+    .shell-main,
+    .shell[data-has-right="true"] .shell-main {
+      border-right: 0;
     }
 
     .shell-right {
@@ -156,9 +261,16 @@
   }
 
   @media (max-width: 900px) {
-    .shell {
+    .shell,
+    .shell[data-has-right="false"],
+    .shell[data-section="quadro"] {
       display: block;
-      padding-bottom: 4.5rem;
+      padding-bottom: calc(4.25rem + env(safe-area-inset-bottom, 0));
+      scroll-padding-bottom: 4.75rem;
+    }
+
+    .mobile-chrome {
+      display: contents;
     }
 
     .shell-main {
