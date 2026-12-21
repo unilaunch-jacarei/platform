@@ -145,7 +145,7 @@
         <span>Tarefa</span>
       </div>
       <button type="button" class="close" aria-label="Fechar detalhe da Tarefa" onclick={onClose}>
-        ×
+        Fechar
       </button>
     </header>
 
@@ -381,17 +381,13 @@
   }
 
   .close {
-    display: grid;
-    width: 2rem;
-    height: 2rem;
-    place-items: center;
-    border: 0;
+    border: 1px solid var(--border);
     border-radius: 0.6rem;
-    padding: 0;
+    padding: 0.3rem 0.6rem;
     background: transparent;
-    color: var(--kanban-icon-fg);
+    color: var(--text-muted);
     cursor: pointer;
-    font-size: 1.4rem;
+    font: 700 0.7rem var(--app-font-display);
     line-height: 1;
   }
 

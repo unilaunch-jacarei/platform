@@ -55,7 +55,6 @@
         class:active={isActive("inicio")}
         aria-current={isActive("inicio") ? "page" : undefined}
       >
-        <span class="glyph" aria-hidden="true">⌂</span>
         Início
       </a>
     </li>
@@ -65,7 +64,6 @@
         class:active={isActive("oportunidades")}
         aria-current={isActive("oportunidades") ? "page" : undefined}
       >
-        <span class="glyph" aria-hidden="true">◇</span>
         Oportunidades
       </a>
     </li>
@@ -75,7 +73,6 @@
         class:active={isActive("perfil")}
         aria-current={isActive("perfil") ? "page" : undefined}
       >
-        <span class="glyph" aria-hidden="true">☺</span>
         Perfil
       </a>
     </li>
@@ -87,7 +84,6 @@
         aria-controls="mobile-menu"
         onclick={toggleMenu}
       >
-        <span class="glyph" aria-hidden="true">☰</span>
         Mais
       </button>
     </li>
@@ -195,14 +191,16 @@
   .primary a,
   .primary button {
     display: grid;
-    justify-items: center;
+    place-items: center;
     gap: 0.18rem;
     width: 100%;
+    min-height: 2.75rem;
     border: 0;
     padding: 0.55rem 0.25rem;
     background: transparent;
     color: var(--rail-fg-muted);
     font: 700 0.66rem var(--app-font-display);
+    line-height: 1.2;
     text-decoration: none;
     cursor: pointer;
   }
@@ -215,11 +213,6 @@
   .primary button:hover {
     background: var(--rail-hover);
     color: var(--rail-fg-strong);
-  }
-
-  .glyph {
-    font-size: 1.05rem;
-    line-height: 1;
   }
 
   .menu-panel {

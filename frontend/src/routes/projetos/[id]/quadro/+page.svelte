@@ -322,7 +322,7 @@
                       <form method="POST" action="?/delete" use:enhance class="task-delete">
                         <input type="hidden" name="task_id" value={task.id} />
                         <button type="submit" aria-label={`Excluir ${task.title}`} title="Excluir">
-                          ×
+                          Excluir
                         </button>
                       </form>
                     {/if}
@@ -383,7 +383,9 @@
       <input type="hidden" name="column_id" value={newTaskColumn} />
       <header>
         <h2 id="modal-title">Nova Tarefa</h2>
-        <button type="button" aria-label="Fechar" onclick={closeModal}>×</button>
+        <button type="button" class="modal-close" aria-label="Fechar" onclick={closeModal}>
+          Fechar
+        </button>
       </header>
       <label class="field full">
         <span>Título <b>*</b></span>
@@ -708,7 +710,7 @@
     background: transparent;
     color: var(--kanban-icon-fg);
     cursor: pointer;
-    font-size: 1.05rem;
+    font: 700 0.66rem var(--app-font-display);
     line-height: 1;
   }
 
@@ -840,18 +842,14 @@
     letter-spacing: -0.03em;
   }
 
-  .task-modal header button {
-    display: grid;
-    width: 2rem;
-    height: 2rem;
-    place-items: center;
-    border: 0;
-    padding: 0;
+  .task-modal header button.modal-close {
+    border: 1px solid var(--border);
+    border-radius: 0.6rem;
+    padding: 0.35rem 0.6rem;
     background: transparent;
-    color: var(--kanban-icon-fg);
+    color: var(--text-muted);
+    font: 700 0.72rem var(--app-font-display);
     cursor: pointer;
-    font-size: 1.5rem;
-    line-height: 1;
   }
 
   .field {
