@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from backend.database import get_db
 from backend.domains.ponto.manager import time_entry_manager
 from backend.domains.ponto.schemas import (
+    BoardPontoTimeRead,
     StartTimeEntryRequest,
     TimeEntryListRead,
     TimeEntryRead,
@@ -70,3 +71,17 @@ async def list_time_entries(
 ) -> TimeEntryListRead:
     """Lista os registros de ponto do usuário, do mais recente para o mais antigo."""
     return await time_entry_manager.history(session, current_user, limit)
+
+
+@ponto_router.get("/boards/{board_id}/ponto-time", response_model=BoardPontoTimeRead)
+async def get_board_ponto_time(
+    board_id: uuid.UUID,
+    current_user: CurrentUser,
+    session: DatabaseSession,
+) -> BoardPontoTimeRead:
+    """Tempo do Ponto do Projeto (Métricas: fonte "ponto", separada do Companion).
+
+    Alimenta o número "Fonte: Ponto" das Métricas sem somar o tempo do
+    Companion (ADR 0001). Qualquer Membro do Projeto (viewer ou acima) lê.
+    """
+    return await time_entry_manager.board_ponto_time(session, current_user, board_id)

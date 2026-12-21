@@ -78,6 +78,36 @@ export function companionTimeForTask(
 	return data.tasks.find((item) => item.taskId === taskId) ?? null;
 }
 
+// --- Tempo do Ponto no Projeto ---
+
+export type BoardPontoTime = {
+	boardId: string | null;
+	sourceLabel: 'Ponto';
+	totalDurationSeconds: number;
+	entriesCount: number;
+};
+
+/**
+ * `GET /api/v1/ponto/boards/{board_id}/ponto-time`: tempo do **Ponto** no
+ * Projeto (fonte rotulada "Ponto"). Nunca é somado ao tempo do Companion.
+ */
+export function parseBoardPontoTime(payload: unknown): BoardPontoTime | null {
+	const record = asRecord(payload);
+	if (!record) return null;
+	if (typeof record.total_duration_seconds !== 'number') return null;
+	if (record.total_duration_seconds < 0) return null;
+	if (record.source !== undefined && record.source !== 'ponto') return null;
+	return {
+		boardId: asString(record.board_id),
+		sourceLabel: 'Ponto',
+		totalDurationSeconds: Math.round(record.total_duration_seconds),
+		entriesCount:
+			typeof record.entries_count === 'number' && record.entries_count >= 0
+				? Math.round(record.entries_count)
+				: 0
+	};
+}
+
 // --- Entregas por Membro do Projeto ---
 
 export type EntregaRow = {

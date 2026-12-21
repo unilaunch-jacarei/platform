@@ -12,7 +12,7 @@ from backend.domains.boards.manager import BoardManager
 from backend.domains.boards.models import BoardMember, BoardRole, EstadoProjeto
 from backend.domains.boards.schemas import BoardCreate, BoardMemberCreate, BoardUpdate
 from backend.domains.contratacao.manager import ContratacaoManager
-from backend.domains.contratacao.models import Constraint
+from backend.domains.contratacao.models import Candidatura, Constraint
 from backend.domains.contratacao.schemas import (
     ConstraintCreate,
     ConstraintUpdate,
@@ -159,6 +159,17 @@ async def test_create_vaga_exige_projeto_em_contratacao(contratacao_session, pro
     with pytest.raises(BadRequestError, match="Contratação"):
         await ContratacaoManager().create_vaga(
             contratacao_session, projeto.id, VagaCreate(titulo="Vaga")
+        )
+
+
+@pytest.mark.asyncio
+async def test_update_vaga_exige_projeto_em_contratacao(contratacao_session, projeto, vaga):
+    await BoardManager().update(
+        contratacao_session, projeto.id, BoardUpdate(estado=EstadoProjeto.EM_ANDAMENTO)
+    )
+    with pytest.raises(BadRequestError, match="Contratação"):
+        await ContratacaoManager().update_vaga(
+            contratacao_session, vaga.id, VagaUpdate(pagamento_por_hora=80)
         )
 
 
@@ -332,6 +343,37 @@ async def test_selecionar_candidatura_vira_member(contratacao_session, vaga, des
     )
     assert member is not None
     assert member.role == BoardRole.MEMBER
+
+
+@pytest.mark.asyncio
+async def test_selecionar_candidatura_exige_projeto_em_contratacao(
+    contratacao_session, projeto, vaga, desenvolvedor, gerente
+):
+    manager = ContratacaoManager()
+    candidatura = await manager.create_candidatura(contratacao_session, vaga.id, desenvolvedor)
+    await BoardManager().update(
+        contratacao_session, projeto.id, BoardUpdate(estado=EstadoProjeto.EM_ANDAMENTO)
+    )
+
+    with pytest.raises(BadRequestError, match="Contratação"):
+        await manager.select_candidatura(
+            contratacao_session, candidatura.id, selecionador_id=gerente.id
+        )
+
+    # Nem a Candidatura muda nem o candidato vira Membro do Projeto.
+    recarregada = await contratacao_session.scalar(
+        select(Candidatura).where(Candidatura.id == candidatura.id)
+    )
+    assert recarregada is not None
+    assert recarregada.status == "pendente"
+    assert recarregada.selecionada_em is None
+    membro = await contratacao_session.scalar(
+        select(BoardMember).where(
+            BoardMember.board_id == vaga.board_id,
+            BoardMember.user_id == desenvolvedor.id,
+        )
+    )
+    assert membro is None
 
 
 @pytest.mark.asyncio

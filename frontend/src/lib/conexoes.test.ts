@@ -1,5 +1,11 @@
 import { describe, expect, test } from 'bun:test';
-import { conexaoBotaoLabel, parseConexaoEstado, parseConexoes } from './conexoes';
+import {
+	buildConexoesSeccoes,
+	conexaoBotaoLabel,
+	conexaoEstadoDoResumo,
+	parseConexaoEstado,
+	parseConexoes
+} from './conexoes';
 
 const ANA = { id: 'ana', email: 'ana@unilaunch.org', nome: 'Ana' };
 const BIA = { id: 'bia', email: 'bia@unilaunch.org', nome: null };
@@ -59,5 +65,58 @@ describe('conexoes', () => {
 	test('o rótulo do botão alterna seguir/deixar de seguir', () => {
 		expect(conexaoBotaoLabel(false)).toBe('Seguir');
 		expect(conexaoBotaoLabel(true)).toBe('Deixar de seguir');
+	});
+});
+
+describe('seções de Conexões (Currículo Vivo e Time do Projeto)', () => {
+	const CAIO = { id: 'caio', email: 'caio@unilaunch.org', nome: 'Caio' };
+
+	test('monta seguindo, seguidores e colegas com o estado de seguir de cada um', () => {
+		const secoes = buildConexoesSeccoes({
+			seguindo: [BIA],
+			seguidores: [ANA, CAIO],
+			colegas: [BIA, CAIO]
+		});
+
+		expect(secoes.map((secao) => secao.key)).toEqual(['seguindo', 'seguidores', 'colegas']);
+		expect(secoes[0].label).toBe('Seguindo');
+		expect(secoes[0].usuarios).toEqual([
+			{ id: 'bia', label: 'bia@unilaunch.org', seguindo: true, meSegue: false, colega: true }
+		]);
+		expect(secoes[1].usuarios).toEqual([
+			{ id: 'ana', label: 'Ana', seguindo: false, meSegue: true, colega: false },
+			{ id: 'caio', label: 'Caio', seguindo: false, meSegue: true, colega: true }
+		]);
+		expect(secoes[2].usuarios.map((u) => [u.id, u.seguindo])).toEqual([
+			['bia', true],
+			['caio', false]
+		]);
+	});
+
+	test('seguindo vence o e-mail como rótulo, e sem nome usa o e-mail', () => {
+		const secoes = buildConexoesSeccoes({ seguindo: [BIA, ANA], seguidores: [], colegas: [] });
+		expect(secoes[0].usuarios.map((u) => u.label)).toEqual([
+			'bia@unilaunch.org',
+			'Ana'
+		]);
+	});
+
+	test('o estado de vínculo de um Membro do Projeto vem do resumo de Conexões', () => {
+		const resumo = { seguindo: [BIA], seguidores: [ANA], colegas: [ANA, BIA] };
+		expect(conexaoEstadoDoResumo(resumo, 'ana')).toEqual({
+			seguindo: false,
+			meSegue: true,
+			colega: true
+		});
+		expect(conexaoEstadoDoResumo(resumo, 'bia')).toEqual({
+			seguindo: true,
+			meSegue: false,
+			colega: true
+		});
+		expect(conexaoEstadoDoResumo(resumo, 'desconhecido')).toEqual({
+			seguindo: false,
+			meSegue: false,
+			colega: false
+		});
 	});
 });

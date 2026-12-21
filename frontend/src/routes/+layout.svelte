@@ -60,6 +60,7 @@
     seguidores: [],
     colegas: []
   });
+
 </script>
 
 <svelte:head>
@@ -98,7 +99,11 @@
       </div>
     {:else if rightMode === "time" && activeProjeto}
       <div class="shell-right">
-        <TimePulso projeto={activeProjeto.projeto} />
+        <TimePulso
+          projeto={activeProjeto.projeto}
+          vinculos={activeProjeto.vinculos}
+          currentUserId={data.userId}
+        />
       </div>
     {/if}
 

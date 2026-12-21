@@ -1,10 +1,9 @@
 import { fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { backendFetch } from '#lib/server/backend.ts';
+import { backendError, UUID_PATTERN } from '#lib/server/errors.ts';
 import { parsePapelConta } from '#lib/papel-conta.ts';
 import { parseMinhasCandidaturas, parseVitrineVagas, type Candidatura, type Vaga } from '#lib/vagas.ts';
-
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 function emptyData(userId: string, papelConta: string, projeto: string | null, unavailable: boolean) {
 	return {
@@ -55,27 +54,11 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 	}
 };
 
-/**
- * Mensagem exibida ao usuário. O backend manda mensagens em PT-BR (ex.:
- * "Apenas Desenvolvedores podem se candidatar a Vagas"); só caímos na
- * mensagem genérica quando o corpo não traz uma.
- */
-async function backendError(response: Response, fallback: string): Promise<string> {
-	try {
-		const body = (await response.json()) as { error?: unknown; detail?: unknown };
-		if (typeof body.error === 'string' && body.error.trim()) return body.error;
-		if (typeof body.detail === 'string' && body.detail.trim()) return body.detail;
-	} catch {
-		/* A resposta pode não conter JSON. */
-	}
-	if (response.status === 401 || response.status === 403) {
-		return 'Sua sessão expirou ou você não tem permissão para esta ação.';
-	}
-	if (response.status === 404) return 'Esta Vaga não existe mais.';
-	if (response.status === 409) return 'Você já se candidatou a esta Vaga.';
-	if (response.status >= 500) return `${fallback} Tente novamente em instantes.`;
-	return fallback;
-}
+/** Mensagens genéricas da Candidatura (quando o backend não manda uma própria). */
+const CANDIDATURA_OVERRIDES = {
+	404: 'Esta Vaga não existe mais.',
+	409: 'Você já se candidatou a esta Vaga.'
+};
 
 export const actions: Actions = {
 	candidatar: async ({ request, locals }) => {
@@ -100,7 +83,7 @@ export const actions: Actions = {
 			});
 			if (!response.ok) {
 				return fail(response.status, {
-					error: await backendError(response, 'Não foi possível enviar sua Candidatura.'),
+					error: await backendError(response, 'Não foi possível enviar sua Candidatura.', CANDIDATURA_OVERRIDES),
 					vagaId
 				});
 			}
@@ -129,7 +112,7 @@ export const actions: Actions = {
 			});
 			if (!response.ok) {
 				return fail(response.status, {
-					error: await backendError(response, 'Não foi possível retirar sua Candidatura.')
+					error: await backendError(response, 'Não foi possível retirar sua Candidatura.', CANDIDATURA_OVERRIDES)
 				});
 			}
 		} catch {

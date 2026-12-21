@@ -8,7 +8,8 @@
   import {
     buildEntregaRowsByMember,
     buildFunnelSteps,
-    type BoardCompanionTime
+    type BoardCompanionTime,
+    type BoardPontoTime
   } from '#lib/metricas.ts';
   import {
     formatPagamentoPorHora,
@@ -31,6 +32,7 @@
   let isGerente = $derived(role === 'owner' || role === 'admin');
   let columns = $derived(projeto?.columns ?? []);
   let companionTime = $derived<BoardCompanionTime | null>(data.companionTime ?? null);
+  let pontoTime = $derived<BoardPontoTime | null>(data.pontoTime ?? null);
   let entregaRows = $derived(projeto ? buildEntregaRowsByMember(projeto) : []);
   let funnelSteps = $derived(buildFunnelSteps(data.candidaturas ?? []));
   let candidatos = $derived(data.candidatos ?? []);
@@ -120,6 +122,11 @@
             {companionTime ? formatDuration(companionTime.totalDurationSeconds) : '—'}
           </dd>
           <span class="source">Fonte: Companion (nunca somado ao Ponto)</span>
+        </div>
+        <div>
+          <dt>Tempo do Ponto</dt>
+          <dd>{pontoTime ? formatDuration(pontoTime.totalDurationSeconds) : '—'}</dd>
+          <span class="source">Fonte: Ponto (horas de Projeto, nunca somado ao Companion)</span>
         </div>
       </dl>
     </section>
@@ -504,6 +511,26 @@
       </section>
     {/if}
 
+    <section class="panel" aria-labelledby="tempo-ponto">
+      <h2 id="tempo-ponto">Tempo do Ponto no Projeto</h2>
+      <p class="source-line">
+        Fonte: <strong>Ponto</strong> — registros de horas do Projeto. O tempo do Companion é
+        contado por Tarefa e nunca é somado a este número.
+      </p>
+      {#if pontoTime}
+        <p class="total-line">
+          Total do Ponto no Projeto:
+          <strong>{formatDuration(pontoTime.totalDurationSeconds)}</strong>
+          <span class="chip-note">(fonte: Ponto)</span>
+        </p>
+      {:else}
+        <div class="neutral">
+          <Chip tone="neutral">Fonte: Ponto</Chip>
+          <p>Não foi possível carregar o tempo do Ponto deste Projeto no momento.</p>
+        </div>
+      {/if}
+    </section>
+
     <section class="panel" aria-labelledby="tempo-companion">
       <h2 id="tempo-companion">Tempo do Companion por Tarefa</h2>
       <p class="source-line">
@@ -555,7 +582,7 @@
 
   .stats {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: 0.6rem;
     margin: 0;
   }

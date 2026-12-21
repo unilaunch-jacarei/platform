@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from backend.domains.boards.dependencies import get_user_board_role, has_board_role
 from backend.domains.boards.models import Board, BoardRole
 from backend.domains.ponto.models import TimeEntry
-from backend.domains.ponto.schemas import TimeEntryListRead, TimeEntryRead
+from backend.domains.ponto.schemas import BoardPontoTimeRead, TimeEntryListRead, TimeEntryRead
 from backend.domains.usuarios.models import User
 from backend.durations import elapsed_seconds, recorded_duration_seconds
 from backend.error import ConflictError, ForbiddenError, NotFoundError
@@ -102,6 +102,37 @@ class TimeEntryManager:
         return TimeEntryListRead(
             entries=entries,
             total_duration_seconds=sum(entry.duration_seconds for entry in entries),
+        )
+
+    async def board_ponto_time(
+        self, session: AsyncSession, user: User, board_id: uuid.UUID
+    ) -> BoardPontoTimeRead:
+        """Agrega o tempo do Ponto do Projeto (Métricas), fonte "ponto".
+
+        Soma apenas ``time_entries.duration_seconds`` do Projeto (registros em
+        aberto contam pelo tempo decorrido). Nunca soma o tempo do Companion
+        (ADR 0001). Qualquer Membro do Projeto (viewer ou acima) pode ler.
+        """
+        board = await session.scalar(select(Board).where(Board.id == board_id))
+        if board is None:
+            raise NotFoundError("Projeto não encontrado")
+
+        role = await get_user_board_role(session, board.id, user)
+        if not has_board_role(role, BoardRole.VIEWER):
+            raise ForbiddenError("Você não possui acesso a este projeto")
+
+        entries = list(
+            await session.scalars(select(TimeEntry).where(TimeEntry.board_id == board_id))
+        )
+        total = sum(
+            recorded_duration_seconds(entry.started_at, entry.ended_at, entry.duration_seconds)
+            for entry in entries
+        )
+        return BoardPontoTimeRead(
+            board_id=board.id,
+            board_title=board.title,
+            total_duration_seconds=total,
+            entries_count=len(entries),
         )
 
     async def _close_entry(self, session: AsyncSession, entry: TimeEntry) -> TimeEntryRead:

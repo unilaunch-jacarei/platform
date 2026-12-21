@@ -37,3 +37,13 @@ class TimeEntryRead(BaseModel):
 class TimeEntryListRead(BaseModel):
     entries: list[TimeEntryRead] = Field(default_factory=list)
     total_duration_seconds: int = 0
+
+
+class BoardPontoTimeRead(BaseModel):
+    """Tempo do Ponto em um Projeto (fonte rotulada: Ponto, nunca somado ao Companion)."""
+
+    board_id: uuid.UUID
+    board_title: str
+    source: Literal["ponto"] = "ponto"
+    total_duration_seconds: int = 0
+    entries_count: int = 0

@@ -514,6 +514,55 @@ async def test_gerente_lista_candidatos_e_seleciona_um(contratacao_client: Async
 
 
 @pytest.mark.asyncio
+async def test_selecionar_candidatura_so_em_projeto_em_contratacao(
+    contratacao_client: AsyncClient, cenario
+):
+    vaga = await criar_vaga(contratacao_client, cenario["gerente"]["token"], cenario["board_id"])
+    candidatura = (
+        await contratacao_client.post(
+            f"/api/v1/vagas/{vaga['id']}/candidaturas", headers=auth(cenario["dev"]["token"])
+        )
+    ).json()
+    gerente = auth(cenario["gerente"]["token"])
+    await contratacao_client.patch(
+        f"/api/v1/boards/{cenario['board_id']}",
+        json={"estado": "em_andamento"},
+        headers=gerente,
+    )
+
+    response = await contratacao_client.post(
+        f"/api/v1/contratacao/candidaturas/{candidatura['id']}/selecionar", headers=gerente
+    )
+    assert response.status_code == 400
+    assert "Contratação" in response.json()["error"]
+
+    # O candidato não vira Membro do Projeto fora da Contratação.
+    members = await contratacao_client.get(
+        f"/api/v1/boards/{cenario['board_id']}/members", headers=gerente
+    )
+    assert all(m["user_id"] != cenario["dev"]["user"]["id"] for m in members.json())
+
+
+@pytest.mark.asyncio
+async def test_editar_vaga_so_em_projeto_em_contratacao(contratacao_client: AsyncClient, cenario):
+    vaga = await criar_vaga(contratacao_client, cenario["gerente"]["token"], cenario["board_id"])
+    gerente = auth(cenario["gerente"]["token"])
+    await contratacao_client.patch(
+        f"/api/v1/boards/{cenario['board_id']}",
+        json={"estado": "em_andamento"},
+        headers=gerente,
+    )
+
+    response = await contratacao_client.patch(
+        f"/api/v1/contratacao/vagas/{vaga['id']}",
+        json={"pagamento_por_hora": 80},
+        headers=gerente,
+    )
+    assert response.status_code == 400
+    assert "Contratação" in response.json()["error"]
+
+
+@pytest.mark.asyncio
 async def test_selecionar_e_rejeitar_exigem_gerente(contratacao_client: AsyncClient, cenario):
     vaga = await criar_vaga(contratacao_client, cenario["gerente"]["token"], cenario["board_id"])
     candidatura = (

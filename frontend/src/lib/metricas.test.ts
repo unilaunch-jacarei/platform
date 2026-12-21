@@ -7,7 +7,8 @@ import {
 	parseAuditLogs,
 	parseBoardCompanionTime,
 	parseCandidates,
-	parseCandidaturas
+	parseCandidaturas,
+	parseBoardPontoTime
 } from './metricas.ts';
 import type { ProjetoResumo } from './projeto.ts';
 import { parseProjetoResumo } from './projeto.ts';
@@ -206,4 +207,27 @@ test('formata duração do tempo por Tarefa em PT-BR', () => {
 	expect(formatDuration(0)).toBe('0min');
 	expect(formatDuration(3600)).toBe('1h');
 	expect(formatDuration(5400)).toBe('1h 30min');
+});
+
+test('tempo do Ponto por Projeto: fonte rotulada, separada do Companion', () => {
+	const dados = parseBoardPontoTime({
+		board_id: 'p1',
+		board_title: 'Projeto Alfa',
+		source: 'ponto',
+		total_duration_seconds: 3600,
+		entries_count: 3
+	});
+	expect(dados).toEqual({
+		boardId: 'p1',
+		sourceLabel: 'Ponto',
+		totalDurationSeconds: 3600,
+		entriesCount: 3
+	});
+});
+
+test('tempo do Ponto: payload inválido é descartado (nunca inventa número)', () => {
+	expect(parseBoardPontoTime(null)).toBeNull();
+	expect(parseBoardPontoTime({ board_id: 'p1' })).toBeNull();
+	expect(parseBoardPontoTime({ total_duration_seconds: -1 })).toBeNull();
+	expect(parseBoardPontoTime({ total_duration_seconds: 100, source: 'companion' })).toBeNull();
 });
