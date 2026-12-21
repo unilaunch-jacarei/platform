@@ -27,6 +27,10 @@ class User(SQLAlchemyBaseUserTableUUID, Base):
             "papel_conta IN ('desenvolvedor', 'cliente', 'gerente')",
             name="ck_usuarios_papel_conta",
         ),
+        CheckConstraint(
+            "presenca IN ('online', 'focado', 'invisivel')",
+            name="ck_usuarios_presenca",
+        ),
     )
 
     nome: Mapped[str] = mapped_column(String(255), nullable=False, default="")
@@ -35,6 +39,12 @@ class User(SQLAlchemyBaseUserTableUUID, Base):
         nullable=False,
         default=PapelConta.DESENVOLVEDOR,
         server_default=PapelConta.DESENVOLVEDOR,
+    )
+    presenca: Mapped[str] = mapped_column(
+        String(20),
+        nullable=False,
+        default="online",
+        server_default="online",
     )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False

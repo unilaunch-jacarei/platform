@@ -1,6 +1,9 @@
 import type { LayoutServerLoad } from './$types';
 import { backendFetch } from '#lib/server/backend.ts';
 import { parseProjetoResumo, parseProjetosOptions, type ProjetoResumo } from '#lib/projeto.ts';
+import { parsePresenca, type PresencaPreference } from '#lib/presenca.ts';
+import { parseConexoesResumo } from '#lib/ativos.ts';
+import type { ConexaoUsuario } from '#lib/conexoes.ts';
 
 export type ActivePonto = {
 	boardId: string;
@@ -53,7 +56,15 @@ async function buildProjetoShell(
 export const load: LayoutServerLoad = async ({ locals, url }) => {
 	const user = locals.user ?? null;
 	if (!user || !locals.token) {
-		return { user: null, userId: null, projetos: [], activePonto: null, projetoShell: null };
+		return {
+			user: null,
+			userId: null,
+			projetos: [],
+			activePonto: null,
+			projetoShell: null,
+			presenca: 'online' as PresencaPreference,
+			conexoes: [] as ConexaoUsuario[]
+		};
 	}
 
 	const boardMatch = /^\/projetos\/([^/]+)/.exec(url.pathname);
@@ -61,9 +72,12 @@ export const load: LayoutServerLoad = async ({ locals, url }) => {
 	const canFetchBoard = requestedBoardId !== null && BOARD_ID_PATTERN.test(requestedBoardId);
 
 	try {
-		const [boardsResponse, activeResponse, boardResponse] = await Promise.all([
+		const [boardsResponse, activeResponse, boardResponse, presencaResponse, conexoesResponse] =
+			await Promise.all([
 			backendFetch('/api/v1/boards', locals.token),
 			backendFetch('/api/v1/ponto/ativo', locals.token).catch(() => null),
+			backendFetch('/api/v1/usuarios/me/presenca', locals.token).catch(() => null),
+			backendFetch('/api/v1/usuarios/me/conexoes', locals.token).catch(() => null),
 			canFetchBoard
 				? backendFetch(`/api/v1/boards/${requestedBoardId}`, locals.token).catch(() => null)
 				: Promise.resolve(null)
@@ -79,14 +93,40 @@ export const load: LayoutServerLoad = async ({ locals, url }) => {
 
 		const projetoShell = await buildProjetoShell(boardResponse, user.id);
 
+		const presenca =
+			presencaResponse?.ok === true
+				? (parsePresenca(await presencaResponse.json().catch(() => null)) ?? 'online')
+				: ('online' as PresencaPreference);
+		const conexoesResumo =
+			conexoesResponse?.ok === true
+				? parseConexoesResumo(await conexoesResponse.json().catch(() => null))
+				: null;
+		const conexoes = conexoesResumo
+			? [
+					...conexoesResumo.seguindo,
+					...conexoesResumo.seguidores,
+					...conexoesResumo.colegas
+				]
+			: [];
+
 		return {
 			user,
 			userId: user.id,
 			projetos,
 			activePonto,
-			projetoShell
+			projetoShell,
+			presenca,
+			conexoes
 		};
 	} catch {
-		return { user, userId: user.id, projetos: [], activePonto: null, projetoShell: null };
+		return {
+			user,
+			userId: user.id,
+			projetos: [],
+			activePonto: null,
+			projetoShell: null,
+			presenca: 'online' as PresencaPreference,
+			conexoes: [] as ConexaoUsuario[]
+		};
 	}
 };

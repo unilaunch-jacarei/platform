@@ -1,15 +1,22 @@
 <script lang="ts">
   import Avatar from "#lib/components/social/Avatar/Avatar.svelte";
   import PresenceDot from "#lib/components/social/PresenceDot/PresenceDot.svelte";
+  import {
+    ATIVOS_NEUTROS_NOTA,
+    buildAtivosAgora,
+    type AtivoAgora
+  } from "#lib/ativos.ts";
+  import type { ConexoesResumo } from "#lib/conexoes.ts";
 
   type AtivosAgoraProps = {
-    /** Colegas de Projeto (nomes) — listados sem Presença visível por enquanto. */
-    colleagues: string[];
+    /** Conexões do usuário (`GET /api/v1/usuarios/me/conexoes`): seguindo, seguidores e colegas. */
+    conexoes: ConexoesResumo;
     section: string;
   };
 
-  let { colleagues, section }: AtivosAgoraProps = $props();
-  let uniqueColleagues = $derived([...new Set(colleagues.filter(Boolean))]);
+  let { conexoes, section }: AtivosAgoraProps = $props();
+  // Sem presença de terceiros: todos os contatos recebem estado neutro.
+  let ativos = $derived<AtivoAgora[]>(buildAtivosAgora(conexoes));
 </script>
 
 <aside class="ativos" aria-label="Ativos agora">
@@ -20,26 +27,26 @@
 
   <div class="neutral">
     <PresenceDot state="offline" label="Presença de terceiros em breve" />
-    <p>
-      A Presença ao vivo das suas Conexões ainda não está disponível. Até lá, os
-      estados ficam neutros — nada de "online" inventado.
-    </p>
+    <p>{ATIVOS_NEUTROS_NOTA}</p>
   </div>
 
-  {#if uniqueColleagues.length > 0}
-    <section class="group" aria-label="Colegas de Projeto">
-      <h3>Colegas de Projeto</h3>
+  {#if ativos.length > 0}
+    <section class="group" aria-label="Conexões">
+      <h3>Conexões</h3>
       <ul>
-        {#each uniqueColleagues as colleague (colleague)}
-          <li>
-            <Avatar name={colleague} size="sm" />
-            <span>{colleague}</span>
+        {#each ativos as ativo (ativo.id)}
+          <li class="contato">
+            <Avatar name={ativo.label} size="sm" presence={ativo.state} />
+            <span class="contato-name">{ativo.label}</span>
+            <PresenceDot state={ativo.state} label={ativo.statusLabel} />
           </li>
         {/each}
       </ul>
     </section>
   {:else}
-    <p class="empty">Você ainda não tem colegas de Projeto visíveis.</p>
+    <p class="empty">
+      Você ainda não tem Conexões. Siga colegas de Projeto para acompanhá-los aqui.
+    </p>
   {/if}
 </aside>
 
@@ -107,6 +114,14 @@
     gap: 0.5rem;
     color: var(--text-body);
     font-size: 0.78rem;
+  }
+
+  .contato-name {
+    min-width: 0;
+    flex: 1 1 auto;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .empty {

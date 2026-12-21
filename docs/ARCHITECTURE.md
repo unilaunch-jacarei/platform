@@ -118,6 +118,9 @@ POST   /api/v1/auth/forgot-password     # Solicitação de recuperação de senh
 POST   /api/v1/auth/reset-password      # Redefinição de senha com token
 GET    /api/v1/usuarios/me              # Perfil do usuário atual autenticado
 PATCH  /api/v1/usuarios/me              # Atualização de perfil
+GET    /api/v1/usuarios/me/presenca     # Estado da própria Presença (online|focado|invisivel)
+PATCH  /api/v1/usuarios/me/presenca     # Altera a própria Presença (online|focado|invisivel)
+GET    /api/v1/usuarios/me/conexoes     # Conexões: quem sigo, quem me segue e colegas de Projeto
 GET    /api/v1/boards                   # Quadros acessíveis
 PATCH  /api/v1/boards/tasks/{id}        # Inclui responsável e coluna (status)
 GET    /api/v1/vagas                    # Vitrine de Vagas em Contratação (autenticados)
@@ -153,6 +156,7 @@ POST   /api/v1/companion/sessions       # Inicia sessão e timer autoritativo
 POST   /api/v1/companion/sessions/{id}/heartbeat
 POST   /api/v1/companion/sessions/{id}/stop
 POST   /api/v1/companion/sessions/{id}/screenshots
+GET    /api/v1/boards/{id}/companion-time # Tempo do Companion por Tarefa (sem imagens; nunca somado ao Ponto)
 GET    /api/v1/boards/{id}/screenshots  # Painel do cliente (viewer+)
 GET    /api/v1/screenshots/{id}         # Conteúdo descriptografado e autorizado
 GET    /health                          # Endpoint de verificação de integridade

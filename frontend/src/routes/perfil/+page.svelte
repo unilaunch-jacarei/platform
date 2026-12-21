@@ -1,10 +1,13 @@
 <script lang="ts">
+	import { page } from '$app/state';
 	import type { PageData } from './$types';
 	import Card from '#lib/components/layouts/Card/Card.svelte';
 	import Typography from '#lib/components/atoms/Typography/Typography.svelte';
+	import PresencaSelector from '#lib/components/social/PresencaSelector/PresencaSelector.svelte';
 	import { papelContaDescricao, papelContaLabel } from '#lib/papel-conta.ts';
 
 	let { data }: { data: PageData } = $props();
+	let pathname = $derived(page.url.pathname);
 </script>
 
 <svelte:head>
@@ -53,6 +56,11 @@
 						<dd class="text-sm text-foreground">{data.usuario.email}</dd>
 					</div>
 				</dl>
+
+				<div class="flex flex-col gap-2 border-t border-border pt-4">
+					<Typography variant="caption">Presença</Typography>
+					<PresencaSelector activePonto={data.activePonto} {pathname} variant="full" />
+				</div>
 			</div>
 		</Card>
 	{/if}
