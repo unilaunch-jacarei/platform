@@ -1,9 +1,10 @@
 /**
- * Tema da área autenticada (dark neutro por padrão, com toggle para Light Mode).
+ * Tema da área autenticada ("Ardósia Viva" dark por padrão, com toggle para Light Mode).
  *
  * A preferência vive em `localStorage` (ADR 0002, item 8) e é aplicada como
  * classe no elemento raiz (`<html>`), onde `_themes.css` define os tokens do
- * tema. O módulo é puro e aceita `storage`/`root` injetados para testes e SSR.
+ * tema, além de sincronizar `<meta name="theme-color">`. O módulo é puro e
+ * aceita `storage`/`root`/`meta` injetados para testes e SSR.
  */
 
 export type Theme = 'dark' | 'light';
@@ -12,11 +13,19 @@ export const THEME_STORAGE_KEY = 'unilaunch-theme';
 
 export const DEFAULT_THEME: Theme = 'dark';
 
+/** Cores do `<meta name="theme-color">` espelhando `--surface-page` em `_themes.css`. */
+export const THEME_COLORS: Record<Theme, string> = {
+	dark: '#111319',
+	light: '#f2f5fa'
+};
+
 type ThemeStorage = Pick<Storage, 'getItem' | 'setItem'>;
+type ThemeMeta = { setAttribute(name: string, value: string): void };
 
 export type ThemeEnvironment = {
 	storage?: ThemeStorage | null;
 	root?: Pick<HTMLElement, 'classList'> | null;
+	meta?: ThemeMeta | null;
 };
 
 function defaultStorage(): ThemeStorage | null {
@@ -29,6 +38,11 @@ function defaultRoot(): Pick<HTMLElement, 'classList'> | null {
 	return document.documentElement;
 }
 
+function defaultMeta(): ThemeMeta | null {
+	if (typeof document === 'undefined') return null;
+	return document.querySelector('meta[name="theme-color"]');
+}
+
 function isTheme(value: unknown): value is Theme {
 	return value === 'dark' || value === 'light';
 }
@@ -36,7 +50,8 @@ function isTheme(value: unknown): value is Theme {
 function resolveEnvironment(env: ThemeEnvironment = {}) {
 	return {
 		storage: env.storage === undefined ? defaultStorage() : env.storage,
-		root: env.root === undefined ? defaultRoot() : env.root
+		root: env.root === undefined ? defaultRoot() : env.root,
+		meta: env.meta === undefined ? defaultMeta() : env.meta
 	};
 }
 
@@ -52,12 +67,14 @@ export function getTheme(env: ThemeEnvironment = {}): Theme {
 	}
 }
 
-/** Aplica visualmente o tema no elemento raiz (troca as classes `dark`/`light`). */
+/** Aplica visualmente o tema no elemento raiz e sincroniza `<meta name="theme-color">`. */
 export function applyTheme(theme: Theme, env: ThemeEnvironment = {}): void {
-	const { root } = resolveEnvironment(env);
-	if (!root) return;
-	root.classList.remove('dark', 'light');
-	root.classList.add(theme);
+	const { root, meta } = resolveEnvironment(env);
+	if (root) {
+		root.classList.remove('dark', 'light');
+		root.classList.add(theme);
+	}
+	meta?.setAttribute('content', THEME_COLORS[theme]);
 }
 
 /** Persiste o tema e o aplica. */

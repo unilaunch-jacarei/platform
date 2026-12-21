@@ -2,4 +2,13 @@
   --app-font-display: "Plus Jakarta Sans", system-ui, sans-serif;
   --app-font-body: "Inter", system-ui, sans-serif;
   --app-font-mono: "JetBrains Mono", monospace;
+
+  /* Escala confortável de leitura do shell (14–15px no corpo) */
+  --text-size-xs: 0.75rem;
+  --text-size-sm: 0.875rem;
+  --text-size-body: 0.9375rem;
+  --text-size-lg: 1.0625rem;
+  --text-size-xl: 1.25rem;
+  --text-size-2xl: 1.5rem;
+  --leading-body: 1.55;
 }

@@ -36,3 +36,8 @@
 .reading-column {
   max-width: 48rem;
 }
+
+/* 6. Números tabulares para contadores, cronômetros, métricas e tabelas */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}

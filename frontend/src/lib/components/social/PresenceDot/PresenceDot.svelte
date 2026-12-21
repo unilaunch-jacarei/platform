@@ -4,10 +4,16 @@
   type PresenceDotProps = {
     state: PresenceState;
     label?: string;
+    showLabel?: boolean;
     class?: string;
   };
 
-  let { state, label, class: className = "" }: PresenceDotProps = $props();
+  let {
+    state,
+    label,
+    showLabel = true,
+    class: className = ""
+  }: PresenceDotProps = $props();
 
   const defaultLabel: Record<PresenceState, string> = {
     online: "Online",
@@ -21,31 +27,38 @@
 
 <span class="presence {state} {className}" title={text}>
   <span class="dot" aria-hidden="true"></span>
-  <span class="label">{text}</span>
+  {#if showLabel}
+    <span class="label">{text}</span>
+  {:else}
+    <span class="sr-only">{text}</span>
+  {/if}
 </span>
 
 <style>
   .presence {
     display: inline-flex;
     align-items: center;
-    gap: 0.35rem;
-    font: 700 0.72rem var(--app-font-display);
+    gap: 0.4rem;
+    font: 600 var(--text-size-xs) var(--app-font-body);
     color: var(--text-muted);
+    line-height: 1.2;
   }
 
   .dot {
-    width: 0.55rem;
-    height: 0.55rem;
+    width: 0.56rem;
+    height: 0.56rem;
     border-radius: 50%;
+    flex: 0 0 auto;
     background: var(--presence-offline);
   }
 
   .online .dot {
     background: var(--presence-online);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--presence-online) 20%, transparent);
   }
   .focused .dot {
     background: var(--presence-focused);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--presence-focused) 22%, transparent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--presence-focused) 24%, transparent);
   }
   .invisible .dot {
     background: var(--presence-invisible);
