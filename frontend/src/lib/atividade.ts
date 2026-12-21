@@ -1,3 +1,5 @@
+import { isPapelConta, type PapelConta } from './papel-conta.ts';
+
 /**
  * Feed de Atividade (GLOSSARY): linha do tempo de sinais reais dos Projetos
  * de um participante — entregas e movimentações de Tarefas, Ponto e tempo do
@@ -7,10 +9,13 @@
 
 export type ActivitySource = 'projeto' | 'ponto' | 'companion';
 
+export type ActivityTab = 'tudo' | 'seguindo' | 'entregas';
+
 export type ActivityActor = {
 	id: string;
 	nome: string | null;
 	email: string | null;
+	papelConta: PapelConta | null;
 };
 
 export type ActivityTone = 'neutral' | 'brand' | 'success' | 'info';
@@ -18,16 +23,20 @@ export type ActivityTone = 'neutral' | 'brand' | 'success' | 'info';
 export type ActivityItem = {
 	id: string;
 	source: ActivitySource;
+	action: string;
 	sourceLabel: string;
 	sourceTone: ActivityTone;
 	/** Verbo da frase: "{ator} {verbo} {alvo}". */
 	verb: string;
+	actorId: string | null;
 	actorName: string;
+	actorRole: PapelConta | null;
 	/** Alvo clicável (Tarefa, Projeto). */
 	target: string | null;
 	targetHref: string | null;
 	boardId: string | null;
 	boardTitle: string | null;
+	taskId: string | null;
 	taskTitle: string | null;
 	detail: string | null;
 	durationSeconds: number | null;
@@ -35,7 +44,37 @@ export type ActivityItem = {
 	createdAt: string;
 };
 
+export type ActivityBurstEntry = {
+	kind: 'burst';
+	id: string;
+	actorId: string | null;
+	actorName: string;
+	actorRole: PapelConta | null;
+	boardId: string | null;
+	boardTitle: string | null;
+	source: ActivitySource;
+	sourceLabel: string;
+	sourceTone: ActivityTone;
+	action: string;
+	verb: string;
+	count: number;
+	latestAt: string;
+	items: ActivityItem[];
+};
+
+export type ActivitySingleEntry = {
+	kind: 'single';
+	id: string;
+	item: ActivityItem;
+};
+
+export type ActivityFeedEntry = ActivitySingleEntry | ActivityBurstEntry;
+
+export const DEFAULT_BURST_WINDOW_MINUTES = 30;
+
 const SOURCES: ActivitySource[] = ['projeto', 'ponto', 'companion'];
+
+const TABS: ActivityTab[] = ['tudo', 'seguindo', 'entregas'];
 
 const SOURCE_META: Record<ActivitySource, { label: string; tone: ActivityTone }> = {
 	projeto: { label: 'Projeto', tone: 'neutral' },
@@ -59,7 +98,8 @@ function parseActor(value: unknown): ActivityActor | null {
 	return {
 		id: actor.id,
 		nome: asString(actor.nome),
-		email: asString(actor.email)
+		email: asString(actor.email),
+		papelConta: isPapelConta(actor.papel_conta) ? actor.papel_conta : null
 	};
 }
 
@@ -72,6 +112,23 @@ function isDeliveryDetail(detail: string | null): boolean {
 	if (!detail) return false;
 	const normalized = detail.toLocaleLowerCase('pt-BR');
 	return normalized.includes('conclu') || normalized.includes('entreg');
+}
+
+/**
+ * Monta o deep-link para um item de Atividade. Quando houver `taskId` em sinais
+ * de `projeto` ou `companion`, preserva `?tarefa={id}` para abrir o drawer.
+ */
+export function activityTargetHref(item: {
+	source: ActivitySource;
+	boardId: string | null;
+	taskId: string | null;
+}): string | null {
+	if (!item.boardId) return null;
+	if (item.source === 'ponto') return `/projetos/${item.boardId}`;
+	if (item.taskId) {
+		return `/projetos/${item.boardId}/quadro?tarefa=${encodeURIComponent(item.taskId)}`;
+	}
+	return `/projetos/${item.boardId}/quadro`;
 }
 
 type ItemPhrase = {
@@ -92,11 +149,13 @@ function describeItem(
 		detail: string | null;
 	}
 ): ItemPhrase {
+	const href = activityTargetHref({ source, boardId: item.boardId, taskId: item.taskId });
+
 	if (source === 'ponto') {
 		return {
 			verb: 'registrou Ponto no Projeto',
 			target: item.boardTitle,
-			targetHref: item.boardId ? `/projetos/${item.boardId}` : null,
+			targetHref: href,
 			isDelivery: false
 		};
 	}
@@ -104,12 +163,11 @@ function describeItem(
 		return {
 			verb: 'trabalhou na Tarefa',
 			target: item.taskTitle ?? item.boardTitle,
-			targetHref: item.boardId ? `/projetos/${item.boardId}/quadro` : null,
+			targetHref: href,
 			isDelivery: false
 		};
 	}
 
-	const href = item.boardId ? `/projetos/${item.boardId}/quadro` : null;
 	const target = item.taskTitle ?? item.boardTitle;
 	if (action === 'created') {
 		return { verb: 'criou a Tarefa', target, targetHref: href, isDelivery: false };
@@ -146,6 +204,7 @@ export function parseActivityFeed(payload: unknown): ActivityItem[] | null {
 			typeof item.duration_seconds === 'number' && Number.isFinite(item.duration_seconds)
 				? item.duration_seconds
 				: null;
+		const actor = parseActor(item.actor);
 		const phrase = describeItem(source, action, {
 			boardId,
 			taskId,
@@ -157,14 +216,18 @@ export function parseActivityFeed(payload: unknown): ActivityItem[] | null {
 		items.push({
 			id: item.id,
 			source,
+			action,
 			sourceLabel: SOURCE_META[source].label,
 			sourceTone: SOURCE_META[source].tone,
 			verb: phrase.verb,
-			actorName: actorLabel(parseActor(item.actor)),
+			actorId: actor?.id ?? null,
+			actorName: actorLabel(actor),
+			actorRole: actor?.papelConta ?? null,
 			target: phrase.target,
 			targetHref: phrase.targetHref,
 			boardId,
 			boardTitle,
+			taskId,
 			taskTitle,
 			detail,
 			durationSeconds,
@@ -176,6 +239,106 @@ export function parseActivityFeed(payload: unknown): ActivityItem[] | null {
 	return items.sort(
 		(left, right) => new Date(right.createdAt).getTime() - new Date(left.createdAt).getTime()
 	);
+}
+
+/** Normaliza o parâmetro `?aba=` da URL para uma aba válida do Feed. */
+export function parseActivityTab(value: string | null | undefined): ActivityTab {
+	if (typeof value === 'string' && TABS.includes(value as ActivityTab)) {
+		return value as ActivityTab;
+	}
+	return 'tudo';
+}
+
+/**
+ * Filtra os itens de Atividade conforme a aba ativa:
+ * - `tudo`: todos os sinais visíveis.
+ * - `seguindo`: sinais de participantes que eu sigo (exclui o próprio usuário).
+ * - `entregas`: apenas conclusões de Tarefa.
+ */
+export function filterAtividadeByTab(
+	items: ActivityItem[],
+	tab: ActivityTab,
+	followingIds: ReadonlySet<string> | readonly string[],
+	currentUserId: string | null = null
+): ActivityItem[] {
+	if (tab === 'tudo') return items;
+	if (tab === 'entregas') return items.filter((item) => item.isDelivery);
+
+	const following = followingIds instanceof Set ? followingIds : new Set(followingIds);
+	if (following.size === 0) return [];
+	return items.filter(
+		(item) =>
+			item.actorId !== null &&
+			item.actorId !== currentUserId &&
+			following.has(item.actorId)
+	);
+}
+
+function burstKey(item: ActivityItem): string {
+	const actor = item.actorId ?? item.actorName;
+	const board = item.boardId ?? item.boardTitle ?? '';
+	return `${actor}|${board}|${item.source}|${item.verb}`;
+}
+
+/**
+ * Condensa sinais repetidos do mesmo autor no mesmo Projeto (mesma fonte e verbo)
+ * dentro de uma janela curta de minutos em blocos expansíveis.
+ */
+export function groupAtividadeBursts(
+	items: ActivityItem[],
+	windowMinutes: number = DEFAULT_BURST_WINDOW_MINUTES
+): ActivityFeedEntry[] {
+	if (items.length === 0) return [];
+	const windowMs = Math.max(1, windowMinutes) * 60_000;
+	const sorted = [...items].sort(
+		(left, right) => new Date(right.createdAt).getTime() - new Date(left.createdAt).getTime()
+	);
+
+	const groups: { key: string; anchorMs: number; items: ActivityItem[] }[] = [];
+	for (const item of sorted) {
+		const key = burstKey(item);
+		const timestamp = new Date(item.createdAt).getTime();
+		const last = groups[groups.length - 1];
+		if (last && last.key === key && last.anchorMs - timestamp <= windowMs) {
+			last.items.push(item);
+		} else {
+			groups.push({ key, anchorMs: timestamp, items: [item] });
+		}
+	}
+
+	return groups.map((group) => {
+		const first = group.items[0];
+		if (group.items.length === 1) {
+			return { kind: 'single', id: first.id, item: first };
+		}
+		return {
+			kind: 'burst',
+			id: `burst:${first.id}`,
+			actorId: first.actorId,
+			actorName: first.actorName,
+			actorRole: first.actorRole,
+			boardId: first.boardId,
+			boardTitle: first.boardTitle,
+			source: first.source,
+			sourceLabel: first.sourceLabel,
+			sourceTone: first.sourceTone,
+			action: first.action,
+			verb: first.verb,
+			count: group.items.length,
+			latestAt: first.createdAt,
+			items: group.items
+		};
+	});
+}
+
+/** Frase resumida de um bloco em rajada (ex.: "criou 6 Tarefas"). */
+export function burstSummaryVerb(entry: ActivityBurstEntry): string {
+	if (entry.source === 'ponto') return `registrou Ponto ${entry.count} vezes`;
+	if (entry.source === 'companion') return `trabalhou em ${entry.count} sessões`;
+	if (entry.action === 'created') return `criou ${entry.count} Tarefas`;
+	if (entry.action === 'deleted') return `removeu ${entry.count} Tarefas`;
+	if (entry.items[0]?.isDelivery) return `concluiu ${entry.count} Tarefas`;
+	return `moveu ${entry.count} Tarefas`;
 }
 
 /** Duração no formato curto em PT-BR (0min, 45min, 1h, 1h 30min). */
