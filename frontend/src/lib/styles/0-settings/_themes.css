@@ -405,6 +405,72 @@
   --presence-focused: #a78bfa;
   --presence-invisible: var(--text-subtle);
   --presence-offline: var(--ul-slate-600);
+
+  /* Raridade de Badges e Cosméticos (contraste AA >= 4.5:1) */
+  --rarity-comum: var(--ul-slate-300);
+  --rarity-comum-soft: color-mix(in srgb, var(--ul-slate-400) 16%, var(--surface-card));
+  --rarity-rara: var(--ul-sky-300);
+  --rarity-rara-soft: color-mix(in srgb, var(--ul-sky-400) 16%, var(--surface-card));
+  --rarity-epica: var(--ul-violet-300);
+  --rarity-epica-soft: color-mix(in srgb, var(--ul-violet-500) 18%, var(--surface-card));
+  --rarity-lendaria: var(--ul-amber-300);
+  --rarity-lendaria-soft: color-mix(in srgb, var(--ul-amber-400) 16%, var(--surface-card));
+
+  /* Cosméticos — molduras de avatar */
+  --cosmetic-frame-neon-ring: linear-gradient(135deg, var(--ul-violet-400) 0%, var(--ul-violet-600) 50%, var(--ul-indigo-300) 100%);
+  --cosmetic-frame-neon-glow: 0 0 0 2px var(--surface-card), 0 0 14px var(--ul-violet-alpha-50);
+  --cosmetic-frame-aurora-ring: conic-gradient(from 0deg, var(--ul-sky-400), var(--ul-violet-400), var(--ul-teal-300), var(--ul-violet-500), var(--ul-sky-400));
+  --cosmetic-frame-aurora-glow: 0 0 16px color-mix(in srgb, var(--ul-sky-400) 32%, transparent);
+  --cosmetic-frame-cristal-ring: linear-gradient(135deg, var(--ul-cyan-300) 0%, var(--ul-sky-400) 50%, var(--ul-cyan-500) 100%);
+  --cosmetic-frame-cristal-glow: 0 0 0 2px var(--surface-card), 0 0 14px color-mix(in srgb, var(--ul-cyan-400) 40%, transparent);
+  --cosmetic-frame-dourado-ring: conic-gradient(from 45deg, var(--ul-amber-300), var(--ul-orange-300), var(--ul-amber-400), var(--ul-amber-100), var(--ul-amber-400), var(--ul-amber-300));
+  --cosmetic-frame-dourado-glow: 0 0 18px color-mix(in srgb, var(--ul-amber-400) 42%, transparent);
+
+  /* Cosméticos — capas/banners */
+  --cosmetic-cover-nebulosa-bg:
+    radial-gradient(circle at 22% 35%, color-mix(in srgb, var(--ul-violet-500) 48%, transparent) 0%, transparent 56%),
+    radial-gradient(circle at 78% 68%, color-mix(in srgb, var(--ul-indigo-300) 34%, transparent) 0%, transparent 52%),
+    linear-gradient(135deg, var(--ul-violet-900) 0%, var(--ul-slate-925) 58%, var(--ul-slate-950) 100%);
+  --cosmetic-cover-cyber-bg:
+    linear-gradient(135deg, var(--ul-slate-925) 0%, var(--ul-slate-875) 52%, color-mix(in srgb, var(--ul-cyan-800) 45%, var(--ul-slate-950)) 100%);
+  --cosmetic-cover-cyber-line: color-mix(in srgb, var(--ul-cyan-400) 18%, transparent);
+  --cosmetic-cover-horizonte-bg:
+    radial-gradient(ellipse at 50% 110%, color-mix(in srgb, var(--ul-sky-400) 38%, transparent) 0%, transparent 62%),
+    linear-gradient(180deg, var(--ul-slate-950) 0%, color-mix(in srgb, var(--ul-sky-800) 58%, var(--ul-slate-900)) 65%, var(--ul-slate-875) 100%);
+  --cosmetic-cover-constelacao-bg:
+    radial-gradient(circle at 14% 28%, var(--ul-amber-300) 0 1.2px, transparent 1.8px),
+    radial-gradient(circle at 36% 64%, var(--ul-amber-100) 0 1px, transparent 1.6px),
+    radial-gradient(circle at 58% 22%, var(--ul-amber-300) 0 1.4px, transparent 2px),
+    radial-gradient(circle at 82% 48%, var(--ul-amber-100) 0 1.1px, transparent 1.7px),
+    radial-gradient(circle at 72% 78%, var(--ul-amber-300) 0 1px, transparent 1.6px),
+    radial-gradient(circle at 26% 80%, var(--ul-amber-100) 0 0.9px, transparent 1.5px),
+    radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--ul-amber-400) 20%, transparent) 0%, transparent 62%),
+    linear-gradient(135deg, var(--ul-slate-950) 0%, color-mix(in srgb, var(--ul-amber-800) 26%, var(--ul-slate-925)) 55%, var(--ul-slate-950) 100%);
+
+  /* Cosméticos — efeitos de card */
+  --cosmetic-effect-prismatic-border: linear-gradient(125deg, var(--ul-violet-400), var(--ul-sky-400), var(--ul-teal-300), var(--ul-amber-300), var(--ul-violet-400));
+  --cosmetic-effect-prismatic-shadow: 0 12px 32px color-mix(in srgb, var(--ul-violet-500) 20%, transparent), 0 0 0 1px color-mix(in srgb, var(--ul-sky-400) 26%, transparent);
+  --cosmetic-effect-brilho-border: color-mix(in srgb, var(--ul-violet-400) 36%, var(--border-default));
+  --cosmetic-effect-brilho-shadow: inset 0 1px 0 color-mix(in srgb, var(--ul-white) 10%, transparent), 0 10px 28px color-mix(in srgb, var(--ul-violet-500) 16%, transparent);
+  --cosmetic-effect-vidro-bg: color-mix(in srgb, var(--ul-slate-875) 78%, transparent);
+  --cosmetic-effect-vidro-border: color-mix(in srgb, var(--ul-sky-300) 30%, transparent);
+  --cosmetic-effect-vidro-sheen: linear-gradient(120deg, transparent 20%, color-mix(in srgb, var(--ul-white) 10%, transparent) 50%, transparent 80%);
+  --cosmetic-effect-halo-border: color-mix(in srgb, var(--ul-amber-400) 56%, var(--border-strong));
+  --cosmetic-effect-halo-shadow: 0 0 0 1px color-mix(in srgb, var(--ul-amber-300) 32%, transparent), 0 0 28px color-mix(in srgb, var(--ul-amber-400) 22%, transparent), 0 0 44px color-mix(in srgb, var(--ul-violet-500) 16%, transparent);
+
+  /* Cosméticos — títulos */
+  --cosmetic-title-construtor-fg: var(--ul-slate-100);
+  --cosmetic-title-construtor-bg: color-mix(in srgb, var(--ul-slate-700) 45%, var(--surface-card));
+  --cosmetic-title-construtor-border: color-mix(in srgb, var(--ul-slate-400) 38%, transparent);
+  --cosmetic-title-noturno-fg: var(--ul-violet-300);
+  --cosmetic-title-noturno-bg: color-mix(in srgb, var(--ul-violet-600) 24%, var(--surface-card));
+  --cosmetic-title-noturno-border: color-mix(in srgb, var(--ul-violet-400) 42%, transparent);
+  --cosmetic-title-pioneiro-fg: var(--ul-cyan-300);
+  --cosmetic-title-pioneiro-bg: color-mix(in srgb, var(--ul-cyan-500) 20%, var(--surface-card));
+  --cosmetic-title-pioneiro-border: color-mix(in srgb, var(--ul-cyan-400) 42%, transparent);
+  --cosmetic-title-mentor-fg: var(--ul-amber-300);
+  --cosmetic-title-mentor-bg: color-mix(in srgb, var(--ul-amber-400) 20%, var(--surface-card));
+  --cosmetic-title-mentor-border: color-mix(in srgb, var(--ul-amber-300) 48%, transparent);
 }
 
 /* --------------------------------------------------------------------------
@@ -636,4 +702,70 @@ body.light {
   --presence-focused: var(--ul-violet-600);
   --presence-invisible: var(--ul-ink-500);
   --presence-offline: var(--ul-slate-300);
+
+  /* Raridade de Badges e Cosméticos (Light Mode, contraste AA >= 4.5:1) */
+  --rarity-comum: var(--ul-ink-700);
+  --rarity-comum-soft: var(--ul-slate-100);
+  --rarity-rara: var(--ul-sky-800);
+  --rarity-rara-soft: var(--ul-sky-100);
+  --rarity-epica: var(--ul-violet-800);
+  --rarity-epica-soft: var(--ul-violet-100);
+  --rarity-lendaria: var(--ul-amber-800);
+  --rarity-lendaria-soft: var(--ul-amber-100);
+
+  /* Cosméticos — molduras de avatar (Light Mode) */
+  --cosmetic-frame-neon-ring: linear-gradient(135deg, var(--ul-violet-600) 0%, var(--ul-violet-500) 50%, var(--ul-indigo-800) 100%);
+  --cosmetic-frame-neon-glow: 0 0 0 2px var(--ul-white), 0 0 12px var(--ul-violet-alpha-35);
+  --cosmetic-frame-aurora-ring: conic-gradient(from 0deg, var(--ul-sky-600), var(--ul-violet-600), var(--ul-cyan-700), var(--ul-violet-500), var(--ul-sky-600));
+  --cosmetic-frame-aurora-glow: 0 0 12px color-mix(in srgb, var(--ul-sky-600) 24%, transparent);
+  --cosmetic-frame-cristal-ring: linear-gradient(135deg, var(--ul-cyan-500) 0%, var(--ul-sky-600) 50%, var(--ul-cyan-700) 100%);
+  --cosmetic-frame-cristal-glow: 0 0 0 2px var(--ul-white), 0 0 12px color-mix(in srgb, var(--ul-cyan-500) 28%, transparent);
+  --cosmetic-frame-dourado-ring: conic-gradient(from 45deg, var(--ul-amber-600), var(--ul-amber-400), var(--ul-amber-700), var(--ul-amber-300), var(--ul-amber-600));
+  --cosmetic-frame-dourado-glow: 0 0 14px color-mix(in srgb, var(--ul-amber-600) 28%, transparent);
+
+  /* Cosméticos — capas/banners (Light Mode) */
+  --cosmetic-cover-nebulosa-bg:
+    radial-gradient(circle at 22% 35%, color-mix(in srgb, var(--ul-violet-400) 34%, transparent) 0%, transparent 56%),
+    radial-gradient(circle at 78% 68%, color-mix(in srgb, var(--ul-indigo-300) 36%, transparent) 0%, transparent 52%),
+    linear-gradient(135deg, var(--ul-violet-100) 0%, var(--ul-indigo-100) 55%, var(--ul-slate-200) 100%);
+  --cosmetic-cover-cyber-bg:
+    linear-gradient(135deg, var(--ul-slate-100) 0%, var(--ul-cyan-100) 52%, var(--ul-sky-100) 100%);
+  --cosmetic-cover-cyber-line: color-mix(in srgb, var(--ul-cyan-700) 16%, transparent);
+  --cosmetic-cover-horizonte-bg:
+    radial-gradient(ellipse at 50% 110%, color-mix(in srgb, var(--ul-sky-400) 28%, transparent) 0%, transparent 62%),
+    linear-gradient(180deg, var(--ul-slate-100) 0%, var(--ul-sky-100) 65%, var(--ul-slate-200) 100%);
+  --cosmetic-cover-constelacao-bg:
+    radial-gradient(circle at 14% 28%, var(--ul-amber-600) 0 1.2px, transparent 1.8px),
+    radial-gradient(circle at 36% 64%, var(--ul-amber-700) 0 1px, transparent 1.6px),
+    radial-gradient(circle at 58% 22%, var(--ul-amber-600) 0 1.4px, transparent 2px),
+    radial-gradient(circle at 82% 48%, var(--ul-amber-700) 0 1.1px, transparent 1.7px),
+    radial-gradient(circle at 72% 78%, var(--ul-amber-600) 0 1px, transparent 1.6px),
+    radial-gradient(circle at 26% 80%, var(--ul-amber-700) 0 0.9px, transparent 1.5px),
+    radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--ul-amber-300) 34%, transparent) 0%, transparent 62%),
+    linear-gradient(135deg, var(--ul-amber-100) 0%, var(--ul-slate-50) 58%, var(--ul-orange-100) 100%);
+
+  /* Cosméticos — efeitos de card (Light Mode) */
+  --cosmetic-effect-prismatic-border: linear-gradient(125deg, var(--ul-violet-600), var(--ul-sky-600), var(--ul-cyan-500), var(--ul-amber-600), var(--ul-violet-600));
+  --cosmetic-effect-prismatic-shadow: 0 10px 24px color-mix(in srgb, var(--ul-violet-600) 12%, transparent), 0 0 0 1px color-mix(in srgb, var(--ul-sky-600) 20%, transparent);
+  --cosmetic-effect-brilho-border: color-mix(in srgb, var(--ul-violet-600) 30%, var(--border-default));
+  --cosmetic-effect-brilho-shadow: inset 0 1px 0 color-mix(in srgb, var(--ul-white) 90%, transparent), 0 10px 24px color-mix(in srgb, var(--ul-violet-600) 10%, transparent);
+  --cosmetic-effect-vidro-bg: color-mix(in srgb, var(--ul-white) 86%, transparent);
+  --cosmetic-effect-vidro-border: color-mix(in srgb, var(--ul-sky-600) 26%, transparent);
+  --cosmetic-effect-vidro-sheen: linear-gradient(120deg, transparent 20%, color-mix(in srgb, var(--ul-sky-300) 22%, transparent) 50%, transparent 80%);
+  --cosmetic-effect-halo-border: color-mix(in srgb, var(--ul-amber-600) 42%, var(--border-strong));
+  --cosmetic-effect-halo-shadow: 0 0 0 1px color-mix(in srgb, var(--ul-amber-600) 22%, transparent), 0 0 22px color-mix(in srgb, var(--ul-amber-400) 24%, transparent), 0 0 36px color-mix(in srgb, var(--ul-violet-400) 14%, transparent);
+
+  /* Cosméticos — títulos (Light Mode) */
+  --cosmetic-title-construtor-fg: var(--ul-ink-700);
+  --cosmetic-title-construtor-bg: var(--ul-slate-100);
+  --cosmetic-title-construtor-border: var(--ul-slate-300);
+  --cosmetic-title-noturno-fg: var(--ul-violet-800);
+  --cosmetic-title-noturno-bg: var(--ul-violet-100);
+  --cosmetic-title-noturno-border: var(--ul-violet-300);
+  --cosmetic-title-pioneiro-fg: var(--ul-cyan-800);
+  --cosmetic-title-pioneiro-bg: var(--ul-cyan-100);
+  --cosmetic-title-pioneiro-border: var(--ul-cyan-300);
+  --cosmetic-title-mentor-fg: var(--ul-amber-800);
+  --cosmetic-title-mentor-bg: var(--ul-amber-100);
+  --cosmetic-title-mentor-border: var(--ul-amber-300);
 }

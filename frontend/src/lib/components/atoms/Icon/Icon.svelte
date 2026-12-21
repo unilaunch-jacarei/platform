@@ -41,7 +41,20 @@
     | "eye-off"
     | "inbox"
     | "sparkles"
-    | "circle-check";
+    | "circle-check"
+    | "store"
+    | "heart"
+    | "heart-filled"
+    | "bookmark"
+    | "bookmark-filled"
+    | "message"
+    | "share"
+    | "pin"
+    | "lock"
+    | "coins"
+    | "crown"
+    | "star"
+    | "repeat";
 </script>
 
 <script lang="ts">
@@ -210,6 +223,56 @@
   {:else if name === "circle-check"}
     <circle cx="12" cy="12" r="9" />
     <path d="m8.5 12.5 2.4 2.4 4.6-5" />
+  {:else if name === "store"}
+    <path d="M4 7.5 5.5 4h13L20 7.5" />
+    <path d="M3 7.5h18v1.5a3 3 0 0 1-3 3 3 3 0 0 1-3-3 3 3 0 0 1-3 3 3 3 0 0 1-3-3 3 3 0 0 1-3 3 3 3 0 0 1-3-3V7.5Z" />
+    <path d="M5 12v7a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-7" />
+    <path d="M9.5 20v-4.5h5V20" />
+  {:else if name === "heart"}
+    <path d="M12 20.3c-.4 0-.8-.1-1.1-.4C6.6 16.3 3 13 3 8.9A4.9 4.9 0 0 1 7.9 4c1.6 0 3.1.8 4.1 2.1A5.2 5.2 0 0 1 16.1 4 4.9 4.9 0 0 1 21 8.9c0 4.1-3.6 7.4-7.9 11-.3.3-.7.4-1.1.4Z" />
+  {:else if name === "heart-filled"}
+    <path
+      d="M12 20.3c-.4 0-.8-.1-1.1-.4C6.6 16.3 3 13 3 8.9A4.9 4.9 0 0 1 7.9 4c1.6 0 3.1.8 4.1 2.1A5.2 5.2 0 0 1 16.1 4 4.9 4.9 0 0 1 21 8.9c0 4.1-3.6 7.4-7.9 11-.3.3-.7.4-1.1.4Z"
+      fill="currentColor"
+      stroke="none"
+    />
+  {:else if name === "bookmark"}
+    <path d="M6 4.5A1.5 1.5 0 0 1 7.5 3h9A1.5 1.5 0 0 1 18 4.5V21l-6-4-6 4V4.5Z" />
+  {:else if name === "bookmark-filled"}
+    <path
+      d="M6 4.5A1.5 1.5 0 0 1 7.5 3h9A1.5 1.5 0 0 1 18 4.5V21l-6-4-6 4V4.5Z"
+      fill="currentColor"
+      stroke="none"
+    />
+  {:else if name === "message"}
+    <path d="M5 18.5 3.5 21V6a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H7l-2 1.5Z" />
+  {:else if name === "share"}
+    <circle cx="18" cy="5.5" r="2.5" />
+    <circle cx="6" cy="12" r="2.5" />
+    <circle cx="18" cy="18.5" r="2.5" />
+    <path d="m8.2 13.3 7.6 3.9" />
+    <path d="m15.8 6.8-7.6 3.9" />
+  {:else if name === "pin"}
+    <path d="M15 4v5l2.5 2.5V13h-11v-1.5L9 9V4" />
+    <path d="M8 4h8" />
+    <path d="M12 13v7" />
+  {:else if name === "lock"}
+    <rect x="5" y="10.5" width="14" height="10" rx="2" />
+    <path d="M8 10.5V7.5a4 4 0 0 1 8 0v3" />
+  {:else if name === "coins"}
+    <circle cx="9.5" cy="9.5" r="5.5" />
+    <path d="M14.7 10.6a5.5 5.5 0 1 1-4.1 4.1" />
+    <path d="M9.5 7.2v4.6" />
+  {:else if name === "crown"}
+    <path d="M3 18h18" />
+    <path d="m4 15 1.5-8.5L10 11l2-5 2 5 4.5-4.5L20 15H4Z" />
+  {:else if name === "star"}
+    <path d="m12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9L12 3.5Z" />
+  {:else if name === "repeat"}
+    <path d="m17 3 3 3-3 3" />
+    <path d="M4 11V9a3 3 0 0 1 3-3h13" />
+    <path d="m7 21-3-3 3-3" />
+    <path d="M20 13v2a3 3 0 0 1-3 3H4" />
   {/if}
 </svg>
 

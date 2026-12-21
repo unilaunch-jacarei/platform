@@ -1,0 +1,222 @@
+/* ==========================================================================
+   UniLaunch — Cosméticos (100% tokens CSS, Dark & Light Mode, reduced motion)
+
+   Categorias:
+   - Molduras de avatar:  .cosmetic-frame-<key>
+   - Capas/banners:       .cosmetic-cover-<key>
+   - Efeitos de card:     .cosmetic-effect-<key>
+   - Títulos:             .cosmetic-title-<key>
+   ========================================================================== */
+
+@keyframes cosmetic-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes cosmetic-pulse-aura {
+  0%,
+  100% {
+    opacity: 0.72;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes cosmetic-shimmer {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+@keyframes cosmetic-sheen-sweep {
+  0% {
+    transform: translateX(-120%);
+  }
+  100% {
+    transform: translateX(120%);
+  }
+}
+
+/* --------------------------------------------------------------------------
+   1. Molduras de avatar (.cosmetic-frame-*)
+   -------------------------------------------------------------------------- */
+[class*="cosmetic-frame-"] {
+  position: relative;
+  border-radius: 9999px;
+}
+
+.cosmetic-frame-neon-violeta {
+  padding: 2.5px;
+  background: var(--cosmetic-frame-neon-ring);
+  box-shadow: var(--cosmetic-frame-neon-glow);
+}
+
+.cosmetic-frame-aurora-dupla {
+  isolation: isolate;
+  padding: 2.5px;
+  overflow: hidden;
+  box-shadow: var(--cosmetic-frame-aurora-glow);
+}
+
+.cosmetic-frame-aurora-dupla::before {
+  content: "";
+  position: absolute;
+  inset: -40%;
+  z-index: -1;
+  background: var(--cosmetic-frame-aurora-ring);
+  animation: cosmetic-spin 6s linear infinite;
+}
+
+.cosmetic-frame-cristal-ciano {
+  padding: 2.5px;
+  background: var(--cosmetic-frame-cristal-ring);
+  box-shadow: var(--cosmetic-frame-cristal-glow);
+}
+
+.cosmetic-frame-dourado-lendario {
+  isolation: isolate;
+  padding: 3px;
+  overflow: hidden;
+  box-shadow: var(--cosmetic-frame-dourado-glow);
+  animation: cosmetic-pulse-aura 3.2s ease-in-out infinite;
+}
+
+.cosmetic-frame-dourado-lendario::before {
+  content: "";
+  position: absolute;
+  inset: -40%;
+  z-index: -1;
+  background: var(--cosmetic-frame-dourado-ring);
+  animation: cosmetic-spin 8s linear infinite;
+}
+
+/* --------------------------------------------------------------------------
+   2. Capas/banners (.cosmetic-cover-*)
+   -------------------------------------------------------------------------- */
+.cosmetic-cover-nebulosa-violeta {
+  background: var(--cosmetic-cover-nebulosa-bg);
+}
+
+.cosmetic-cover-grade-cyber {
+  background-color: var(--surface-panel);
+  background-image:
+    linear-gradient(var(--cosmetic-cover-cyber-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--cosmetic-cover-cyber-line) 1px, transparent 1px),
+    var(--cosmetic-cover-cyber-bg);
+  background-size: 24px 24px, 24px 24px, 100% 100%;
+}
+
+.cosmetic-cover-horizonte-azul {
+  background: var(--cosmetic-cover-horizonte-bg);
+}
+
+.cosmetic-cover-constelacao-dourada {
+  background: var(--cosmetic-cover-constelacao-bg);
+}
+
+/* --------------------------------------------------------------------------
+   3. Efeitos de card (.cosmetic-effect-*)
+   -------------------------------------------------------------------------- */
+.cosmetic-effect-borda-prismatica {
+  position: relative;
+  border: 1.5px solid transparent;
+  background:
+    linear-gradient(var(--surface-card), var(--surface-card)) padding-box,
+    var(--cosmetic-effect-prismatic-border) border-box;
+  background-size: 100% 100%, 240% 240%;
+  box-shadow: var(--cosmetic-effect-prismatic-shadow);
+  animation: cosmetic-shimmer 7s ease-in-out infinite;
+}
+
+.cosmetic-effect-brilho-sutil {
+  border: 1px solid var(--cosmetic-effect-brilho-border);
+  box-shadow: var(--cosmetic-effect-brilho-shadow);
+}
+
+.cosmetic-effect-vidro-estelar {
+  position: relative;
+  overflow: hidden;
+  background: var(--cosmetic-effect-vidro-bg);
+  border: 1px solid var(--cosmetic-effect-vidro-border);
+  backdrop-filter: blur(12px);
+}
+
+.cosmetic-effect-vidro-estelar::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: var(--cosmetic-effect-vidro-sheen);
+  animation: cosmetic-sheen-sweep 5.5s ease-in-out infinite;
+}
+
+.cosmetic-effect-halo-lendario {
+  border: 1px solid var(--cosmetic-effect-halo-border);
+  box-shadow: var(--cosmetic-effect-halo-shadow);
+  animation: cosmetic-pulse-aura 3.6s ease-in-out infinite;
+}
+
+/* --------------------------------------------------------------------------
+   4. Títulos (.cosmetic-title-*)
+   -------------------------------------------------------------------------- */
+[class*="cosmetic-title-"] {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  border: 1px solid transparent;
+  border-radius: 9999px;
+  padding: 0.12rem 0.55rem;
+  font: 600 var(--text-size-xs) var(--app-font-body);
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
+.cosmetic-title-construtor {
+  color: var(--cosmetic-title-construtor-fg);
+  background: var(--cosmetic-title-construtor-bg);
+  border-color: var(--cosmetic-title-construtor-border);
+}
+
+.cosmetic-title-noturno {
+  color: var(--cosmetic-title-noturno-fg);
+  background: var(--cosmetic-title-noturno-bg);
+  border-color: var(--cosmetic-title-noturno-border);
+}
+
+.cosmetic-title-pioneiro {
+  color: var(--cosmetic-title-pioneiro-fg);
+  background: var(--cosmetic-title-pioneiro-bg);
+  border-color: var(--cosmetic-title-pioneiro-border);
+}
+
+.cosmetic-title-mentor {
+  color: var(--cosmetic-title-mentor-fg);
+  background: var(--cosmetic-title-mentor-bg);
+  border-color: var(--cosmetic-title-mentor-border);
+}
+
+/* --------------------------------------------------------------------------
+   5. Acessibilidade — prefers-reduced-motion
+   -------------------------------------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  .cosmetic-frame-aurora-dupla::before,
+  .cosmetic-frame-dourado-lendario,
+  .cosmetic-frame-dourado-lendario::before,
+  .cosmetic-effect-borda-prismatica,
+  .cosmetic-effect-vidro-estelar::after,
+  .cosmetic-effect-halo-lendario {
+    animation: none !important;
+  }
+
+  .cosmetic-effect-vidro-estelar::after {
+    display: none;
+  }
+}
