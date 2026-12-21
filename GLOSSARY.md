@@ -87,7 +87,7 @@ _Avoid_: painel de evidências, galeria
 ## Comunidade e Reconhecimento
 
 **Currículo Vivo**:
-Portfólio de um **Desenvolvedor** baseado em entregas reais, histórico de **Ponto**, **Projetos** e **Badges** conquistadas.
+Portfólio vivo de um participante baseado em seus **Projetos** (incluindo projetos lançados por **Gerentes**), entregas reais, histórico de **Ponto** e **Badges** conquistadas.
 _Avoid_: Perfil estático, portfólio manual
 
 **Badge**:
@@ -103,7 +103,7 @@ Linha do tempo de sinais reais dos **Projetos** de um participante — entregas,
 _Avoid_: Feed genérico, mural
 
 **Ativos agora**:
-Seção do rail direito do Início que lista as **Conexões** e colegas de **Projeto** com **Presença** visível; até existir o endpoint de presença de terceiros, mostra estados neutros.
+Seção lateral do Início que exibe as **Conexões** e colegas de **Projeto** com **Presença** ativa no momento.
 _Avoid_: Online agora
 
 **Conexão**:
