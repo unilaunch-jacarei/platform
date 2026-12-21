@@ -213,6 +213,8 @@ test('filtra abas tudo, seguindo e entregas', () => {
 	expect(parseActivityTab('invalida')).toBe('tudo');
 	expect(parseActivityTab('seguindo')).toBe('seguindo');
 	expect(parseActivityTab('entregas')).toBe('entregas');
+	expect(parseActivityTab('publicacoes')).toBe('publicacoes');
+	expect(parseActivityTab('salvos')).toBe('salvos');
 
 	expect(filterAtividadeByTab(items, 'tudo', ['u2'], 'me').map((i) => i.id)).toEqual([
 		'p1',
@@ -224,6 +226,9 @@ test('filtra abas tudo, seguindo e entregas', () => {
 	]);
 	expect(filterAtividadeByTab(items, 'seguindo', [], 'me')).toEqual([]);
 	expect(filterAtividadeByTab(items, 'entregas', ['u2'], 'me').map((i) => i.id)).toEqual(['p1']);
+	// As abas sociais (Publicações/Salvos) não exibem sinais automáticos.
+	expect(filterAtividadeByTab(items, 'publicacoes', ['u2'], 'me')).toEqual([]);
+	expect(filterAtividadeByTab(items, 'salvos', ['u2'], 'me')).toEqual([]);
 });
 
 test('agrupa ações repetidas em rajada do mesmo autor no mesmo Projeto', () => {

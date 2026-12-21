@@ -27,6 +27,7 @@ from backend.domains.leads.routes import leads_router, public_leads_router
 from backend.domains.loja.routes import loja_router
 from backend.domains.ponto.routes import ponto_router
 from backend.domains.presenca.routes import presenca_router
+from backend.domains.social.routes import social_router
 from backend.domains.usuarios.routes import auth_router, users_router
 from backend.error import register_exception_handlers
 from backend.infra.limiter import limiter
@@ -141,6 +142,7 @@ def create_app() -> FastAPI:
     app.include_router(companion_router, prefix="/api/v1")
     app.include_router(screenshots_router, prefix="/api/v1")
     app.include_router(atividade_router, prefix="/api/v1")
+    app.include_router(social_router, prefix="/api/v1")
 
     return app
 
