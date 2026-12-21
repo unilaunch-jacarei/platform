@@ -115,3 +115,23 @@ class BoardScreenshotsRead(BaseModel):
     board_title: str
     total_screenshots: int
     tasks: list[ScreenshotTaskGroupRead] = Field(default_factory=list)
+
+
+class CompanionTaskTimeRead(BaseModel):
+    """Tempo agregado do Companion em uma Tarefa (sem imagens/Evidências)."""
+
+    task_id: uuid.UUID | None
+    task_title: str
+    column_name: str | None = None
+    duration_seconds: int
+    sessions_count: int = 0
+
+
+class BoardCompanionTimeRead(BaseModel):
+    """Tempo do Companion por Tarefa em um Projeto (fonte rotulada: Companion)."""
+
+    board_id: uuid.UUID
+    board_title: str
+    source: Literal["companion"] = "companion"
+    total_duration_seconds: int
+    tasks: list[CompanionTaskTimeRead] = Field(default_factory=list)

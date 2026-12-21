@@ -22,9 +22,11 @@ from backend.domains.boards.models import (
 from backend.domains.companion.media import InvalidImageError, inspect_image
 from backend.domains.companion.models import Screenshot, WorkSession
 from backend.domains.companion.schemas import (
+    BoardCompanionTimeRead,
     BoardScreenshotsRead,
     CompanionProjectRead,
     CompanionTaskRead,
+    CompanionTaskTimeRead,
     CompanionUserRead,
     ScreenshotRead,
     ScreenshotTaskGroupRead,
@@ -427,6 +429,76 @@ class CompanionManager:
             board_title=board.title,
             total_screenshots=len(screenshots),
             tasks=list(groups.values()),
+        )
+
+    async def board_companion_time(
+        self, session: AsyncSession, user: User, board_id: uuid.UUID
+    ) -> BoardCompanionTimeRead:
+        """Agrega o tempo do Companion por Tarefa em um Projeto (Métricas).
+
+        Soma apenas ``work_sessions.duration_seconds`` (e o tempo decorrido da
+        sessão aberta), nunca o Ponto (ADR 0001) e sem imagens (Evidências).
+        Sessões de Tarefas removidas permanecem agrupadas pelo título salvo.
+        """
+        board = await session.scalar(select(Board).where(Board.id == board_id))
+        if board is None:
+            raise NotFoundError("Quadro não encontrado")
+
+        role = await get_user_board_role(session, board.id, user)
+        if not has_board_role(role, BoardRole.VIEWER):
+            raise ForbiddenError("Você não possui acesso a este quadro")
+
+        work_sessions = list(
+            await session.scalars(
+                select(WorkSession)
+                .where(WorkSession.board_id == board_id)
+                .order_by(WorkSession.started_at.desc())
+            )
+        )
+
+        task_ids = {item.task_id for item in work_sessions if item.task_id is not None}
+        tasks: dict[uuid.UUID, Task] = {}
+        if task_ids:
+            loaded_tasks = await session.scalars(
+                select(Task).where(Task.id.in_(task_ids)).options(selectinload(Task.column))
+            )
+            tasks = {task.id: task for task in loaded_tasks}
+
+        groups: dict[tuple[uuid.UUID | None, str], CompanionTaskTimeRead] = {}
+        for work_session in work_sessions:
+            current_task = tasks.get(work_session.task_id) if work_session.task_id else None
+            # Tarefa removida (ou referência órfã em bancos sem FK em cascata):
+            # o tempo sobrevive agrupado pelo título salvo na sessão.
+            live_task_id = current_task.id if current_task is not None else None
+            task_title = (
+                current_task.title
+                if current_task is not None
+                else (work_session.task_title or "Tarefa removida")
+            )
+            key = (live_task_id, task_title)
+            group = groups.get(key)
+            if group is None:
+                group = CompanionTaskTimeRead(
+                    task_id=live_task_id,
+                    task_title=task_title,
+                    column_name=(
+                        current_task.column.name
+                        if current_task is not None and current_task.column is not None
+                        else None
+                    ),
+                    duration_seconds=0,
+                    sessions_count=0,
+                )
+                groups[key] = group
+            group.duration_seconds += self._session_duration(work_session)
+            group.sessions_count += 1
+
+        ordered = sorted(groups.values(), key=lambda item: item.duration_seconds, reverse=True)
+        return BoardCompanionTimeRead(
+            board_id=board.id,
+            board_title=board.title,
+            total_duration_seconds=sum(group.duration_seconds for group in ordered),
+            tasks=ordered,
         )
 
     # --- Helpers ---

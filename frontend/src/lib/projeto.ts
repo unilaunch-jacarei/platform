@@ -27,9 +27,21 @@ export type ProjetoResumo = {
 	state: string | null;
 	columns: HomeBoard['columns'];
 	members: ProjectMember[];
-	/** Papel do participante informado neste Projeto (owner → owner). */
-	roleFor(userId: string | null): ProjectMemberRole | null;
 };
+
+/**
+ * Papel do participante informado neste Projeto (owner → owner). Função livre
+ * (não método do objeto) para que `ProjetoResumo` continue serializável nos
+ * dados de `load` do SvelteKit.
+ */
+export function roleForProjeto(
+	projeto: ProjetoResumo,
+	userId: string | null
+): ProjectMemberRole | null {
+	if (!userId) return null;
+	if (projeto.ownerId && projeto.ownerId === userId) return 'owner';
+	return projeto.members.find((member) => member.userId === userId)?.role ?? null;
+}
 
 export type ProjetoOption = { id: string; title: string };
 
@@ -89,12 +101,7 @@ export function parseProjetoResumo(payload: unknown): ProjetoResumo | null {
 		doneCount,
 		state,
 		columns: board.columns,
-		members,
-		roleFor(userId: string | null): ProjectMemberRole | null {
-			if (!userId) return null;
-			if (ownerId && ownerId === userId) return 'owner';
-			return members.find((member) => member.userId === userId)?.role ?? null;
-		}
+		members
 	};
 }
 

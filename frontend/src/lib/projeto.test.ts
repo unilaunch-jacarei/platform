@@ -4,7 +4,8 @@ import {
 	parseProjetoResumo,
 	parseProjetosResumo,
 	projectMemberLabel,
-	projectMemberRoleLabel
+	projectMemberRoleLabel,
+	roleForProjeto
 } from './projeto';
 
 test('interpreta o resumo do Projeto com membros e progresso', () => {
@@ -54,9 +55,9 @@ test('interpreta o resumo do Projeto com membros e progresso', () => {
 	expect(projeto!.members.length).toBe(2);
 	expect(projeto!.members[0].label).toBe('Lia');
 	expect(projeto!.members[1].label).toBe('cliente@example.com');
-	expect(projeto!.roleFor('u1')).toBe('owner');
-	expect(projeto!.roleFor('u2')).toBe('viewer');
-	expect(projeto!.roleFor('u3')).toBeNull();
+	expect(roleForProjeto(projeto!, 'u1')).toBe('owner');
+	expect(roleForProjeto(projeto!, 'u2')).toBe('viewer');
+	expect(roleForProjeto(projeto!, 'u3')).toBeNull();
 });
 
 test('descarta payloads inválidos e lista vazia', () => {
@@ -86,4 +87,21 @@ test('rotula os papéis por Projeto em PT-BR canônico', () => {
 test('formata o ciclo de vida do Projeto', () => {
 	expect(formatCicloJornada('contratando')).toEqual({ label: 'Contratando', tone: 'warning' });
 	expect(formatCicloJornada(undefined)).toEqual({ label: 'Em andamento', tone: 'brand' });
+});
+
+test('o resumo do Projeto é serializável nos dados de load (sem funções)', () => {
+	// O SvelteKit serializa os dados de `load` com devalue: um método no objeto
+	// (ex.: `roleFor`) derruba a renderização com `load_not_serializable`.
+	const projeto = parseProjetoResumo({
+		id: 'p1',
+		title: 'Projeto Alfa',
+		owner_id: 'u1',
+		columns: [],
+		members: []
+	})!;
+	for (const value of Object.values(projeto)) {
+		expect(typeof value).not.toBe('function');
+	}
+	expect(Object.getPrototypeOf(projeto)).toBe(Object.prototype);
+	expect(() => JSON.stringify(projeto)).not.toThrow();
 });
