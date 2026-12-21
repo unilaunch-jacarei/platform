@@ -91,15 +91,31 @@ Portfólio vivo de um participante baseado em seus **Projetos** (incluindo proje
 _Avoid_: Perfil estático, portfólio manual
 
 **Badge**:
-Reconhecimento concedido a um participante por marcos, competências ou contribuições verificáveis na plataforma.
+Reconhecimento concedido a um participante por marcos, competências ou contribuições verificáveis na plataforma; cada concessão também credita uma quantidade de **Créditos**.
 _Avoid_: Medalha, troféu, conquista (como termo separado)
+
+**Créditos**:
+Moeda virtual acumulável e gastável recebida ao conquistar **Badges**, usada exclusivamente na **Loja** para adquirir **Cosméticos**. Distinta de **Ponto** (horas trabalhadas).
+_Avoid_: Pontos, moedas, XP, UniCoins
+
+**Loja**:
+Vitrine onde participantes usam seus **Créditos** para comprar e equipar **Cosméticos** de personalização de perfil (molduras de avatar, capas, efeitos de card e títulos).
+_Avoid_: Store, mercado, catálogo de prêmios
+
+**Cosmético**:
+Item visual adquirível na **Loja** com **Créditos** que personaliza o **Currículo Vivo** e o **Card de Perfil** de um participante sem alterar permissões nem métricas.
+_Avoid_: Skin, item de perfil, acessório
+
+**Card de Perfil**:
+Prévia flutuante exibida ao passar o mouse ou focar um participante na interface, mostrando sua **Presença**, até três **Badges** fixadas e os **Cosméticos** equipados.
+_Avoid_: Tooltip de usuário, popup de perfil
 
 **Presença**:
 Indicador ao vivo do que um participante está fazendo na plataforma (como trabalhar no **Ponto**, navegar em um **Projeto** ou explorar o início), exibido para suas **Conexões** — inspirado no rich presence do Discord.
 _Avoid_: Status online genérico
 
 **Atividade**:
-Linha do tempo de sinais reais dos **Projetos** de um participante — entregas, movimentações e **Ponto** — exibida na coluna central da página inicial.
+Linha do tempo social que reúne publicações da comunidade (com curtidas, salvamentos e respostas) e sinais reais dos **Projetos** — entregas, movimentações e **Ponto** — exibida na coluna central da página inicial.
 _Avoid_: Feed genérico, mural
 
 **Ativos agora**:
