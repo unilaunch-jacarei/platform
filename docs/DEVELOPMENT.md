@@ -94,7 +94,7 @@ INTERNAL_SECRET=change-me-in-production
 
 Acesse no navegador: [http://localhost:5173](http://localhost:5173).
 
-O painel de capturas do cliente fica em [http://localhost:5173/acompanhamento](http://localhost:5173/acompanhamento). Adicione o usuário cliente ao quadro com papel `viewer` para que ele veja as evidências.
+A Auditoria de Evidências fica em [http://localhost:5173/auditoria/evidencias](http://localhost:5173/auditoria/evidencias) e é restrita ao Moderador. A rota legada `/acompanhamento` redireciona para Métricas do Projeto (`?board=`) ou para `/`.
 
 ---
 

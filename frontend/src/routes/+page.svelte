@@ -81,7 +81,7 @@
           />
           {#if href}
             <a class="entity-link" href={href} aria-label={`Abrir ${targetLabel(item)}`}>
-              Abrir {item.source === 'ponto' ? 'Projeto' : 'entidade'} →
+              Abrir {item.source === 'ponto' ? 'Projeto' : 'entidade'}
             </a>
           {:else}
             <span class="entity-target">{targetLabel(item)}</span>
