@@ -73,6 +73,9 @@ class BoardManager:
         payload = {
             "title": data.title,
             "description": data.description,
+            "estado": data.estado,
+            "desafio": data.desafio,
+            "prazo_dias": data.prazo_dias,
         }
         if owner_id is not None:
             payload["owner_id"] = owner_id

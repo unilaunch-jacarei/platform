@@ -8,7 +8,12 @@ from pydantic import (
     field_validator,
 )
 
-from backend.domains.boards.models import BoardColumnStatus, BoardRole, TaskPriority
+from backend.domains.boards.models import (
+    BoardColumnStatus,
+    BoardRole,
+    EstadoProjeto,
+    TaskPriority,
+)
 
 # --- Member Schemas ---
 
@@ -159,8 +164,11 @@ class BoardCreate(BaseModel):
 
     title: str = Field(min_length=1, max_length=255)
     description: str | None = Field(default=None)
+    estado: EstadoProjeto = Field(default=EstadoProjeto.CONTRATANDO)
+    desafio: str | None = Field(default=None, max_length=4000)
+    prazo_dias: int | None = Field(default=None, ge=1, le=3650)
 
-    @field_validator("title", "description", mode="before")
+    @field_validator("title", "description", "desafio", mode="before")
     @classmethod
     def normalize_text(cls, value: str | None) -> str | None:
         if value is None or not isinstance(value, str):
@@ -173,8 +181,11 @@ class BoardUpdate(BaseModel):
 
     title: str | None = Field(default=None, min_length=1, max_length=255)
     description: str | None = None
+    estado: EstadoProjeto | None = None
+    desafio: str | None = Field(default=None, max_length=4000)
+    prazo_dias: int | None = Field(default=None, ge=1, le=3650)
 
-    @field_validator("title", "description", mode="before")
+    @field_validator("title", "description", "desafio", mode="before")
     @classmethod
     def normalize_text(cls, value: str | None) -> str | None:
         if value is None or not isinstance(value, str):
@@ -188,6 +199,9 @@ class BoardRead(BaseModel):
     id: uuid.UUID
     title: str
     description: str | None
+    estado: EstadoProjeto = EstadoProjeto.CONTRATANDO
+    desafio: str | None = None
+    prazo_dias: int | None = None
     owner_id: uuid.UUID
     columns: list[BoardColumnRead] = Field(default_factory=list)
     members: list[BoardMemberRead] = Field(default_factory=list)
