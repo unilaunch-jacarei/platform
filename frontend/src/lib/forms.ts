@@ -6,6 +6,7 @@ export type FormState = {
 	success?: boolean;
 	nome?: string;
 	email?: string;
+	papel_conta?: string;
 	errors?: Record<string, string | undefined>;
 } | null;
 

@@ -2,6 +2,7 @@ import { fail, redirect } from '@sveltejs/kit';
 import type { Actions } from './$types';
 import { backendFetch } from '#lib/server/backend.ts';
 import { authenticateWithPassword, setSessionCookie, type LoginResult } from '#lib/server/session.ts';
+import { PAPEL_CONTA_PADRAO, parsePapelConta } from '#lib/papel-conta.ts';
 
 export const actions: Actions = {
 	default: async ({ request, cookies }) => {
@@ -11,12 +12,14 @@ export const actions: Actions = {
 		const email = String(form.get('email') ?? '').trim();
 		const password = String(form.get('password') ?? '');
 		const passwordConfirmation = String(form.get('passwordConfirmation') ?? '');
+		const papelConta = parsePapelConta(form.get('papel_conta') ?? PAPEL_CONTA_PADRAO);
 
 		if (!nome || !email || !password || !passwordConfirmation) {
 			return fail(400, {
 				error: 'Preencha todos os campos.',
 				nome,
 				email,
+				papel_conta: papelConta,
 				errors: {
 					passwordConfirmation: !passwordConfirmation ? 'Confirme sua senha.' : undefined
 				}
@@ -27,7 +30,8 @@ export const actions: Actions = {
 			return fail(400, {
 				error: 'A senha deve possuir pelo menos 8 caracteres.',
 				nome,
-				email
+				email,
+				papel_conta: papelConta
 			});
 		}
 
@@ -36,6 +40,7 @@ export const actions: Actions = {
 				error: 'Revise os dados informados.',
 				nome,
 				email,
+				papel_conta: papelConta,
 				errors: { passwordConfirmation: 'As senhas não conferem.' }
 			});
 		}
@@ -50,7 +55,8 @@ export const actions: Actions = {
 				body: JSON.stringify({
 					nome,
 					email,
-					password
+					password,
+					papel_conta: papelConta
 				})
 			});
 
@@ -67,13 +73,15 @@ export const actions: Actions = {
 					return fail(400, {
 						error: 'Este e-mail já está cadastrado.',
 						nome,
-						email
+						email,
+						papel_conta: papelConta
 					});
 				}
 				return fail(400, {
 					error: errorData.error || errorData.detail || 'Não foi possível criar a conta.',
 					nome,
-					email
+					email,
+					papel_conta: papelConta
 				});
 			}
 
@@ -92,7 +100,8 @@ export const actions: Actions = {
 			return fail(503, {
 				error: 'Serviço de backend indisponível no momento.',
 				nome,
-				email
+				email,
+				papel_conta: papelConta
 			});
 		}
 

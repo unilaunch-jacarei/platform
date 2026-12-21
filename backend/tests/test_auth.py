@@ -101,6 +101,44 @@ async def test_register_invalid_data(client: AsyncClient):
 
 
 @pytest.mark.asyncio
+async def test_register_defaults_account_role_to_developer(client: AsyncClient):
+    response = await client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": "papel-default@unilaunch.org",
+            "password": "SenhaValida123",
+            "nome": "Papel Default",
+        },
+    )
+    assert response.status_code == 201
+    assert response.json()["papel_conta"] == "desenvolvedor"
+
+
+@pytest.mark.asyncio
+async def test_me_exposes_account_role(client: AsyncClient):
+    payload = {
+        "email": "papel-gerente@unilaunch.org",
+        "password": "SenhaValida123",
+        "nome": "Gerente",
+        "papel_conta": "gerente",
+    }
+    register = await client.post("/api/v1/auth/register", json=payload)
+    assert register.status_code == 201
+    assert register.json()["papel_conta"] == "gerente"
+
+    login = await client.post(
+        "/api/v1/auth/jwt/login",
+        data={"username": payload["email"], "password": payload["password"]},
+    )
+    assert login.status_code == 200
+    headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+
+    me = await client.get("/api/v1/usuarios/me", headers=headers)
+    assert me.status_code == 200
+    assert me.json()["papel_conta"] == "gerente"
+
+
+@pytest.mark.asyncio
 async def test_full_auth_and_user_profile_lifecycle(client: AsyncClient):
     email = "lifecycle@unilaunch.org"
     password = "SenhaSegura12345"
