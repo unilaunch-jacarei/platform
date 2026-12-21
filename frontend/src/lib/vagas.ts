@@ -6,6 +6,8 @@
  * inválido é descartado e lista vazia continua lista vazia.
  */
 
+import { formatCurrencyBRL } from './formatters.ts';
+
 export type ConstraintTipo = 'dedicacao_exclusiva_horas_dia' | 'horario_fixo' | 'outra';
 
 export type Constraint = {
@@ -249,10 +251,10 @@ export function candidaturaForVaga(
 	return { state: 'candidatado', candidatura };
 }
 
-/** Salário/valor por hora formatado para a vitrine (0 = "A combinar"). */
+/** Salário/valor por hora formatado via `Intl.NumberFormat` (0 = "A combinar"). */
 export function formatPagamentoPorHora(value: number): string {
 	if (!Number.isFinite(value) || value <= 0) return 'A combinar';
-	return `R$ ${Math.round(value).toLocaleString('pt-BR')}/hora`;
+	return `${formatCurrencyBRL(value)}/hora`;
 }
 
 /** Prazo em dias formatado (singular/plural). */
@@ -273,4 +275,75 @@ export function formatQuantidadePessoas(quantidade: number): string {
  */
 export function candidatoVagaLabel(vagaTitulo: string | null): string {
 	return vagaTitulo && vagaTitulo.trim() ? vagaTitulo.trim() : 'Vaga removida';
+}
+
+// --- Busca e filtros sincronizados na URL (/oportunidades) ---
+
+export type OportunidadesFiltro = 'todas' | 'minhas';
+
+export type OportunidadesQuery = {
+	q: string;
+	projeto: string | null;
+	filtro: OportunidadesFiltro;
+};
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Lê `?q=&projeto=&filtro=minhas` de forma segura (ignora valores inválidos). */
+export function parseOportunidadesQuery(params: URLSearchParams): OportunidadesQuery {
+	const rawQ = params.get('q') ?? '';
+	const q = rawQ.trim();
+	const rawProjeto = params.get('projeto') ?? '';
+	const projeto = UUID_RE.test(rawProjeto) ? rawProjeto : null;
+	const filtro: OportunidadesFiltro = params.get('filtro') === 'minhas' ? 'minhas' : 'todas';
+	return { q, projeto, filtro };
+}
+
+/** Constrói a query string limpa para `/oportunidades`. */
+export function buildOportunidadesSearch(query: OportunidadesQuery): string {
+	const params = new URLSearchParams();
+	const q = query.q.trim();
+	if (q) params.set('q', q);
+	if (query.projeto) params.set('projeto', query.projeto);
+	if (query.filtro === 'minhas') params.set('filtro', 'minhas');
+	const str = params.toString();
+	return str ? `?${str}` : '';
+}
+
+/** Projetos únicos presentes nas Vagas da vitrine, ordenados por título. */
+export function extractVagaProjetos(vagas: readonly Vaga[]): { id: string; title: string }[] {
+	const seen = new Map<string, string>();
+	for (const vaga of vagas) {
+		if (!vaga.boardId || seen.has(vaga.boardId)) continue;
+		seen.set(vaga.boardId, vaga.board?.title ?? 'Projeto');
+	}
+	return [...seen.entries()]
+		.map(([id, title]) => ({ id, title }))
+		.sort((a, b) => a.title.localeCompare(b.title, 'pt-BR'));
+}
+
+/** Filtra Vagas da vitrine por busca textual, Projeto e minhas Candidaturas. */
+export function filterVitrineVagas(
+	vagas: readonly Vaga[],
+	minhasCandidaturas: readonly Candidatura[],
+	query: OportunidadesQuery
+): Vaga[] {
+	const needle = query.q.trim().toLocaleLowerCase('pt-BR');
+	const candidaturasIds = new Set(minhasCandidaturas.map((c) => c.vagaId));
+
+	return vagas.filter((vaga) => {
+		if (query.projeto && vaga.boardId !== query.projeto) return false;
+		if (query.filtro === 'minhas' && !candidaturasIds.has(vaga.id)) return false;
+		if (!needle) return true;
+		const haystack = [
+			vaga.titulo,
+			vaga.descricao ?? '',
+			vaga.desafio ?? '',
+			vaga.board?.title ?? '',
+			vaga.constraint?.rotulo ?? ''
+		]
+			.join(' ')
+			.toLocaleLowerCase('pt-BR');
+		return haystack.includes(needle);
+	});
 }

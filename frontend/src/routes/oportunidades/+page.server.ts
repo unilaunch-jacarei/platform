@@ -3,9 +3,23 @@ import type { Actions, PageServerLoad } from './$types';
 import { backendFetch } from '#lib/server/backend.ts';
 import { backendError, UUID_PATTERN } from '#lib/server/errors.ts';
 import { parsePapelConta } from '#lib/papel-conta.ts';
-import { parseMinhasCandidaturas, parseVitrineVagas, type Candidatura, type Vaga } from '#lib/vagas.ts';
+import {
+	parseMinhasCandidaturas,
+	parseOportunidadesQuery,
+	parseVitrineVagas,
+	type Candidatura,
+	type OportunidadesFiltro,
+	type Vaga
+} from '#lib/vagas.ts';
 
-function emptyData(userId: string, papelConta: string, projeto: string | null, unavailable: boolean) {
+function emptyData(
+	userId: string,
+	papelConta: string,
+	projeto: string | null,
+	q: string,
+	filtro: OportunidadesFiltro,
+	unavailable: boolean
+) {
 	return {
 		vagas: [] as Vaga[],
 		minhasCandidaturas: [] as Candidatura[],
@@ -13,6 +27,8 @@ function emptyData(userId: string, papelConta: string, projeto: string | null, u
 		userId,
 		papelConta,
 		projetoSelecionado: projeto,
+		searchQuery: q,
+		filtroAtivo: filtro,
 		unavailable
 	};
 }
@@ -21,8 +37,8 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 	if (!locals.token || !locals.user) redirect(303, '/login');
 
 	const papelConta = parsePapelConta(locals.user.papel_conta);
-	const selected = url.searchParams.get('projeto');
-	const projetoSelecionado = selected && UUID_PATTERN.test(selected) ? selected : null;
+	const query = parseOportunidadesQuery(url.searchParams);
+	const projetoSelecionado = query.projeto;
 
 	try {
 		const [vagasResponse, candidaturasResponse] = await Promise.all([
@@ -31,7 +47,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		]);
 
 		if (!vagasResponse.ok) {
-			return emptyData(locals.user.id, papelConta, projetoSelecionado, true);
+			return emptyData(locals.user.id, papelConta, projetoSelecionado, query.q, query.filtro, true);
 		}
 
 		const vagas = parseVitrineVagas(await vagasResponse.json().catch(() => null));
@@ -47,10 +63,12 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 			userId: locals.user.id,
 			papelConta,
 			projetoSelecionado,
+			searchQuery: query.q,
+			filtroAtivo: query.filtro,
 			unavailable: false
 		};
 	} catch {
-		return emptyData(locals.user.id, papelConta, projetoSelecionado, true);
+		return emptyData(locals.user.id, papelConta, projetoSelecionado, query.q, query.filtro, true);
 	}
 };
 

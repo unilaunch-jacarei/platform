@@ -1,13 +1,17 @@
 import { expect, test } from 'bun:test';
 import {
+	buildOportunidadesSearch,
 	candidaturaForVaga,
 	candidatoVagaLabel,
 	constraintRotulo,
+	extractVagaProjetos,
+	filterVitrineVagas,
 	formatPagamentoPorHora,
 	formatPrazoDias,
 	formatQuantidadePessoas,
 	parseCandidatosBoard,
 	parseMinhasCandidaturas,
+	parseOportunidadesQuery,
 	parseVagasBoard,
 	parseVitrineVagas
 } from './vagas.ts';
@@ -171,8 +175,9 @@ test('candidatos do Projeto: nome, e-mail e rótulo do candidato', () => {
 	expect(parseCandidatosBoard(null)).toEqual([]);
 });
 
-test('formatação da vitrine: pagamento por hora, prazo e quantidade de pessoas', () => {
-	expect(formatPagamentoPorHora(40)).toBe('R$ 40/hora');
+test('formatação da vitrine: pagamento por hora via Intl.NumberFormat, prazo e quantidade de pessoas', () => {
+	expect(formatPagamentoPorHora(40)).toBe('R$\u00a040,00/hora');
+	expect(formatPagamentoPorHora(42.5)).toBe('R$\u00a042,50/hora');
 	expect(formatPagamentoPorHora(0)).toBe('A combinar');
 	expect(formatPrazoDias(1)).toBe('1 dia');
 	expect(formatPrazoDias(15)).toBe('15 dias');
@@ -181,4 +186,64 @@ test('formatação da vitrine: pagamento por hora, prazo e quantidade de pessoas
 	expect(formatQuantidadePessoas(3)).toBe('3 pessoas');
 	expect(candidatoVagaLabel('Dev Front-end')).toBe('Dev Front-end');
 	expect(candidatoVagaLabel(null)).toBe('Vaga removida');
+});
+
+test('oportunidades: parse e build de query na URL', () => {
+	const parsed = parseOportunidadesQuery(
+		new URLSearchParams('q=  Front-end &projeto=11111111-1111-4111-8111-111111111111&filtro=minhas')
+	);
+	expect(parsed).toEqual({
+		q: 'Front-end',
+		projeto: '11111111-1111-4111-8111-111111111111',
+		filtro: 'minhas'
+	});
+
+	expect(parseOportunidadesQuery(new URLSearchParams('projeto=invalido&filtro=x'))).toEqual({
+		q: '',
+		projeto: null,
+		filtro: 'todas'
+	});
+
+	expect(
+		buildOportunidadesSearch({
+			q: 'Front-end',
+			projeto: '11111111-1111-4111-8111-111111111111',
+			filtro: 'minhas'
+		})
+	).toBe('?q=Front-end&projeto=11111111-1111-4111-8111-111111111111&filtro=minhas');
+
+	expect(buildOportunidadesSearch({ q: '   ', projeto: null, filtro: 'todas' })).toBe('');
+});
+
+test('oportunidades: filtra por busca, projeto e minhas candidaturas', () => {
+	const vagas = parseVitrineVagas([
+		vagaPayload({ id: 'v1', board_id: 'p1', titulo: 'Dev Front-end', desafio: 'Portal da ONG' }),
+		vagaPayload({
+			id: 'v2',
+			board_id: 'p2',
+			titulo: 'Designer UI',
+			descricao: 'Prototipar fluxo social',
+			desafio: null,
+			board: { id: 'p2', title: 'Projeto Beta', description: null, desafio: null, prazo_dias: null, estado: 'contratando' }
+		}),
+		vagaPayload({
+			id: 'v3',
+			board_id: 'p1',
+			titulo: 'Dev Back-end',
+			descricao: 'API REST em FastAPI',
+			desafio: null
+		})
+	]);
+	const minhas = parseMinhasCandidaturas([
+		{ id: 'c1', vaga_id: 'v2', status: 'pendente' }
+	]);
+
+	expect(filterVitrineVagas(vagas, minhas, { q: 'fastapi', projeto: null, filtro: 'todas' }).map((v) => v.id)).toEqual(['v3']);
+	expect(filterVitrineVagas(vagas, minhas, { q: 'beta', projeto: null, filtro: 'todas' }).map((v) => v.id)).toEqual(['v2']);
+	expect(filterVitrineVagas(vagas, minhas, { q: '', projeto: 'p1', filtro: 'todas' }).map((v) => v.id)).toEqual(['v1', 'v3']);
+	expect(filterVitrineVagas(vagas, minhas, { q: '', projeto: null, filtro: 'minhas' }).map((v) => v.id)).toEqual(['v2']);
+	expect(extractVagaProjetos(vagas)).toEqual([
+		{ id: 'p1', title: 'Projeto Alfa' },
+		{ id: 'p2', title: 'Projeto Beta' }
+	]);
 });
