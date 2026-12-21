@@ -20,6 +20,7 @@ from backend.domains.boards.models import (
     TaskAuditLog,
 )
 from backend.domains.companion.models import WorkSession
+from backend.domains.loja.models import SEED_COSMETICOS, Cosmetico, UsuarioEquipamento
 from backend.domains.ponto.models import TimeEntry
 from backend.domains.usuarios.models import PapelConta, User
 from backend.infra.limiter import limiter
@@ -358,3 +359,236 @@ async def test_perfil_respeita_presenca_invisivel_e_ponto_ativo(perfil_client):
         "projeto_id": None,
         "ativo": False,
     }
+
+
+async def seed_equipped_cosmetics(client: AsyncClient, user_id: uuid.UUID) -> None:
+    selected = {
+        "neon-violeta",
+        "constelacao-dourada",
+        "halo-lendario",
+        "mentor",
+    }
+    async with client.session_factory() as session:
+        for item in SEED_COSMETICOS:
+            if item["slug"] not in selected:
+                continue
+            cosmetico = Cosmetico(
+                slug=str(item["slug"]),
+                nome=str(item["nome"]),
+                descricao=str(item["descricao"]),
+                categoria=str(item["categoria"]),
+                raridade=str(item["raridade"]),
+                preco_creditos=int(item["preco_creditos"]),
+                token_key=str(item["token_key"]),
+            )
+            session.add(cosmetico)
+            await session.flush()
+            session.add(
+                UsuarioEquipamento(
+                    user_id=user_id,
+                    categoria=str(item["categoria"]),
+                    cosmetico_id=cosmetico.id,
+                )
+            )
+        await session.commit()
+
+
+async def seed_badges(
+    client: AsyncClient,
+    user_id: uuid.UUID,
+    *,
+    total: int = 5,
+    pinned: int = 4,
+) -> None:
+    raridades = ["comum", "rara", "epica", "lendaria"]
+    async with client.session_factory() as session:
+        for index in range(total):
+            badge = Badge(
+                name=f"Badge {index + 1}",
+                description=f"Conquista {index + 1}",
+                icon="award",
+                grant_type=BadgeGrantType.MERIT.value,
+                raridade=raridades[index % len(raridades)],
+                credit_reward=50,
+            )
+            session.add(badge)
+            await session.flush()
+            session.add(
+                UserBadge(
+                    user_id=user_id,
+                    badge_id=badge.id,
+                    is_pinned=index < pinned,
+                    justification="Destaque",
+                )
+            )
+        await session.commit()
+
+
+async def test_perfil_inclui_cosmeticos_equipados_e_badges_fixadas(perfil_client):
+    target_token, target_id = await register_user(
+        perfil_client, "alvo@example.com", "Alvo Perfil"
+    )
+    viewer_token, _ = await register_user(perfil_client, "viewer@example.com", "Viewer")
+    await seed_equipped_cosmetics(perfil_client, target_id)
+    await seed_badges(perfil_client, target_id, total=5, pinned=4)
+
+    response = await perfil_client.get(
+        f"/api/v1/usuarios/{target_id}/perfil", headers=auth(viewer_token)
+    )
+    assert response.status_code == 200, response.text
+    assert "alvo@example.com" not in response.text
+    body = response.json()
+
+    cosmeticos = body["cosmeticos_equipados"]
+    assert set(cosmeticos.keys()) == {"moldura", "capa", "efeito", "titulo"}
+    assert cosmeticos["moldura"]["token_key"] == "neon-violeta"
+    assert cosmeticos["moldura"]["nome"] == "Neon Violeta"
+    assert cosmeticos["capa"]["token_key"] == "constelacao-dourada"
+    assert cosmeticos["efeito"]["token_key"] == "halo-lendario"
+    assert cosmeticos["titulo"]["token_key"] == "mentor"
+    assert cosmeticos["titulo"]["categoria"] == "titulo"
+
+    assert len(body["badges"]) == 5
+    assert all("is_pinned" in item for item in body["badges"])
+    assert sum(1 for item in body["badges"] if item["is_pinned"]) == 4
+    assert len(body["badges_destaque"]) == 3
+    assert all(item["is_pinned"] is True for item in body["badges_destaque"])
+    assert all(item["user"] is None for item in body["badges_destaque"])
+    assert body["badges_destaque"][0]["badge"]["raridade"] in {
+        "comum",
+        "rara",
+        "epica",
+        "lendaria",
+    }
+    assert target_token
+
+
+async def test_hover_card_exige_autenticacao(perfil_client):
+    response = await perfil_client.get(f"/api/v1/usuarios/{uuid.uuid4()}/hover-card")
+    assert response.status_code == 401
+
+
+async def test_hover_card_usuario_inexistente_ou_inativo_retorna_404(perfil_client):
+    viewer_token, _ = await register_user(perfil_client, "viewer@example.com", "Viewer")
+    _, inactive_id = await register_user(perfil_client, "inactive@example.com", "Inativo")
+
+    missing = await perfil_client.get(
+        f"/api/v1/usuarios/{uuid.uuid4()}/hover-card", headers=auth(viewer_token)
+    )
+    assert missing.status_code == 404
+
+    async with perfil_client.session_factory() as session:
+        user = await session.get(User, inactive_id)
+        user.is_active = False
+        await session.commit()
+
+    inactive = await perfil_client.get(
+        f"/api/v1/usuarios/{inactive_id}/hover-card", headers=auth(viewer_token)
+    )
+    assert inactive.status_code == 404
+
+
+async def test_hover_card_nunca_expoe_email_e_traz_cosmeticos_badges_contadores_e_vinculo(
+    perfil_client,
+):
+    target_token, target_id = await register_user(
+        perfil_client, "alvo@example.com", "Alvo Card", PapelConta.GERENTE.value
+    )
+    viewer_token, viewer_id = await register_user(
+        perfil_client, "viewer@example.com", "Viewer Card"
+    )
+    stranger_token, _ = await register_user(perfil_client, "stranger@example.com", "Stranger")
+    await seed_equipped_cosmetics(perfil_client, target_id)
+    await seed_badges(perfil_client, target_id, total=6, pinned=5)
+
+    async with perfil_client.session_factory() as session:
+        target = await session.get(User, target_id)
+        target.presenca = "focado"
+        target.presenca_atividade = "Revisando PR"
+        target.presenca_visto_em = datetime.now(UTC)
+        await session.commit()
+
+    follow = await perfil_client.post(
+        f"/api/v1/usuarios/{target_id}/seguir", headers=auth(viewer_token)
+    )
+    assert follow.status_code == 200, follow.text
+    follow_back = await perfil_client.post(
+        f"/api/v1/usuarios/{viewer_id}/seguir", headers=auth(target_token)
+    )
+    assert follow_back.status_code == 200, follow_back.text
+
+    response = await perfil_client.get(
+        f"/api/v1/usuarios/{target_id}/hover-card", headers=auth(viewer_token)
+    )
+    assert response.status_code == 200, response.text
+    assert "alvo@example.com" not in response.text
+    body = response.json()
+    assert "email" not in body
+
+    assert body["id"] == str(target_id)
+    assert body["nome"] == "Alvo Card"
+    assert body["papel_conta"] == "gerente"
+    assert body["presenca"] == {
+        "estado": "focado",
+        "atividade": "Revisando PR",
+        "projeto_id": None,
+        "ativo": True,
+    }
+    assert set(body["cosmeticos_equipados"].keys()) == {"moldura", "capa", "efeito", "titulo"}
+    assert body["cosmeticos_equipados"]["moldura"]["token_key"] == "neon-violeta"
+    assert body["cosmeticos_equipados"]["capa"]["token_key"] == "constelacao-dourada"
+    assert body["cosmeticos_equipados"]["efeito"]["token_key"] == "halo-lendario"
+    assert body["cosmeticos_equipados"]["titulo"]["nome"] == "Mentor"
+
+    assert body["total_badges"] == 6
+    assert len(body["badges_destaque"]) == 3
+    assert all(item["is_pinned"] is True for item in body["badges_destaque"])
+    assert all(item["user"] is None for item in body["badges_destaque"])
+    assert body["contadores"] == {"seguindo": 1, "seguidores": 1}
+    assert body["vinculo"] == {"seguindo": True, "me_segue": True, "colegas": False}
+
+    # Estranho não vê presença ativa nem atividade (regra de vínculo)
+    stranger_resp = await perfil_client.get(
+        f"/api/v1/usuarios/{target_id}/hover-card", headers=auth(stranger_token)
+    )
+    assert stranger_resp.status_code == 200
+    stranger_body = stranger_resp.json()
+    assert "alvo@example.com" not in stranger_resp.text
+    assert stranger_body["presenca"] == {
+        "estado": "offline",
+        "atividade": None,
+        "projeto_id": None,
+        "ativo": False,
+    }
+    assert stranger_body["vinculo"] == {"seguindo": False, "me_segue": False, "colegas": False}
+
+
+async def test_hover_card_respeita_modo_invisivel(perfil_client):
+    target_token, target_id = await register_user(
+        perfil_client, "alvo@example.com", "Alvo Invisível"
+    )
+    viewer_token, _ = await register_user(perfil_client, "viewer@example.com", "Viewer")
+    follow = await perfil_client.post(
+        f"/api/v1/usuarios/{target_id}/seguir", headers=auth(viewer_token)
+    )
+    assert follow.status_code == 200
+
+    async with perfil_client.session_factory() as session:
+        target = await session.get(User, target_id)
+        target.presenca = "invisivel"
+        target.presenca_atividade = "Trabalho secreto"
+        target.presenca_visto_em = datetime.now(UTC)
+        await session.commit()
+
+    response = await perfil_client.get(
+        f"/api/v1/usuarios/{target_id}/hover-card", headers=auth(viewer_token)
+    )
+    assert response.status_code == 200, response.text
+    assert "Trabalho secreto" not in response.text
+    assert response.json()["presenca"] == {
+        "estado": "offline",
+        "atividade": None,
+        "projeto_id": None,
+        "ativo": False,
+    }
+    assert target_token

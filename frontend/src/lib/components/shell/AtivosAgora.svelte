@@ -2,6 +2,7 @@
   import Icon from "#lib/components/atoms/Icon/Icon.svelte";
   import Avatar from "#lib/components/social/Avatar/Avatar.svelte";
   import Chip from "#lib/components/social/Chip/Chip.svelte";
+  import ProfileHoverCard from "#lib/components/social/ProfileHoverCard/ProfileHoverCard.svelte";
   import SeguirConexao from "#lib/components/social/SeguirConexao/SeguirConexao.svelte";
   import {
     buildAtivosAgora,
@@ -52,24 +53,26 @@
       <ul class="cards">
         {#each grupos.online as ativo (ativo.id)}
           <li class="active-card" class:focused={ativo.state === "focused"}>
-            <a class="person-link" href={`/pessoas/${ativo.id}`}>
-              <Avatar
-                name={ativo.label}
-                size="sm"
-                presence={ativo.state}
-                decorative
-              />
-              <div class="person-body">
-                <span class="person-name">{ativo.label}</span>
-                {#if ativo.activity}
-                  <span class="person-activity">{ativo.activity}</span>
-                {:else}
-                  <span class="person-activity">
-                    {ativo.state === "focused" ? "Focado agora" : "Online agora"}
-                  </span>
-                {/if}
-              </div>
-            </a>
+            <ProfileHoverCard usuarioId={ativo.id} nome={ativo.label}>
+              <a class="person-link" href={`/pessoas/${ativo.id}`}>
+                <Avatar
+                  name={ativo.label}
+                  size="sm"
+                  presence={ativo.state}
+                  decorative
+                />
+                <div class="person-body">
+                  <span class="person-name">{ativo.label}</span>
+                  {#if ativo.activity}
+                    <span class="person-activity">{ativo.activity}</span>
+                  {:else}
+                    <span class="person-activity">
+                      {ativo.state === "focused" ? "Focado agora" : "Online agora"}
+                    </span>
+                  {/if}
+                </div>
+              </a>
+            </ProfileHoverCard>
             {#if ativo.projetoTitulo}
               <div class="card-meta">
                 <Chip tone="social" class="project-chip" title={ativo.projetoTitulo}>
@@ -103,15 +106,17 @@
       <ul class="compact-list">
         {#each sugestoesVisiveis as pessoa (pessoa.id)}
           <li class="suggestion-row">
-            <a class="compact-link" href={`/pessoas/${pessoa.id}`}>
-              <Avatar
-                name={pessoa.label}
-                size="xs"
-                presence={pessoa.state}
-                decorative
-              />
-              <span class="compact-name">{pessoa.label}</span>
-            </a>
+            <ProfileHoverCard usuarioId={pessoa.id} nome={pessoa.label}>
+              <a class="compact-link" href={`/pessoas/${pessoa.id}`}>
+                <Avatar
+                  name={pessoa.label}
+                  size="xs"
+                  presence={pessoa.state}
+                  decorative
+                />
+                <span class="compact-name">{pessoa.label}</span>
+              </a>
+            </ProfileHoverCard>
             <SeguirConexao
               usuarioId={pessoa.id}
               seguindo={false}
@@ -133,15 +138,17 @@
       <ul class="compact-list">
         {#each grupos.offline as pessoa (pessoa.id)}
           <li>
-            <a class="compact-link offline-link" href={`/pessoas/${pessoa.id}`}>
-              <Avatar
-                name={pessoa.label}
-                size="xs"
-                presence="offline"
-                decorative
-              />
-              <span class="compact-name">{pessoa.label}</span>
-            </a>
+            <ProfileHoverCard usuarioId={pessoa.id} nome={pessoa.label}>
+              <a class="compact-link offline-link" href={`/pessoas/${pessoa.id}`}>
+                <Avatar
+                  name={pessoa.label}
+                  size="xs"
+                  presence="offline"
+                  decorative
+                />
+                <span class="compact-name">{pessoa.label}</span>
+              </a>
+            </ProfileHoverCard>
           </li>
         {/each}
       </ul>

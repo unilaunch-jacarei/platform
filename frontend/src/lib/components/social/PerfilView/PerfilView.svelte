@@ -6,6 +6,13 @@
   import Icon from '#lib/components/atoms/Icon/Icon.svelte';
   import { papelContaDescricao, papelContaLabel } from '#lib/papel-conta.ts';
   import { buildConexoesSeccoes, type ConexoesResumo } from '#lib/conexoes.ts';
+  import { raridadeLabel, raridadeTone } from '#lib/badges.ts';
+  import {
+    cosmeticoCoverClass,
+    cosmeticoEffectClass,
+    cosmeticoFrameClass,
+    cosmeticoTitleClass
+  } from '#lib/cosmeticos.ts';
   import { formatDate, formatDuration, formatNumber, formatRelativeTime } from '#lib/formatters.ts';
   import {
     estadoProjetoLabel,
@@ -15,6 +22,7 @@
     perfilAtividadeHref,
     perfilAtividadeResumo,
     roleProjetoLabel,
+    selectPinnedBadges,
     splitProjetosLancados,
     type PerfilAba,
     type PerfilProjeto,
@@ -67,6 +75,18 @@
       : 0
   );
 
+  let cosmeticos = $derived(perfil.cosmeticosEquipados);
+  let coverClass = $derived(cosmeticoCoverClass(cosmeticos.capa?.tokenKey));
+  let frameClass = $derived(cosmeticoFrameClass(cosmeticos.moldura?.tokenKey));
+  let titleClass = $derived(cosmeticoTitleClass(cosmeticos.titulo?.tokenKey));
+  let effectClass = $derived(cosmeticoEffectClass(cosmeticos.efeito?.tokenKey));
+  let badgesDestaque = $derived(
+    (perfil.badgesDestaque.length > 0
+      ? perfil.badgesDestaque
+      : selectPinnedBadges(perfil.badges)
+    ).slice(0, 3)
+  );
+
   function abaHref(key: PerfilAba): string {
     return key === 'visao-geral' ? basePath : `${basePath}?aba=${key}`;
   }
@@ -117,12 +137,13 @@
 {/snippet}
 
 <article class="perfil-view">
+  <div class="perfil-canvas {effectClass}" class:default-canvas={!effectClass}>
   <header class="perfil-hero">
-    <div class="perfil-cover" aria-hidden="true"></div>
+    <div class="perfil-cover {coverClass}" class:cover-default={!coverClass} aria-hidden="true"></div>
 
     <div class="perfil-identity">
       <div class="perfil-avatar-row">
-        <div class="perfil-avatar-ring">
+        <div class="perfil-avatar-ring {frameClass}" class:ring-default={!frameClass}>
           <Avatar name={displayName} size="xl" presence={presenceState} decorative />
         </div>
 
@@ -141,6 +162,9 @@
       <div class="perfil-meta">
         <div class="perfil-name-row">
           <h1 class="perfil-name">{displayName}</h1>
+          {#if titleClass}
+            <span class={titleClass}>{cosmeticos.titulo?.nome}</span>
+          {/if}
           <Chip tone="brand">{papelContaLabel(perfil.papelConta)}</Chip>
           {#if !isSelf && perfil.vinculo.colegas}
             <Chip tone="social">Colega de Projeto</Chip>
@@ -177,6 +201,46 @@
             <span>{perfil.contadores.projetos === 1 ? 'projeto' : 'projetos'}</span>
           </a>
         </nav>
+
+        <div class="perfil-quick-links">
+          <a href="/badges" class="quick-link">
+            <Icon name="award" size={13} />
+            <span>Badges</span>
+          </a>
+          <a href="/loja" class="quick-link">
+            <Icon name="store" size={13} />
+            <span>Loja de Cosméticos</span>
+          </a>
+        </div>
+
+        {#if badgesDestaque.length > 0}
+          <section class="perfil-destaque" aria-label="Badges em destaque">
+            <a href="/badges" class="destaque-head">
+              <span>Badges em destaque</span>
+              <span class="destaque-count tabular-nums">
+                {badgesDestaque.length}/3
+                <Icon name="arrow-right" size={12} />
+              </span>
+            </a>
+            <ul class="destaque-list">
+              {#each badgesDestaque as badge (badge.id)}
+                <li>
+                  <a href="/badges" class="destaque-badge" title={`Ver Badges de ${displayName}`}>
+                    <span class="destaque-icon" aria-hidden="true">
+                      {#if badge.imageUrl}
+                        <img src={badge.imageUrl} alt="" />
+                      {:else}
+                        <Icon name={badgeIconName(badge.icon)} size={15} />
+                      {/if}
+                    </span>
+                    <span class="destaque-name">{badge.name}</span>
+                    <Chip tone={raridadeTone(badge.raridade)}>{raridadeLabel(badge.raridade)}</Chip>
+                  </a>
+                </li>
+              {/each}
+            </ul>
+          </section>
+        {/if}
       </div>
     </div>
 
@@ -466,6 +530,7 @@
       </section>
     {/if}
   </div>
+  </div>
 </article>
 
 <style>
@@ -475,8 +540,18 @@
     max-width: 58rem;
     width: 100%;
     margin: 0 auto;
-    border-inline: 1px solid var(--hairline, var(--border-subtle));
     min-height: 100%;
+  }
+
+  .perfil-canvas {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 100%;
+  }
+
+  .perfil-canvas.default-canvas {
+    border-inline: 1px solid var(--hairline, var(--border-subtle));
   }
 
   .perfil-hero {
@@ -486,9 +561,12 @@
 
   .perfil-cover {
     height: 8.5rem;
-    background-image: var(--profile-cover-glow), var(--profile-cover-bg);
     background-size: cover;
     background-position: center;
+  }
+
+  .perfil-cover.cover-default {
+    background-image: var(--profile-cover-glow), var(--profile-cover-bg);
   }
 
   .perfil-identity {
@@ -506,10 +584,15 @@
 
   .perfil-avatar-ring {
     border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .perfil-avatar-ring.ring-default {
     padding: 0.25rem;
     background: var(--surface-card);
     box-shadow: var(--shadow-sm);
-    display: inline-flex;
   }
 
   .perfil-actions {
@@ -591,7 +674,126 @@
     text-decoration: underline;
   }
 
+  .perfil-quick-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    margin-top: 0.45rem;
+  }
+
+  .quick-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    border: 1px solid var(--border-subtle);
+    border-radius: 999px;
+    background: var(--surface-soft);
+    color: var(--text-muted);
+    padding: 0.2rem 0.6rem;
+    font: 600 var(--text-size-xs) var(--app-font-body);
+    text-decoration: none;
+    transition:
+      color 140ms ease,
+      border-color 140ms ease;
+  }
+
+  .quick-link:hover {
+    color: var(--text-strong);
+    border-color: var(--border-strong);
+  }
+
+  .perfil-destaque {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    margin-top: 0.65rem;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--app-radius-md);
+    background: var(--surface-soft);
+    padding: 0.65rem 0.75rem;
+  }
+
+  .destaque-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    color: var(--text-muted);
+    font: 600 var(--text-size-xs) var(--app-font-body);
+    text-decoration: none;
+    border-radius: var(--app-radius-sm);
+  }
+
+  .destaque-head:hover {
+    color: var(--text-strong);
+  }
+
+  .destaque-count {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    color: var(--text-subtle);
+  }
+
+  .destaque-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .destaque-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    border: 1px solid var(--border-subtle);
+    border-radius: 999px;
+    background: var(--surface-card);
+    color: var(--text-strong);
+    text-decoration: none;
+    padding: 0.25rem 0.6rem 0.25rem 0.3rem;
+    font: 600 var(--text-size-xs) var(--app-font-body);
+    transition:
+      border-color 140ms ease,
+      background-color 140ms ease;
+  }
+
+  .destaque-badge:hover {
+    border-color: var(--border-strong);
+    background: var(--surface-hover);
+  }
+
+  .destaque-icon {
+    display: inline-grid;
+    place-items: center;
+    width: 1.45rem;
+    height: 1.45rem;
+    border-radius: 50%;
+    background: var(--brand-soft);
+    color: var(--brand-strong);
+    overflow: hidden;
+    flex: 0 0 auto;
+  }
+
+  .destaque-icon img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .destaque-name {
+    max-width: 11rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
   .counter-link:focus-visible,
+  .quick-link:focus-visible,
+  .destaque-head:focus-visible,
+  .destaque-badge:focus-visible,
   .perfil-tab:focus-visible,
   .projeto-title:focus-visible,
   .projeto-link:focus-visible,
@@ -1125,7 +1327,7 @@
   }
 
   @media (max-width: 720px) {
-    .perfil-view {
+    .perfil-canvas.default-canvas {
       border-inline: none;
     }
 
@@ -1156,6 +1358,15 @@
     .summary-status {
       margin-left: 0;
       width: 100%;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .quick-link,
+    .destaque-badge,
+    .counter-link,
+    .projeto-card {
+      transition: none;
     }
   }
 </style>
