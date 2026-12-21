@@ -14,6 +14,7 @@ from backend.domains.conexoes import models as _conexoes_models  # noqa: F401
 from backend.domains.contratacao import models as _contratacao_models  # noqa: F401
 from backend.domains.leads import models as _lead_models  # noqa: F401
 from backend.domains.ponto import models as _ponto_models  # noqa: F401
+from backend.domains.presenca import models as _presenca_models  # noqa: F401
 from backend.domains.usuarios import models as _usuarios_models  # noqa: F401
 
 config = context.config

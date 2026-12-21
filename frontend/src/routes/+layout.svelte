@@ -10,6 +10,7 @@
   import { initTheme } from "#lib/theme.ts";
   import { parsePapelConta } from "#lib/papel-conta.ts";
   import { sectionFromPath, type ShellSection } from "#lib/shell.ts";
+  import type { ConexoesResumo } from "#lib/conexoes.ts";
   import type { LayoutData } from "./$types";
   import "#lib/styles/globals.css";
 
@@ -52,7 +53,13 @@
     return null;
   });
 
-  let colleagues = $derived(activeProjeto?.colleagues ?? []);
+  // conexoes = seguindo + seguidores + colegas (o backend separa; Ativos agora
+  // deduplica). Sem presença de terceiros, os estados ficam neutros.
+  let conexoesShell = $derived<ConexoesResumo>({
+    seguindo: data.conexoes ?? [],
+    seguidores: [],
+    colegas: []
+  });
 </script>
 
 <svelte:head>
@@ -77,6 +84,8 @@
       {activeBoardId}
       activePonto={data.activePonto}
       {section}
+      pathname={page.url.pathname}
+      presenca={data.presenca}
     />
 
     <main class="shell-main" id="conteudo">
@@ -85,7 +94,7 @@
 
     {#if rightMode === "ativos"}
       <div class="shell-right">
-        <AtivosAgora {colleagues} {section} />
+        <AtivosAgora conexoes={conexoesShell} {section} />
       </div>
     {:else if rightMode === "time" && activeProjeto}
       <div class="shell-right">
@@ -99,6 +108,8 @@
       {activeBoardId}
       activePonto={data.activePonto}
       {section}
+      pathname={page.url.pathname}
+      presenca={data.presenca}
     />
   </div>
 {:else}

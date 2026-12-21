@@ -1,9 +1,9 @@
 <script lang="ts">
   import ThemeToggle from "#lib/components/atoms/ThemeToggle/ThemeToggle.svelte";
-  import Avatar from "#lib/components/social/Avatar/Avatar.svelte";
-  import PresenceDot from "#lib/components/social/PresenceDot/PresenceDot.svelte";
-  import { papelContaLabel, type PapelConta } from "#lib/papel-conta.ts";
+  import PresencaRail from "#lib/components/shell/PresencaRail.svelte";
+  import type { PapelConta } from "#lib/papel-conta.ts";
   import type { ProjetoOption } from "#lib/projeto.ts";
+  import type { PresencaPreference } from "#lib/presenca.ts";
 
   type ActivePonto = {
     boardId: string;
@@ -17,18 +17,12 @@
     activeBoardId: string | null;
     activePonto: ActivePonto | null;
     section: string;
+    pathname: string;
+    presenca: PresencaPreference;
   };
 
-  let { user, projetos, activeBoardId, activePonto, section }: RailProps = $props();
-
-  let displayName = $derived(user.nome || user.email);
-
-  // Presença derivada de dados reais: Ponto ativo → Focado; senão, online na
-  // plataforma (a presença de terceiros e o seletor de estado ficam para #180).
-  let presence = $derived<"focused" | "online">(activePonto ? "focused" : "online");
-  let presenceLabel = $derived(
-    activePonto ? "Focado no Ponto" : "Online na plataforma"
-  );
+  let { user, projetos, activeBoardId, activePonto, section, pathname, presenca }: RailProps =
+    $props();
 
   let secondaryLinks = $derived([
     { href: "/perfil", label: "Currículo Vivo", key: "perfil" },
@@ -45,16 +39,7 @@
     <span class="brand-name">UniLaunch</span>
   </a>
 
-  <section class="mini-card" aria-label="Seu perfil resumido">
-    <div class="identity">
-      <Avatar name={displayName} size="md" presence={presence} />
-      <div class="who">
-        <strong title={displayName}>{displayName}</strong>
-        <span>{papelContaLabel(user.papelConta)}</span>
-      </div>
-    </div>
-    <PresenceDot state={presence} label={presenceLabel} />
-  </section>
+  <PresencaRail {user} {activePonto} {pathname} />
 
   <nav class="rail-nav" aria-label="Destinos">
     <span class="nav-heading">Navegar</span>
@@ -163,41 +148,6 @@
     background: var(--brand);
     color: var(--brand-fg);
     font-size: 0.82rem;
-  }
-
-  .mini-card {
-    display: grid;
-    gap: 0.55rem;
-    border: 1px solid var(--rail-border);
-    border-radius: var(--app-radius-md);
-    padding: 0.65rem;
-    background: var(--surface-card);
-  }
-
-  .identity {
-    display: flex;
-    align-items: center;
-    gap: 0.6rem;
-    min-width: 0;
-  }
-
-  .who {
-    display: grid;
-    min-width: 0;
-    gap: 0.1rem;
-  }
-
-  .who strong {
-    overflow: hidden;
-    color: var(--text-strong);
-    font: 700 0.82rem var(--app-font-display);
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .who span {
-    color: var(--text-muted);
-    font-size: 0.7rem;
   }
 
   .rail-nav {
