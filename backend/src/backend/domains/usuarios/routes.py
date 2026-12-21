@@ -1,10 +1,20 @@
-from fastapi import APIRouter
+import uuid
+from typing import Annotated
 
-from backend.domains.usuarios.auth import auth_backend, fastapi_users
-from backend.domains.usuarios.schemas import UserCreate, UserRead, UserUpdate
+from fastapi import APIRouter, Depends, Query
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from backend.database import get_db
+from backend.domains.usuarios.auth import auth_backend, current_active_user, fastapi_users
+from backend.domains.usuarios.models import User
+from backend.domains.usuarios.perfil import get_perfil_publico
+from backend.domains.usuarios.schemas import PerfilPublicoRead, UserCreate, UserRead, UserUpdate
 
 auth_router = APIRouter(prefix="/auth", tags=["auth"])
 users_router = APIRouter(prefix="/usuarios", tags=["usuarios"])
+
+CurrentUser = Annotated[User, Depends(current_active_user)]
+DatabaseSession = Annotated[AsyncSession, Depends(get_db)]
 
 # Rotas de Autenticação JWT (/api/v1/auth/jwt/login, /api/v1/auth/jwt/logout)
 auth_router.include_router(
@@ -26,6 +36,18 @@ auth_router.include_router(
 auth_router.include_router(
     fastapi_users.get_verify_router(UserRead),
 )
+
+
+@users_router.get("/{user_id}/perfil", response_model=PerfilPublicoRead)
+async def get_user_perfil(
+    user_id: uuid.UUID,
+    current_user: CurrentUser,
+    session: DatabaseSession,
+    limit: Annotated[int, Query(ge=1, le=50)] = 20,
+) -> PerfilPublicoRead:
+    """Currículo Vivo público autenticado — nunca inclui e-mail."""
+    return await get_perfil_publico(session, current_user, user_id, limit_atividade=limit)
+
 
 # Rotas de Usuários (/api/v1/usuarios/me, /api/v1/usuarios/{id})
 users_router.include_router(

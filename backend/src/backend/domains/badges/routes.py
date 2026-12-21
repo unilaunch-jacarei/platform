@@ -1,7 +1,7 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.database import get_db
@@ -48,13 +48,12 @@ async def list_user_badges(
     current_user: CurrentUser,
     session: DatabaseSession,
 ) -> list[UserBadgeRead]:
-    """Lista as conquistas de um usuário; restrito a ele mesmo ou ao moderador."""
+    """Lista as conquistas de um usuário para qualquer participante autenticado."""
+    badges = await badge_manager.list_user_badges(session, user_id)
     if current_user.id != user_id and not current_user.is_superuser:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Você não pode consultar as conquistas de outro usuário",
-        )
-    return await badge_manager.list_user_badges(session, user_id)
+        # Remove dados de identificação privada (como e-mail) ao exibir para terceiros.
+        return [item.model_copy(update={"user": None}) for item in badges]
+    return badges
 
 
 @badges_router.get("/{badge_id}", response_model=BadgeRead)
