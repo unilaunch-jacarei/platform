@@ -2,7 +2,10 @@ import { beforeEach, describe, expect, test } from 'bun:test';
 import {
 	derivePresence,
 	getPresenca,
+	indexPresencaPorUsuario,
 	parsePresenca,
+	parsePresencaAtivos,
+	presencaPublicToDotState,
 	presencaStatusLabel,
 	PRESENCA_STORAGE_KEY,
 	setPresenca,
@@ -120,5 +123,69 @@ describe('parser do GET/PATCH /api/v1/usuarios/me/presenca', () => {
 		expect(parsePresenca({ estado: 'dormindo' })).toBeNull();
 		expect(parsePresenca(null)).toBeNull();
 		expect(parsePresenca('online')).toBeNull();
+	});
+});
+
+describe('presença ao vivo de terceiros (GET /api/v1/presenca/ativos)', () => {
+	test('parsePresencaAtivos valida itens e limpa atividade quando offline', () => {
+		const parsed = parsePresencaAtivos([
+			{
+				usuario_id: 'u1',
+				nome: 'Ana Silva',
+				papel_conta: 'desenvolvedor',
+				estado: 'focado',
+				ativo: true,
+				atividade: 'Trabalhando em Portal ONG',
+				projeto_id: 'b1',
+				projeto_titulo: 'Portal ONG',
+				visto_em: '2026-12-21T19:00:00Z',
+				seguindo: true,
+				me_segue: false,
+				colega: true
+			},
+			{
+				usuario_id: 'u2',
+				nome: 'Caio',
+				papel_conta: 'cliente',
+				estado: 'offline',
+				ativo: false,
+				atividade: 'não deve vazar',
+				projeto_id: 'b2',
+				projeto_titulo: 'Outro',
+				visto_em: '2026-12-21T18:00:00Z',
+				seguindo: false,
+				me_segue: false,
+				colega: true
+			},
+			{ invalido: true }
+		]);
+
+		expect(parsed).toHaveLength(2);
+		expect(parsed[0].atividade).toBe('Trabalhando em Portal ONG');
+		expect(parsed[1].ativo).toBe(false);
+		expect(parsed[1].atividade).toBeNull();
+		expect(parsed[1].projeto_id).toBeNull();
+		expect(parsed[1].projeto_titulo).toBeNull();
+	});
+
+	test('presencaPublicToDotState mapeia focado -> focused', () => {
+		expect(presencaPublicToDotState('focado')).toBe('focused');
+		expect(presencaPublicToDotState('online')).toBe('online');
+		expect(presencaPublicToDotState('offline')).toBe('offline');
+	});
+
+	test('indexPresencaPorUsuario indexa por usuario_id', () => {
+		const [item] = parsePresencaAtivos([
+			{
+				usuario_id: 'u1',
+				nome: 'Ana',
+				papel_conta: 'gerente',
+				estado: 'online',
+				ativo: true,
+				atividade: 'Explorando o Início'
+			}
+		]);
+		const index = indexPresencaPorUsuario([item]);
+		expect(index['u1']?.nome).toBe('Ana');
 	});
 });

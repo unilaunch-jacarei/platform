@@ -153,3 +153,69 @@ export function parsePresenca(payload: unknown): PresencaPreference | null {
 export function presencaPayload(preference: PresencaPreference): { estado: PresencaPreference } {
 	return { estado: preference };
 }
+
+export type PresencaPublicState = 'online' | 'focado' | 'offline';
+
+/** Item retornado por `GET /api/v1/presenca/ativos` (nunca contém e-mail). */
+export type PresencaAtivo = {
+	usuario_id: string;
+	nome: string;
+	papel_conta: string;
+	estado: PresencaPublicState;
+	ativo: boolean;
+	atividade: string | null;
+	projeto_id: string | null;
+	projeto_titulo: string | null;
+	visto_em: string | null;
+	seguindo: boolean;
+	me_segue: boolean;
+	colega: boolean;
+};
+
+function isPublicState(value: unknown): value is PresencaPublicState {
+	return value === 'online' || value === 'focado' || value === 'offline';
+}
+
+/** Converte o estado público do backend para o token visual de `PresenceDot`/`Avatar`. */
+export function presencaPublicToDotState(estado: PresencaPublicState): PresenceState {
+	if (estado === 'focado') return 'focused';
+	if (estado === 'online') return 'online';
+	return 'offline';
+}
+
+/** Valida de forma defensiva a resposta de `GET /api/v1/presenca/ativos`. */
+export function parsePresencaAtivos(payload: unknown): PresencaAtivo[] {
+	if (!Array.isArray(payload)) return [];
+	return payload.flatMap((item) => {
+		if (!item || typeof item !== 'object') return [];
+		const r = item as Record<string, unknown>;
+		if (typeof r.usuario_id !== 'string' || typeof r.nome !== 'string') return [];
+		const estado: PresencaPublicState = isPublicState(r.estado) ? r.estado : 'offline';
+		const ativo = r.ativo === true && estado !== 'offline';
+		return [
+			{
+				usuario_id: r.usuario_id,
+				nome: r.nome.trim() || 'Participante',
+				papel_conta: typeof r.papel_conta === 'string' ? r.papel_conta : 'desenvolvedor',
+				estado: ativo ? estado : 'offline',
+				ativo,
+				atividade: ativo && typeof r.atividade === 'string' ? r.atividade : null,
+				projeto_id: ativo && typeof r.projeto_id === 'string' ? r.projeto_id : null,
+				projeto_titulo: ativo && typeof r.projeto_titulo === 'string' ? r.projeto_titulo : null,
+				visto_em: ativo && typeof r.visto_em === 'string' ? r.visto_em : null,
+				seguindo: r.seguindo === true,
+				me_segue: r.me_segue === true,
+				colega: r.colega === true
+			}
+		];
+	});
+}
+
+/** Indexa a lista de presença por `usuario_id` para lookup O(1) no Time do projeto. */
+export function indexPresencaPorUsuario(ativos: PresencaAtivo[]): Record<string, PresencaAtivo> {
+	const index: Record<string, PresencaAtivo> = {};
+	for (const item of ativos) {
+		index[item.usuario_id] = item;
+	}
+	return index;
+}

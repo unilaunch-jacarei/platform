@@ -1,27 +1,28 @@
 /**
- * **Ativos agora** (GLOSSARY): seção do rail direito do Início que lista as
- * **Conexões** (quem eu sigo, quem me segue e colegas de Projeto).
- *
- * Ainda não existe endpoint de presença de terceiros, então nenhum contato
- * recebe estado "online" inventado: todos aparecem com estado neutro
- * ("Presença não compartilhada"). Ver ADR 0002, item 6.
+ * **Ativos agora** (GLOSSARY): seção do rail direito do Início e de
+ * Oportunidades que exibe as **Conexões** e colegas de **Projeto** com
+ * **Presença** ao vivo vinda de `GET /api/v1/presenca/ativos`.
  */
 
 import type { ConexoesResumo } from './conexoes.ts';
+import { presencaPublicToDotState, type PresencaAtivo } from './presenca.ts';
 
 export type AtivoAgora = {
 	id: string;
 	label: string;
-	/** Estado neutro: nunca "online" até existir presença de terceiros. */
-	state: 'offline';
+	state: 'online' | 'focused' | 'offline';
 	statusLabel: string;
+	ativo?: boolean;
+	activity?: string | null;
+	projetoId?: string | null;
+	projetoTitulo?: string | null;
+	papelConta?: string | null;
+	seguindo?: boolean;
+	meSegue?: boolean;
+	colega?: boolean;
 };
 
-export const NAO_COMPARTILHADA_LABEL = 'Presença não compartilhada';
-
-/** Texto da seção enquanto a presença de terceiros não existe. */
-export const ATIVOS_NEUTROS_NOTA =
-	'A Presença ao vivo das suas Conexões ainda não está disponível. Até lá, os estados ficam neutros — nada de "online" inventado.';
+export const NAO_COMPARTILHADA_LABEL = 'Offline';
 
 /** `GET /api/v1/usuarios/me/conexoes` → resumo validado de forma defensiva. */
 export function parseConexoesResumo(payload: unknown): ConexoesResumo | null {
@@ -52,11 +53,41 @@ export function parseConexoesResumo(payload: unknown): ConexoesResumo | null {
 }
 
 /**
- * Monta a lista de Ativos agora a partir das Conexões: quem eu sigo, quem me
- * segue e colegas de Projeto, sem repetir o mesmo participante. Todos com
- * estado neutro — sem presença de terceiros, sem inventar "online".
+ * Monta a lista de Ativos agora a partir de `GET /api/v1/presenca/ativos`
+ * (presença real de Conexões e colegas de Projeto).
+ */
+export function buildAtivosAgoraFromPresenca(presencas: PresencaAtivo[]): AtivoAgora[] {
+	return presencas.map((item) => {
+		const dot = presencaPublicToDotState(item.estado);
+		const state: AtivoAgora['state'] = dot === 'invisible' ? 'offline' : dot;
+		const statusLabel = item.ativo
+			? (item.atividade ?? (state === 'focused' ? 'Focado' : 'Online'))
+			: 'Offline';
+		return {
+			id: item.usuario_id,
+			label: item.nome.trim() || 'Participante',
+			state,
+			statusLabel,
+			ativo: item.ativo,
+			activity: item.atividade,
+			projetoId: item.projeto_id,
+			projetoTitulo: item.projeto_titulo,
+			papelConta: item.papel_conta,
+			seguindo: item.seguindo,
+			meSegue: item.me_segue,
+			colega: item.colega
+		};
+	});
+}
+
+/**
+ * Fallback compatível com callers que passam apenas `conexoes` (sem payload
+ * de presença ao vivo ainda). Nunca inventa estado online.
  */
 export function buildAtivosAgora(conexoes: ConexoesResumo): AtivoAgora[] {
+	const seguindoIds = new Set(conexoes.seguindo.map((u) => u.id));
+	const seguidoresIds = new Set(conexoes.seguidores.map((u) => u.id));
+	const colegasIds = new Set(conexoes.colegas.map((u) => u.id));
 	const vistos = new Set<string>();
 	const ativos: AtivoAgora[] = [];
 	for (const usuario of [...conexoes.seguindo, ...conexoes.seguidores, ...conexoes.colegas]) {
@@ -66,8 +97,39 @@ export function buildAtivosAgora(conexoes: ConexoesResumo): AtivoAgora[] {
 			id: usuario.id,
 			label: usuario.nome?.trim() || usuario.email,
 			state: 'offline',
-			statusLabel: NAO_COMPARTILHADA_LABEL
+			statusLabel: NAO_COMPARTILHADA_LABEL,
+			ativo: false,
+			activity: null,
+			projetoId: null,
+			projetoTitulo: null,
+			seguindo: seguindoIds.has(usuario.id),
+			meSegue: seguidoresIds.has(usuario.id),
+			colega: colegasIds.has(usuario.id)
 		});
 	}
 	return ativos;
+}
+
+/** Divide a lista em ativos ao vivo, offline e sugestões de colegas para seguir. */
+export function splitAtivosAgora(ativos: AtivoAgora[]): {
+	online: AtivoAgora[];
+	offline: AtivoAgora[];
+	sugestoes: AtivoAgora[];
+} {
+	const online: AtivoAgora[] = [];
+	const offline: AtivoAgora[] = [];
+	const sugestoes: AtivoAgora[] = [];
+
+	for (const ativo of ativos) {
+		const isOnline = ativo.ativo === true || ativo.state === 'online' || ativo.state === 'focused';
+		if (isOnline) {
+			online.push(ativo);
+		} else if (ativo.colega === true && ativo.seguindo === false) {
+			sugestoes.push(ativo);
+		} else {
+			offline.push(ativo);
+		}
+	}
+
+	return { online, offline, sugestoes };
 }
