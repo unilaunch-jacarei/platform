@@ -7,6 +7,7 @@ import {
 	parseBadgeCatalog,
 	parseComunidadeAwards,
 	parseCreditSaldo,
+	parseCreditSaldoOrNull,
 	parseUserBadges,
 	raridadeLabel,
 	raridadeTone
@@ -108,4 +109,15 @@ test('parsers normalizam catálogo, conquistas do usuário, comunidade e saldo',
 	expect('email' in (comunidade[0]?.user ?? {})).toBe(false);
 	expect(parseCreditSaldo({ saldo: 420 })).toBe(420);
 	expect(parseCreditSaldo(null)).toBe(0);
+});
+
+test('parseCreditSaldoOrNull distingue saldo disponível de resposta indisponível', () => {
+	expect(parseCreditSaldoOrNull({ saldo: 420 })).toBe(420);
+	expect(parseCreditSaldoOrNull({ saldo: 0 })).toBe(0);
+	expect(parseCreditSaldoOrNull({ saldo: -12.7 })).toBe(0);
+	expect(parseCreditSaldoOrNull({ saldo: 33.9 })).toBe(33);
+	expect(parseCreditSaldoOrNull(null)).toBeNull();
+	expect(parseCreditSaldoOrNull({})).toBeNull();
+	expect(parseCreditSaldoOrNull({ saldo: '420' })).toBeNull();
+	expect(parseCreditSaldoOrNull({ saldo: Number.NaN })).toBeNull();
 });

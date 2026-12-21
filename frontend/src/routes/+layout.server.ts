@@ -5,6 +5,7 @@ import { parsePresenca, parsePresencaAtivos, type PresencaAtivo, type PresencaPr
 import { parseConexoesResumo } from '#lib/ativos.ts';
 import type { ConexaoUsuario, ConexoesResumo, VinculoMembro } from '#lib/conexoes.ts';
 import { parseConexaoEstado } from '#lib/conexoes.ts';
+import { parseCreditSaldoOrNull } from '#lib/badges.ts';
 
 export type ActivePonto = {
 	boardId: string;
@@ -92,7 +93,8 @@ export const load: LayoutServerLoad = async ({ locals, url }) => {
 			presenca: 'online' as PresencaPreference,
 			conexoes: [] as ConexaoUsuario[],
 			conexoesResumo: null as ConexoesResumo | null,
-			presencas: [] as PresencaAtivo[]
+			presencas: [] as PresencaAtivo[],
+			creditosSaldo: null as number | null
 		};
 	}
 
@@ -102,14 +104,15 @@ export const load: LayoutServerLoad = async ({ locals, url }) => {
 
 	try {
 		// Ordem das respostas espelha a ordem dos fetches (boards, ponto, presença,
-		// conexões, presença de terceiros, Projeto).
+		// conexões, presença de terceiros, Projeto, saldo de Créditos).
 		const [
 			boardsResponse,
 			activeResponse,
 			presencaResponse,
 			conexoesResponse,
 			presencasAtivosResponse,
-			boardResponse
+			boardResponse,
+			creditosResponse
 		] = await Promise.all([
 			backendFetch('/api/v1/boards', locals.token),
 			backendFetch('/api/v1/ponto/ativo', locals.token).catch(() => null),
@@ -118,7 +121,8 @@ export const load: LayoutServerLoad = async ({ locals, url }) => {
 			backendFetch('/api/v1/presenca/ativos', locals.token).catch(() => null),
 			canFetchBoard
 				? backendFetch(`/api/v1/boards/${requestedBoardId}`, locals.token).catch(() => null)
-				: Promise.resolve(null)
+				: Promise.resolve(null),
+			backendFetch('/api/v1/creditos/saldo', locals.token).catch(() => null)
 		]);
 
 		const projetos = boardsResponse.ok
@@ -150,6 +154,10 @@ export const load: LayoutServerLoad = async ({ locals, url }) => {
 			presencasAtivosResponse?.ok === true
 				? parsePresencaAtivos(await presencasAtivosResponse.json().catch(() => []))
 				: [];
+		const creditosSaldo =
+			creditosResponse?.ok === true
+				? parseCreditSaldoOrNull(await creditosResponse.json().catch(() => null))
+				: null;
 
 		return {
 			user,
@@ -160,7 +168,8 @@ export const load: LayoutServerLoad = async ({ locals, url }) => {
 			presenca,
 			conexoes,
 			conexoesResumo,
-			presencas
+			presencas,
+			creditosSaldo
 		};
 	} catch {
 		return {
@@ -172,7 +181,8 @@ export const load: LayoutServerLoad = async ({ locals, url }) => {
 			presenca: 'online' as PresencaPreference,
 			conexoes: [] as ConexaoUsuario[],
 			conexoesResumo: null as ConexoesResumo | null,
-			presencas: [] as PresencaAtivo[]
+			presencas: [] as PresencaAtivo[],
+			creditosSaldo: null as number | null
 		};
 	}
 };

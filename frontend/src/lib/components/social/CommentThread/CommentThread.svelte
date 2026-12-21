@@ -5,6 +5,7 @@
   import Avatar from "../Avatar/Avatar.svelte";
   import Chip from "../Chip/Chip.svelte";
   import ConfirmDialog from "../ConfirmDialog/ConfirmDialog.svelte";
+  import ProfileHoverCard from "../ProfileHoverCard/ProfileHoverCard.svelte";
   import { papelContaLabel } from "#lib/papel-conta.ts";
   import { formatDateTime, formatRelativeTime } from "#lib/formatters.ts";
   import {
@@ -249,19 +250,23 @@
   {@const comment = node.comment}
   <li class="comment" class:nested={depth > 0}>
     <div class="comment-row">
-      <a
-        class="avatar-link"
-        href={profileHref(comment)}
-        aria-label={`Ver perfil de ${authorName(comment)}`}
-      >
-        <Avatar name={authorName(comment)} size="sm" decorative />
-      </a>
+      <ProfileHoverCard usuarioId={comment.author.id} nome={authorName(comment)}>
+        <a
+          class="avatar-link"
+          href={profileHref(comment)}
+          aria-label={`Ver perfil de ${authorName(comment)}`}
+        >
+          <Avatar name={authorName(comment)} size="sm" decorative />
+        </a>
+      </ProfileHoverCard>
 
       <div class="comment-body">
         <header class="comment-header">
-          <a class="comment-author" href={profileHref(comment)}>
-            {authorName(comment)}
-          </a>
+          <ProfileHoverCard usuarioId={comment.author.id} nome={authorName(comment)}>
+            <a class="comment-author" href={profileHref(comment)}>
+              {authorName(comment)}
+            </a>
+          </ProfileHoverCard>
           {#if roleLabel(comment)}
             <Chip tone="neutral" class="role-chip">{roleLabel(comment)}</Chip>
           {/if}

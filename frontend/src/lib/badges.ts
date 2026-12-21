@@ -201,8 +201,17 @@ export function parseComunidadeAwards(payload: unknown): ComunidadeBadgeAward[] 
 }
 
 export function parseCreditSaldo(payload: unknown): number {
-	if (!payload || typeof payload !== 'object') return 0;
+	return parseCreditSaldoOrNull(payload) ?? 0;
+}
+
+/**
+ * Como `parseCreditSaldo`, mas devolve `null` quando o payload não traz um
+ * saldo válido — usado pelo shell para exibir um fallback honesto quando a
+ * consulta de Créditos falha, em vez de mostrar 0 Créditos.
+ */
+export function parseCreditSaldoOrNull(payload: unknown): number | null {
+	if (!payload || typeof payload !== 'object') return null;
 	const rec = payload as Record<string, unknown>;
-	if (typeof rec.saldo !== 'number' || !Number.isFinite(rec.saldo)) return 0;
+	if (typeof rec.saldo !== 'number' || !Number.isFinite(rec.saldo)) return null;
 	return Math.max(0, Math.floor(rec.saldo));
 }

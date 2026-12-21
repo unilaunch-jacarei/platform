@@ -132,6 +132,7 @@
       activePonto={data.activePonto}
       {section}
       {pathname}
+      creditosSaldo={data.creditosSaldo}
     />
 
     <div class="mobile-chrome">
@@ -142,6 +143,7 @@
         activePonto={data.activePonto}
         {section}
         {pathname}
+        creditosSaldo={data.creditosSaldo}
       />
     </div>
 

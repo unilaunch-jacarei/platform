@@ -4,6 +4,7 @@
   import type { PapelConta } from "#lib/papel-conta.ts";
   import { initials, projectTone } from "#lib/palette.ts";
   import type { ProjetoOption } from "#lib/projeto.ts";
+  import { isShellNavActive } from "#lib/shell.ts";
 
   type ActivePonto = {
     boardId: string;
@@ -18,9 +19,18 @@
     activePonto: ActivePonto | null;
     section: string;
     pathname: string;
+    creditosSaldo: number | null;
   };
 
-  let { user, projetos, activeBoardId, activePonto, section, pathname }: RailProps = $props();
+  let {
+    user,
+    projetos,
+    activeBoardId,
+    activePonto,
+    section,
+    pathname,
+    creditosSaldo
+  }: RailProps = $props();
 
   type NavItem = {
     href: string;
@@ -32,19 +42,20 @@
   const navItems: NavItem[] = [
     { href: "/", label: "Início", key: "inicio", icon: "home" },
     { href: "/oportunidades", label: "Oportunidades", key: "oportunidades", icon: "compass" },
-    { href: "/perfil", label: "Currículo Vivo", key: "perfil", icon: "user" }
+    { href: "/perfil", label: "Currículo Vivo", key: "perfil", icon: "user" },
+    { href: "/badges", label: "Badges", key: "badges", icon: "award" },
+    { href: "/loja", label: "Loja", key: "loja", icon: "store" }
   ];
 
   let activeProject = $derived(
     activeBoardId ? (projetos.find((p) => p.id === activeBoardId) ?? null) : null
   );
 
-  let isHomeActive = $derived(section === "inicio" && !activeBoardId);
+  let isHomeActive = $derived(isShellNavActive("inicio", section, activeBoardId));
   let canViewQuadro = $derived(user.papelConta !== "cliente");
 
   function isNavActive(key: string): boolean {
-    if (key === "inicio") return isHomeActive;
-    return section === key;
+    return isShellNavActive(key, section, activeBoardId);
   }
 </script>
 
@@ -174,7 +185,7 @@
       {/if}
     </div>
 
-    <UserDock {user} {activePonto} {pathname} />
+    <UserDock {user} {activePonto} {pathname} {creditosSaldo} />
   </div>
 </aside>
 

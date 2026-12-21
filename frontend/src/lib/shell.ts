@@ -11,6 +11,8 @@ export type ShellSection =
 	| 'perfil'
 	| 'pessoas'
 	| 'oportunidades'
+	| 'badges'
+	| 'loja'
 	| 'auditoria'
 	| 'projeto'
 	| 'quadro'
@@ -39,19 +41,35 @@ export function isShellRoute(pathname: string): boolean {
 }
 
 export function sectionFromPath(pathname: string): ShellSection {
-	if (pathname === '/projetos' || pathname === '/projetos/') return 'inicio';
-	if (pathname.startsWith('/projetos/')) {
-		if (pathname.endsWith('/quadro')) return 'quadro';
-		if (pathname.endsWith('/metricas')) return 'metricas';
+	const path = pathname.split(/[?#]/)[0];
+	if (path === '/projetos' || path === '/projetos/') return 'inicio';
+	if (path.startsWith('/projetos/')) {
+		if (path.endsWith('/quadro')) return 'quadro';
+		if (path.endsWith('/metricas')) return 'metricas';
 		return 'projeto';
 	}
-	if (pathname === '/perfil' || pathname.startsWith('/perfil/')) return 'perfil';
-	if (pathname === '/pessoas' || pathname.startsWith('/pessoas/')) return 'pessoas';
-	if (pathname === '/oportunidades' || pathname.startsWith('/oportunidades/')) {
+	if (path === '/perfil' || path.startsWith('/perfil/')) return 'perfil';
+	if (path === '/pessoas' || path.startsWith('/pessoas/')) return 'pessoas';
+	if (path === '/oportunidades' || path.startsWith('/oportunidades/')) {
 		return 'oportunidades';
 	}
-	if (pathname === '/auditoria' || pathname.startsWith('/auditoria/')) return 'auditoria';
+	if (path === '/badges' || path.startsWith('/badges/')) return 'badges';
+	if (path === '/loja' || path.startsWith('/loja/')) return 'loja';
+	if (path === '/auditoria' || path.startsWith('/auditoria/')) return 'auditoria';
 	return 'inicio';
+}
+
+/**
+ * Indica se um item da navegação principal está ativo. `inicio` só fica
+ * ativo fora de um Projeto; os demais itens seguem a seção resolvida da rota.
+ */
+export function isShellNavActive(
+	key: string,
+	section: ShellSection | string,
+	activeBoardId: string | null
+): boolean {
+	if (key === 'inicio') return section === 'inicio' && activeBoardId === null;
+	return section === key;
 }
 
 export type PresencaHeartbeatInput = {
@@ -96,6 +114,8 @@ export function buildPresencaHeartbeat(input: PresencaHeartbeatInput): PresencaH
 	}
 	if (section === 'perfil') return { atividade: 'No Currículo Vivo', projeto_id: null };
 	if (section === 'pessoas') return { atividade: 'Vendo um Currículo Vivo', projeto_id: null };
+	if (section === 'badges') return { atividade: 'Nas Badges', projeto_id: null };
+	if (section === 'loja') return { atividade: 'Na Loja', projeto_id: null };
 	if (section === 'auditoria') return { atividade: 'Na Auditoria', projeto_id: null };
 	return { atividade: 'No Início', projeto_id: null };
 }
