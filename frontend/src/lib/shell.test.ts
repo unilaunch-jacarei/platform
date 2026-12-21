@@ -1,6 +1,8 @@
 import { expect, test } from 'bun:test';
 import {
 	buildOportunidadesHref,
+	buildPresencaHeartbeat,
+	isShellRoute,
 	landingPathForBoard,
 	resolveBoardSection,
 	sectionFromPath,
@@ -13,8 +15,114 @@ test('resolve a seção do Projeto a partir do pathname', () => {
 	expect(sectionFromPath('/projetos/abc/metricas')).toBe('metricas');
 	expect(sectionFromPath('/')).toBe('inicio');
 	expect(sectionFromPath('/perfil')).toBe('perfil');
+	expect(sectionFromPath('/pessoas/user-1')).toBe('pessoas');
 	expect(sectionFromPath('/oportunidades')).toBe('oportunidades');
 	expect(sectionFromPath('/auditoria/evidencias')).toBe('auditoria');
+});
+
+test('identifica rotas que devem renderizar o shell autenticado', () => {
+	expect(isShellRoute('/')).toBe(true);
+	expect(isShellRoute('/projetos')).toBe(true);
+	expect(isShellRoute('/projetos/abc')).toBe(true);
+	expect(isShellRoute('/projetos/abc/quadro')).toBe(true);
+	expect(isShellRoute('/projetos/abc/metricas')).toBe(true);
+	expect(isShellRoute('/perfil')).toBe(true);
+	expect(isShellRoute('/pessoas/user-1')).toBe(true);
+	expect(isShellRoute('/oportunidades')).toBe(true);
+	expect(isShellRoute('/auditoria/evidencias')).toBe(true);
+
+	expect(isShellRoute('/login')).toBe(false);
+	expect(isShellRoute('/login/')).toBe(false);
+	expect(isShellRoute('/cadastro')).toBe(false);
+	expect(isShellRoute('/recuperar-senha')).toBe(false);
+	expect(isShellRoute('/reset-password')).toBe(false);
+	expect(isShellRoute('/reset-password/token-123')).toBe(false);
+	expect(isShellRoute('/captura-lead')).toBe(false);
+	expect(isShellRoute('/politica-privacidade')).toBe(false);
+	expect(isShellRoute('/playground')).toBe(false);
+	expect(isShellRoute('/playground/design')).toBe(false);
+});
+
+test('monta payload leve de heartbeat de Presença priorizando Ponto ativo', () => {
+	expect(
+		buildPresencaHeartbeat({
+			pathname: '/',
+			activePonto: { boardId: 'board-9', boardTitle: 'Portal ONG' }
+		})
+	).toEqual({
+		atividade: 'Trabalhando em Portal ONG',
+		projeto_id: 'board-9'
+	});
+
+	expect(
+		buildPresencaHeartbeat({
+			pathname: '/projetos/board-1/quadro',
+			activePonto: { boardId: 'board-1', boardTitle: null }
+		})
+	).toEqual({
+		atividade: 'Trabalhando no Ponto',
+		projeto_id: 'board-1'
+	});
+
+	expect(
+		buildPresencaHeartbeat({
+			pathname: '/projetos/board-2/quadro',
+			activePonto: null
+		})
+	).toEqual({
+		atividade: 'No Quadro',
+		projeto_id: 'board-2'
+	});
+
+	expect(
+		buildPresencaHeartbeat({
+			pathname: '/projetos/board-2/metricas',
+			activePonto: null
+		})
+	).toEqual({
+		atividade: 'Nas Métricas',
+		projeto_id: 'board-2'
+	});
+
+	expect(
+		buildPresencaHeartbeat({
+			pathname: '/',
+			activePonto: null
+		})
+	).toEqual({
+		atividade: 'No Início',
+		projeto_id: null
+	});
+
+	expect(
+		buildPresencaHeartbeat({
+			pathname: '/oportunidades',
+			activePonto: null
+		})
+	).toEqual({
+		atividade: 'Explorando Oportunidades',
+		projeto_id: null
+	});
+
+	expect(
+		buildPresencaHeartbeat({
+			pathname: '/perfil',
+			activePonto: null
+		})
+	).toEqual({
+		atividade: 'No Currículo Vivo',
+		projeto_id: null
+	});
+
+	expect(
+		buildPresencaHeartbeat({
+			pathname: '/pessoas/abc',
+			activePonto: null
+		})
+	).toEqual({
+		atividade: 'Vendo um Currículo Vivo',
+		projeto_id: null
+	});
 });
 
 test('rota do Projeto abre em Quadro para Gerente/Desenvolvedor e Métricas para Cliente', () => {

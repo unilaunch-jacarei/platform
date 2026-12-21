@@ -9,6 +9,7 @@ import type { PapelConta } from './papel-conta.ts';
 export type ShellSection =
 	| 'inicio'
 	| 'perfil'
+	| 'pessoas'
 	| 'oportunidades'
 	| 'auditoria'
 	| 'projeto'
@@ -16,6 +17,26 @@ export type ShellSection =
 	| 'metricas';
 
 export type BoardSection = 'quadro' | 'metricas';
+
+const PUBLIC_ROUTE_PREFIXES = [
+	'/login',
+	'/cadastro',
+	'/recuperar-senha',
+	'/reset-password',
+	'/captura-lead',
+	'/politica-privacidade',
+	'/playground'
+];
+
+/**
+ * Indica se o pathname pode exibir o shell autenticado. Rotas públicas de
+ * autenticação, captura de leads, política e playground nunca mostram o shell.
+ */
+export function isShellRoute(pathname: string): boolean {
+	return !PUBLIC_ROUTE_PREFIXES.some(
+		(prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
+	);
+}
 
 export function sectionFromPath(pathname: string): ShellSection {
 	if (pathname === '/projetos' || pathname === '/projetos/') return 'inicio';
@@ -25,11 +46,58 @@ export function sectionFromPath(pathname: string): ShellSection {
 		return 'projeto';
 	}
 	if (pathname === '/perfil' || pathname.startsWith('/perfil/')) return 'perfil';
+	if (pathname === '/pessoas' || pathname.startsWith('/pessoas/')) return 'pessoas';
 	if (pathname === '/oportunidades' || pathname.startsWith('/oportunidades/')) {
 		return 'oportunidades';
 	}
 	if (pathname === '/auditoria' || pathname.startsWith('/auditoria/')) return 'auditoria';
 	return 'inicio';
+}
+
+export type PresencaHeartbeatInput = {
+	pathname: string;
+	activePonto: { boardId: string; boardTitle: string | null } | null;
+};
+
+export type PresencaHeartbeatPayload = {
+	atividade: string;
+	projeto_id: string | null;
+};
+
+const PROJECT_PATH_PATTERN = /^\/projetos\/([^/]+)/;
+
+/** Extrai o `boardId` de `/projetos/{id}...` ou null. */
+export function projectIdFromPath(pathname: string): string | null {
+	const match = PROJECT_PATH_PATTERN.exec(pathname);
+	return match ? decodeURIComponent(match[1]) : null;
+}
+
+/**
+ * Deriva o payload leve de `POST /api/presenca/ping` com rótulo humano curto.
+ * Ponto ativo sempre vence a rota atual.
+ */
+export function buildPresencaHeartbeat(input: PresencaHeartbeatInput): PresencaHeartbeatPayload {
+	if (input.activePonto) {
+		const title = input.activePonto.boardTitle?.trim() || null;
+		return {
+			atividade: title ? `Trabalhando em ${title}` : 'Trabalhando no Ponto',
+			projeto_id: input.activePonto.boardId
+		};
+	}
+
+	const boardId = projectIdFromPath(input.pathname);
+	const section = sectionFromPath(input.pathname);
+
+	if (section === 'quadro') return { atividade: 'No Quadro', projeto_id: boardId };
+	if (section === 'metricas') return { atividade: 'Nas Métricas', projeto_id: boardId };
+	if (section === 'projeto') return { atividade: 'No Projeto', projeto_id: boardId };
+	if (section === 'oportunidades') {
+		return { atividade: 'Explorando Oportunidades', projeto_id: null };
+	}
+	if (section === 'perfil') return { atividade: 'No Currículo Vivo', projeto_id: null };
+	if (section === 'pessoas') return { atividade: 'Vendo um Currículo Vivo', projeto_id: null };
+	if (section === 'auditoria') return { atividade: 'Na Auditoria', projeto_id: null };
+	return { atividade: 'No Início', projeto_id: null };
 }
 
 /**

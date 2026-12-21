@@ -1,9 +1,9 @@
 import type { LayoutServerLoad } from './$types';
 import { backendFetch } from '#lib/server/backend.ts';
 import { parseProjetoResumo, parseProjetosOptions, type ProjetoResumo } from '#lib/projeto.ts';
-import { parsePresenca, type PresencaPreference } from '#lib/presenca.ts';
+import { parsePresenca, parsePresencaAtivos, type PresencaAtivo, type PresencaPreference } from '#lib/presenca.ts';
 import { parseConexoesResumo } from '#lib/ativos.ts';
-import type { ConexaoUsuario, VinculoMembro } from '#lib/conexoes.ts';
+import type { ConexaoUsuario, ConexoesResumo, VinculoMembro } from '#lib/conexoes.ts';
 import { parseConexaoEstado } from '#lib/conexoes.ts';
 
 export type ActivePonto = {
@@ -90,7 +90,9 @@ export const load: LayoutServerLoad = async ({ locals, url }) => {
 			activePonto: null,
 			projetoShell: null,
 			presenca: 'online' as PresencaPreference,
-			conexoes: [] as ConexaoUsuario[]
+			conexoes: [] as ConexaoUsuario[],
+			conexoesResumo: null as ConexoesResumo | null,
+			presencas: [] as PresencaAtivo[]
 		};
 	}
 
@@ -100,19 +102,20 @@ export const load: LayoutServerLoad = async ({ locals, url }) => {
 
 	try {
 		// Ordem das respostas espelha a ordem dos fetches (boards, ponto, presença,
-		// conexões, Projeto). Antes o Projeto vinha em 3º lugar e o shell do Projeto
-		// ficava nulo — o rail direito (Time do projeto) não aparecia.
+		// conexões, presença de terceiros, Projeto).
 		const [
 			boardsResponse,
 			activeResponse,
 			presencaResponse,
 			conexoesResponse,
+			presencasAtivosResponse,
 			boardResponse
 		] = await Promise.all([
 			backendFetch('/api/v1/boards', locals.token),
 			backendFetch('/api/v1/ponto/ativo', locals.token).catch(() => null),
 			backendFetch('/api/v1/usuarios/me/presenca', locals.token).catch(() => null),
 			backendFetch('/api/v1/usuarios/me/conexoes', locals.token).catch(() => null),
+			backendFetch('/api/v1/presenca/ativos', locals.token).catch(() => null),
 			canFetchBoard
 				? backendFetch(`/api/v1/boards/${requestedBoardId}`, locals.token).catch(() => null)
 				: Promise.resolve(null)
@@ -143,6 +146,10 @@ export const load: LayoutServerLoad = async ({ locals, url }) => {
 					...conexoesResumo.colegas
 				]
 			: [];
+		const presencas =
+			presencasAtivosResponse?.ok === true
+				? parsePresencaAtivos(await presencasAtivosResponse.json().catch(() => []))
+				: [];
 
 		return {
 			user,
@@ -151,7 +158,9 @@ export const load: LayoutServerLoad = async ({ locals, url }) => {
 			activePonto,
 			projetoShell,
 			presenca,
-			conexoes
+			conexoes,
+			conexoesResumo,
+			presencas
 		};
 	} catch {
 		return {
@@ -161,7 +170,9 @@ export const load: LayoutServerLoad = async ({ locals, url }) => {
 			activePonto: null,
 			projetoShell: null,
 			presenca: 'online' as PresencaPreference,
-			conexoes: [] as ConexaoUsuario[]
+			conexoes: [] as ConexaoUsuario[],
+			conexoesResumo: null as ConexoesResumo | null,
+			presencas: [] as PresencaAtivo[]
 		};
 	}
 };
