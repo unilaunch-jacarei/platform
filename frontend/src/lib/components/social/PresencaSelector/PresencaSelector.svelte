@@ -26,7 +26,8 @@
   // A preferência vive em localStorage (fonte de verdade no cliente). O estado
   // começa lendo o storage (no SSR cai em "online") e troca de valor com o
   // clique; o backend guarda o mesmo estado via PATCH /api/presenca.
-  let preferencia = useLocalPresenca();
+  const getPreferencia = useLocalPresenca();
+  let preferencia = $derived(getPreferencia());
 
   async function persist(next: PresencaPreference) {
     try {

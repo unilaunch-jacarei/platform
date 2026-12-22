@@ -25,8 +25,10 @@
   let open = $state(false);
   let dockEl = $state<HTMLDivElement | null>(null);
   let triggerEl = $state<HTMLButtonElement | null>(null);
+  let popoverEl = $state<HTMLDivElement | null>(null);
 
-  let preferencia = useLocalPresenca();
+  const getPreferencia = useLocalPresenca();
+  let preferencia = $derived(getPreferencia());
   let displayName = $derived(user.nome.trim() || user.email);
   let derivedPresence = $derived(
     derivePresence({ preference: preferencia, activePonto, pathname })
@@ -53,7 +55,29 @@
   }
 
   function togglePopover() {
-    open = !open;
+    if (open) {
+      closePopover(true);
+    } else {
+      open = true;
+    }
+  }
+
+  function handlePopoverKeydown(event: KeyboardEvent) {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      closePopover(true);
+    }
+  }
+
+  function handlePopoverFocusOut(event: FocusEvent) {
+    if (!(event.relatedTarget instanceof Node) || !popoverEl?.contains(event.relatedTarget)) {
+      closePopover();
+    }
+  }
+
+  function keepFocusUntilClick(event: PointerEvent) {
+    // O clique no acionador fecha o painel antes de devolver o foco.
+    if (open) event.preventDefault();
   }
 
   async function selectPresenca(next: PresencaPreference) {
@@ -84,13 +108,6 @@
   $effect(() => {
     if (!open) return;
 
-    const handleKeydown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        closePopover(true);
-      }
-    };
-
     const handlePointerDown = (event: PointerEvent) => {
       if (!dockEl) return;
       if (event.target instanceof Node && !dockEl.contains(event.target)) {
@@ -98,22 +115,55 @@
       }
     };
 
-    window.addEventListener("keydown", handleKeydown);
     window.addEventListener("pointerdown", handlePointerDown);
-    return () => {
-      window.removeEventListener("keydown", handleKeydown);
-      window.removeEventListener("pointerdown", handlePointerDown);
-    };
+    return () => window.removeEventListener("pointerdown", handlePointerDown);
+  });
+
+  $effect(() => {
+    popoverEl?.querySelector<HTMLInputElement>("input:checked")?.focus();
   });
 </script>
 
 <div class="user-dock" bind:this={dockEl}>
+  <a
+    class="dock-credits"
+    class:active={onLoja}
+    href="/loja"
+    title="Ver saldo e Loja de Cosméticos"
+    aria-label={creditosAria}
+  >
+    <span class="dock-credits-icon" aria-hidden="true">
+      <Icon name="coins" size={15} />
+    </span>
+    <strong class="dock-credits-value tabular-nums">{creditosLabel}</strong>
+  </a>
+
+  <button
+    type="button"
+    class="dock-trigger"
+    class:active={open}
+    bind:this={triggerEl}
+    aria-label={`Status e conta de ${displayName}, ${activityText}`}
+    title={`${displayName} — ${activityText}`}
+    aria-expanded={open}
+    aria-controls="user-dock-popover"
+    aria-haspopup="dialog"
+    onpointerdown={keepFocusUntilClick}
+    onclick={togglePopover}
+  >
+    <Avatar name={displayName} size="sm" presence={derivedPresence.state} decorative />
+  </button>
+
   {#if open}
     <div
       class="dock-popover"
       id="user-dock-popover"
       role="dialog"
       aria-label="Status e conta"
+      tabindex="-1"
+      bind:this={popoverEl}
+      onkeydown={handlePopoverKeydown}
+      onfocusout={handlePopoverFocusOut}
     >
       <header class="popover-header">
         <Avatar name={displayName} size="md" presence={derivedPresence.state} decorative />
@@ -170,34 +220,6 @@
       </div>
     </div>
   {/if}
-
-  <a
-    class="dock-credits"
-    class:active={onLoja}
-    href="/loja"
-    title="Ver saldo e Loja de Cosméticos"
-    aria-label={creditosAria}
-  >
-    <span class="dock-credits-icon" aria-hidden="true">
-      <Icon name="coins" size={15} />
-    </span>
-    <strong class="dock-credits-value tabular-nums">{creditosLabel}</strong>
-  </a>
-
-  <button
-    type="button"
-    class="dock-trigger"
-    class:active={open}
-    bind:this={triggerEl}
-    aria-label={`Status e conta de ${displayName}, ${activityText}`}
-    title={`${displayName} — ${activityText}`}
-    aria-expanded={open}
-    aria-controls="user-dock-popover"
-    aria-haspopup="dialog"
-    onclick={togglePopover}
-  >
-    <Avatar name={displayName} size="sm" presence={derivedPresence.state} decorative />
-  </button>
 </div>
 
 <style>
