@@ -280,6 +280,8 @@
     .shell,
     .shell[data-has-right="false"],
     .shell[data-section="quadro"] {
+      /* Altura do cabeçalho móvel e deslocamento das barras de abas fixas. */
+      --mobile-header-height: calc(3.65rem + 1px);
       display: block;
       padding-bottom: calc(4.25rem + env(safe-area-inset-bottom, 0));
       scroll-padding-bottom: 4.75rem;

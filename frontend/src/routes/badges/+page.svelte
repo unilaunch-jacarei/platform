@@ -364,9 +364,10 @@
 
   .tabs-bar {
     position: sticky;
-    top: 0;
+    top: var(--mobile-header-height, 0px);
     z-index: 10;
     display: flex;
+    flex-wrap: wrap;
     gap: 0.35rem;
     border-bottom: 1px solid var(--border-subtle);
     background: var(--surface-canvas);

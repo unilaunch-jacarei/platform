@@ -339,7 +339,7 @@
 
   .feed-topbar {
     position: sticky;
-    top: 0;
+    top: var(--mobile-header-height, 0px);
     z-index: 10;
     background: var(--surface-glass);
     backdrop-filter: blur(12px);
@@ -399,8 +399,8 @@
   }
 
   .tab:focus-visible {
-    outline: none;
-    box-shadow: var(--focus-ring);
+    outline: 2px solid var(--border-focus);
+    outline-offset: -2px;
   }
 
   .tab.active {
@@ -543,6 +543,7 @@
     }
 
     .tabs {
+      flex-wrap: wrap;
       gap: 0;
     }
 

@@ -200,6 +200,8 @@
 
     await tick();
     if (seq !== requestSeq || !open) return;
+    // A camada superior mantém o cartão acima dos painéis sem movê-lo na ordem de Tab.
+    cardEl?.showPopover?.();
     updatePosition();
     ready = true;
 
@@ -218,24 +220,32 @@
     if (seq === requestSeq && open) updatePosition();
   }
 
-  function scheduleClose(delay: number = HOVER_CLOSE_DELAY_MS): void {
+  function containsFocusTarget(target: EventTarget | null): boolean {
+    return target instanceof Node && !!(triggerEl?.contains(target) || cardEl?.contains(target));
+  }
+
+  function schedulePointerClose(): void {
     clearOpenTimer();
     if (!open) return;
     clearCloseTimer();
     closeTimer = setTimeout(() => {
       closeTimer = null;
+      const focused = document.activeElement;
+      if (cardEl?.contains(focused)) return;
+      if (focused && triggerEl?.contains(focused) && isFocusVisible(focused)) return;
       closeCard();
-    }, delay);
+    }, HOVER_CLOSE_DELAY_MS);
   }
 
   function closeCard(restoreFocus = false): void {
     clearOpenTimer();
     clearCloseTimer();
-    if (restoreFocus && cardEl && document.activeElement instanceof Node && cardEl.contains(document.activeElement)) {
+    if (restoreFocus && cardEl?.contains(document.activeElement)) {
       const trigger = findTriggerElement();
       if (trigger instanceof HTMLElement) {
         suppressFocusOpen = true;
-        trigger.focus();
+        trigger.focus({ preventScroll: true });
+        suppressFocusOpen = false;
       }
     }
     requestSeq += 1;
@@ -259,47 +269,18 @@
     void loadHoverCard(usuarioId);
   }
 
-  function handleTriggerPointerLeave(): void {
-    clearOpenTimer();
-    if (open) scheduleClose();
-  }
-
   function handleTriggerFocusIn(event: FocusEvent): void {
-    if (!usuarioId || !hoverCapable) return;
-    if (suppressFocusOpen) {
-      suppressFocusOpen = false;
-      return;
-    }
+    if (!usuarioId || suppressFocusOpen) return;
     const target = event.target as Element | null;
     if (!target || target === triggerEl || !isFocusVisible(target)) return;
     clearOpenTimer();
     clearCloseTimer();
     activeTrigger = target;
-    void showCard(target);
+    if (!open) void showCard(target);
   }
 
-  function handleTriggerFocusOut(event: FocusEvent): void {
-    const next = event.relatedTarget;
-    if (next instanceof Node && (triggerEl?.contains(next) || cardEl?.contains(next))) return;
-    scheduleClose();
-  }
-
-  function handleCardPointerEnter(): void {
-    clearCloseTimer();
-  }
-
-  function handleCardPointerLeave(): void {
-    scheduleClose();
-  }
-
-  function handleCardFocusIn(): void {
-    clearCloseTimer();
-  }
-
-  function handleCardFocusOut(event: FocusEvent): void {
-    const next = event.relatedTarget;
-    if (next instanceof Node && (cardEl?.contains(next) || triggerEl?.contains(next))) return;
-    scheduleClose();
+  function handleFocusOut(event: FocusEvent): void {
+    if (!containsFocusTarget(event.relatedTarget)) closeCard();
   }
 
   function handleWindowKeydown(event: KeyboardEvent): void {
@@ -336,22 +317,13 @@
     }
   }
 
-  function portal(node: HTMLElement) {
-    document.body.appendChild(node);
-    return {
-      destroy() {
-        node.remove();
-      }
-    };
-  }
-
   onMount(() => {
     if (typeof window.matchMedia !== "function") return;
     const query = window.matchMedia("(hover: hover) and (pointer: fine)");
     hoverCapable = query.matches;
     const onChange = (event: MediaQueryListEvent) => {
       hoverCapable = event.matches;
-      if (!hoverCapable) closeCard();
+      if (!hoverCapable && !containsFocusTarget(document.activeElement)) closeCard();
     };
     query.addEventListener("change", onChange);
     return () => query.removeEventListener("change", onChange);
@@ -379,9 +351,9 @@
   role="presentation"
   class="profile-hover-trigger {className}"
   onpointerenter={handleTriggerPointerEnter}
-  onpointerleave={handleTriggerPointerLeave}
+  onpointerleave={schedulePointerClose}
   onfocusin={handleTriggerFocusIn}
-  onfocusout={handleTriggerFocusOut}
+  onfocusout={handleFocusOut}
 >
   {@render children()}
 </span>
@@ -389,7 +361,7 @@
 {#if open}
   <div
     bind:this={cardEl}
-    use:portal
+    popover="manual"
     class="hover-card {effectClass}"
     class:plain={!effectClass}
     class:ready={ready}
@@ -399,10 +371,10 @@
     role="dialog"
     aria-label={`Card de Perfil de ${displayName}`}
     tabindex="-1"
-    onpointerenter={handleCardPointerEnter}
-    onpointerleave={handleCardPointerLeave}
-    onfocusin={handleCardFocusIn}
-    onfocusout={handleCardFocusOut}
+    onpointerenter={clearCloseTimer}
+    onpointerleave={schedulePointerClose}
+    onfocusin={clearCloseTimer}
+    onfocusout={handleFocusOut}
   >
     <div class="hover-card-panel">
       <div class="hover-cover {coverClass}" class:cover-default={!coverClass}></div>
@@ -413,12 +385,12 @@
             <Avatar name={displayName} size="lg" presence={presenceState} decorative />
           </div>
 
-          {#if data && !isSelf}
+          {#if !isSelf}
             <button
               type="button"
               class="follow-btn"
               class:active={following}
-              disabled={followPending}
+              aria-disabled={!data || followPending}
               aria-pressed={following}
               aria-label={`${following ? "Seguindo" : "Seguir"} ${displayName}`}
               onclick={toggleFollow}
@@ -523,6 +495,15 @@
 <style>
   .profile-hover-trigger {
     display: contents;
+  }
+
+  :where(.hover-card) {
+    inset: auto;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    overflow: visible;
   }
 
   .hover-card {
@@ -788,7 +769,7 @@
       color 140ms ease;
   }
 
-  .follow-btn:hover:not(:disabled) {
+  .follow-btn:hover:not([aria-disabled="true"]) {
     background: var(--surface-hover);
     border-color: var(--social-accent);
     color: var(--text-strong);
@@ -800,15 +781,15 @@
     color: var(--brand-fg);
   }
 
-  .follow-btn.active:hover:not(:disabled) {
+  .follow-btn.active:hover:not([aria-disabled="true"]) {
     border-color: var(--brand-strong);
     background: var(--brand-strong);
     color: var(--brand-fg);
   }
 
-  .follow-btn:disabled {
+  .follow-btn[aria-disabled="true"] {
     opacity: 0.7;
-    cursor: progress;
+    cursor: default;
   }
 
   .tabular-nums {
