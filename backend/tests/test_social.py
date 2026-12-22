@@ -148,6 +148,7 @@ class TestSocialAuth:
         post_id = uuid.uuid4()
         comment_id = uuid.uuid4()
         assert (await api_client.get("/api/v1/social/posts")).status_code == 401
+        assert (await api_client.get("/api/v1/social/posts/history")).status_code == 401
         assert (
             await api_client.post("/api/v1/social/posts", json={"content": "oi"})
         ).status_code == 401
@@ -570,6 +571,63 @@ class TestSocialPosts:
                 f"/api/v1/social/comments/{uuid.uuid4()}", headers=auth(token)
             )
         ).status_code == 404
+
+
+class TestSocialHistory:
+    async def test_historico_encontra_publicacao_anterior_a_50_novidades(self, api_client):
+        author_token, _ = await register(api_client, "ana@example.com")
+        other_token, _ = await register(api_client, "beto@example.com")
+        original = await create_post(api_client, author_token, "Publicação antiga da Ana")
+        assert original.status_code == 201, original.text
+
+        for index in range(51):
+            post = await create_post(api_client, other_token, f"Novidade {index}")
+            assert post.status_code == 201, post.text
+
+        feed = await api_client.get(
+            "/api/v1/social/posts?filtro=publicacoes&limit=50", headers=auth(author_token)
+        )
+        assert feed.status_code == 200, feed.text
+        assert original.json()["id"] not in [post["id"] for post in feed.json()["items"]]
+
+        history = await api_client.get("/api/v1/social/posts/history", headers=auth(author_token))
+        assert history.status_code == 200, history.text
+        assert history.json() == {"items": [original.json()], "total": 1, "page": 1}
+
+    async def test_historico_pagina_e_oculta_projeto_apos_perda_de_acesso(self, api_client):
+        author_token, author_id = await register(api_client, "ana@example.com")
+        owner_token, _ = await register(api_client, "beto@example.com")
+        board = await create_board(api_client, owner_token, "Projeto reservado")
+        await add_member(api_client, owner_token, board["id"], author_id)
+
+        first = await create_post(api_client, author_token, "Primeira publicação")
+        second = await create_post(api_client, author_token, "Segunda publicação")
+        private = await create_post(api_client, author_token, "Só para o time", board["id"])
+        assert first.status_code == second.status_code == private.status_code == 201
+
+        history_url = "/api/v1/social/posts/history?limit=2"
+
+        async def page(number):
+            response = await api_client.get(
+                f"{history_url}&page={number}", headers=auth(author_token)
+            )
+            assert response.status_code == 200, response.text
+            return response.json()
+
+        assert await page(1) == {"items": [private.json(), second.json()], "total": 3, "page": 1}
+        assert await page(2) == {"items": [first.json()], "total": 3, "page": 2}
+
+        removed = await api_client.delete(
+            f"/api/v1/boards/{board['id']}/members/{author_id}", headers=auth(owner_token)
+        )
+        assert removed.status_code == 204, removed.text
+        assert await page(2) == {"items": [second.json(), first.json()], "total": 2, "page": 1}
+
+        deleted = await api_client.delete(
+            f"/api/v1/social/posts/{second.json()['id']}", headers=auth(author_token)
+        )
+        assert deleted.status_code == 204, deleted.text
+        assert await page(1) == {"items": [first.json()], "total": 1, "page": 1}
 
 
 class TestSocialComments:

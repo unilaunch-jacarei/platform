@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid
 from collections import defaultdict
 
-from sqlalchemy import delete, func, or_, select, update
+from sqlalchemy import Select, delete, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -23,6 +23,7 @@ from backend.domains.social.schemas import (
     SocialCommentRead,
     SocialFeedFilter,
     SocialFeedRead,
+    SocialHistoryRead,
     SocialPostInteractionRead,
     SocialPostRead,
 )
@@ -206,15 +207,7 @@ class SocialManager:
         limit: int = _DEFAULT_LIMIT,
     ) -> SocialFeedRead:
         safe_limit = max(1, min(limit, _MAX_LIMIT))
-        accessible = await self._accessible_board_ids(session, viewer)
-
-        statement = select(SocialPost)
-        if accessible:
-            statement = statement.where(
-                or_(SocialPost.board_id.is_(None), SocialPost.board_id.in_(accessible))
-            )
-        else:
-            statement = statement.where(SocialPost.board_id.is_(None))
+        statement = await self._visible_posts(session, viewer)
 
         if filtro == "seguindo":
             following_ids = select(Conexao.seguido_id).where(Conexao.seguidor_id == viewer.id)
@@ -229,6 +222,33 @@ class SocialManager:
         posts = list(await session.scalars(statement))
         items = await self._serialize_posts(session, viewer, posts)
         return SocialFeedRead(items=items)
+
+    async def _visible_posts(
+        self, session: AsyncSession, viewer: User
+    ) -> Select[tuple[SocialPost]]:
+        accessible = await self._accessible_board_ids(session, viewer)
+        return select(SocialPost).where(
+            or_(SocialPost.board_id.is_(None), SocialPost.board_id.in_(accessible))
+        )
+
+    async def list_history(
+        self, session: AsyncSession, viewer: User, *, limit: int, page: int
+    ) -> SocialHistoryRead:
+        statement = (await self._visible_posts(session, viewer)).where(
+            SocialPost.author_id == viewer.id
+        )
+        total = await session.scalar(statement.with_only_columns(func.count())) or 0
+        last_page = max(1, (total + limit - 1) // limit)
+        page = min(page, last_page)
+        posts = list(
+            await session.scalars(
+                statement.order_by(SocialPost.created_at.desc(), SocialPost.id.desc())
+                .offset((page - 1) * limit)
+                .limit(limit)
+            )
+        )
+        items = await self._serialize_posts(session, viewer, posts)
+        return SocialHistoryRead(items=items, total=total, page=page)
 
     async def create_post(
         self,
