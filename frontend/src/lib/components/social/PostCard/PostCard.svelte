@@ -27,6 +27,7 @@
   let pendingLike = $state(false);
   let pendingSave = $state(false);
   let threadOpen = $state(false);
+  let threadOpened = $state(false);
 
   let actionError = $state<string | null>(null);
   let shareStatus = $state<string | null>(null);
@@ -268,7 +269,10 @@
         type="button"
         class="action-btn"
         aria-expanded={threadOpen}
-        onclick={() => (threadOpen = !threadOpen)}
+        onclick={() => {
+          threadOpen = !threadOpen;
+          threadOpened = true;
+        }}
       >
         <Icon name="message" size={17} />
         <span>Responder</span>
@@ -327,8 +331,9 @@
       <p class="share-status" role="status" aria-live="polite">{shareStatus}</p>
     {/if}
 
-    {#if threadOpen}
+    {#if threadOpened}
       <CommentThread
+        open={threadOpen}
         postId={post.id}
         {now}
         onCountChange={(count) => (commentsCount = count)}

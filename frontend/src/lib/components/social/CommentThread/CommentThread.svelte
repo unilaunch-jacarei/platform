@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { untrack } from "svelte";
   import { enhance, type SubmitFunction } from "$app/forms";
   import Icon from "../../atoms/Icon/Icon.svelte";
   import Avatar from "../Avatar/Avatar.svelte";
@@ -21,12 +21,13 @@
   } from "#lib/social.ts";
 
   type CommentThreadProps = {
+    open: boolean;
     postId: string;
     now: number;
     onCountChange?: (count: number) => void;
   };
 
-  let { postId, now, onCountChange }: CommentThreadProps = $props();
+  let { open, postId, now, onCountChange }: CommentThreadProps = $props();
 
   const uid = $props.id();
   const rootTextareaId = `${uid}-root`;
@@ -37,14 +38,20 @@
   let loaded = $state(false);
   let loadError = $state<string | null>(null);
 
-  let rootContent = $state("");
-  let rootError = $state<string | null>(null);
-  let rootSubmitting = $state(false);
+  type CommentDraft = {
+    content: string;
+    error: string | null;
+    submitting: boolean;
+  };
 
+  function createDraft(): CommentDraft {
+    return { content: "", error: null, submitting: false };
+  }
+
+  let rootDraft = $state(createDraft());
   let replyingTo = $state<string | null>(null);
-  let replyContent = $state("");
-  let replyError = $state<string | null>(null);
-  let replySubmitting = $state(false);
+  let replyDrafts = $state<Record<string, CommentDraft>>({});
+  let commentRequest: AbortController | undefined;
 
   let actionError = $state<string | null>(null);
   let pendingDeleteId = $state<string | null>(null);
@@ -53,45 +60,55 @@
   let deleteForm = $state<HTMLFormElement | null>(null);
 
   let tree = $derived(buildCommentTree(comments));
-  let rootCount = $derived(socialCharCount(rootContent));
-  let replyCount = $derived(socialCharCount(replyContent));
+  let rootCount = $derived(socialCharCount(rootDraft.content));
   let rootOver = $derived(rootCount > MAX_SOCIAL_CONTENT);
-  let replyOver = $derived(replyCount > MAX_SOCIAL_CONTENT);
 
   function emitCount() {
     onCountChange?.(comments.length);
   }
 
   async function loadComments() {
+    commentRequest?.abort();
+    commentRequest = new AbortController();
+    const { signal } = commentRequest;
+    const initialComments = comments;
     loading = true;
     loadError = null;
     try {
       const response = await fetch(
         `/api/social/${encodeURIComponent(postId)}/comments`,
-        { headers: { accept: "application/json" } }
+        { headers: { accept: "application/json" }, signal }
       );
+      if (signal.aborted) return;
       if (!response.ok) {
         loadError = "Não foi possível carregar os comentários.";
         return;
       }
       const payload = await response.json().catch(() => null);
+      if (signal.aborted) return;
       const parsed = parseSocialComments(payload);
       if (!parsed) {
         loadError = "Resposta inesperada ao carregar os comentários.";
         return;
       }
-      comments = parsed;
-      emitCount();
+      if (comments === initialComments) {
+        comments = parsed;
+        emitCount();
+      }
     } catch {
-      loadError = "Não foi possível carregar os comentários.";
+      if (!signal.aborted) loadError = "Não foi possível carregar os comentários.";
     } finally {
-      loading = false;
-      loaded = true;
+      if (!signal.aborted) {
+        loading = false;
+        loaded = true;
+      }
     }
   }
 
-  onMount(() => {
-    void loadComments();
+  $effect(() => {
+    if (!open) return;
+    untrack(() => void loadComments());
+    return () => commentRequest?.abort();
   });
 
   function profileHref(comment: SocialComment): string {
@@ -109,96 +126,54 @@
   }
 
   function toggleReply(commentId: string) {
-    if (replyingTo === commentId) {
-      replyingTo = null;
-      replyContent = "";
-      replyError = null;
-      return;
-    }
-    replyingTo = commentId;
-    replyContent = "";
-    replyError = null;
+    replyDrafts[commentId] ??= createDraft();
+    replyingTo = replyingTo === commentId ? null : commentId;
   }
 
-  function applyCommentResult(result: {
-    type: string;
-    data?: Record<string, unknown>;
-  }): SocialComment | null {
-    if (result.type !== "success") return null;
-    return parseSocialComment(result.data?.comment);
-  }
-
-  const rootEnhance: SubmitFunction = ({ cancel }) => {
-    const validation = validateCommentContent(rootContent);
-    if (!validation.ok) {
-      rootError = validation.error;
+  const commentEnhance: SubmitFunction = ({ cancel, formData }) => {
+    const parentId = String(formData.get("parent_id") ?? "");
+    const draft = parentId ? replyDrafts[parentId] : rootDraft;
+    if (!draft || draft.submitting) {
       cancel();
       return;
     }
-    rootError = null;
-    actionError = null;
-    rootSubmitting = true;
-    return async ({ result, update }) => {
-      rootSubmitting = false;
-      if (result.type === "success") {
-        const comment = applyCommentResult(result);
-        if (comment) {
-          comments = [...comments, comment];
-          emitCount();
-        }
-        rootContent = "";
-        await update({ reset: false });
-        return;
-      }
-      if (result.type === "failure") {
-        const message = result.data?.error;
-        rootError =
-          typeof message === "string"
-            ? message
-            : "Não foi possível enviar o comentário.";
-      } else if (result.type === "redirect") {
-        await update();
-      } else {
-        rootError = "Não foi possível enviar o comentário.";
-      }
-    };
-  };
 
-  const replyEnhance: SubmitFunction = ({ cancel }) => {
-    const validation = validateCommentContent(replyContent);
+    const submittedContent = String(formData.get("content") ?? "");
+    const validation = validateCommentContent(submittedContent);
     if (!validation.ok) {
-      replyError = validation.error;
+      draft.error = validation.error;
       cancel();
       return;
     }
-    replyError = null;
+
+    draft.error = null;
     actionError = null;
-    replySubmitting = true;
+    draft.submitting = true;
     return async ({ result, update }) => {
-      replySubmitting = false;
+      draft.submitting = false;
       if (result.type === "success") {
-        const comment = applyCommentResult(result);
-        if (comment) {
+        const comment = parseSocialComment(result.data?.comment);
+        if (comment && !comments.some(({ id }) => id === comment.id)) {
           comments = [...comments, comment];
           emitCount();
         }
-        replyingTo = null;
-        replyContent = "";
-        replyError = null;
-        await update({ reset: false });
+        if (draft.content === submittedContent) {
+          draft.content = "";
+          if (parentId && replyingTo === parentId) replyingTo = null;
+        }
+        await update({ reset: false, navigate: false });
         return;
       }
-      if (result.type === "failure") {
-        const message = result.data?.error;
-        replyError =
-          typeof message === "string"
-            ? message
-            : "Não foi possível enviar a resposta.";
-      } else if (result.type === "redirect") {
+      if (result.type === "redirect") {
         await update();
-      } else {
-        replyError = "Não foi possível enviar a resposta.";
+        return;
       }
+      const message = result.type === "failure" ? result.data?.error : null;
+      draft.error = typeof message === "string"
+        ? message
+        : parentId
+          ? "Não foi possível enviar a resposta."
+          : "Não foi possível enviar o comentário.";
     };
   };
 
@@ -227,7 +202,7 @@
           emitCount();
         }
         pendingDeleteId = null;
-        await update({ reset: false });
+        await update({ reset: false, navigate: false });
         return;
       }
       pendingDeleteId = null;
@@ -308,11 +283,14 @@
         </div>
 
         {#if replyingTo === comment.id}
+          {@const draft = replyDrafts[comment.id]}
+          {@const replyCount = socialCharCount(draft.content)}
+          {@const replyOver = replyCount > MAX_SOCIAL_CONTENT}
           <form
             class="comment-form reply-form"
             method="POST"
             action="?/comentar"
-            use:enhance={replyEnhance}
+            use:enhance={commentEnhance}
           >
             <input type="hidden" name="post_id" value={postId} />
             <input type="hidden" name="parent_id" value={comment.id} />
@@ -322,7 +300,7 @@
             <textarea
               id={`${uid}-reply-${comment.id}`}
               name="content"
-              bind:value={replyContent}
+              bind:value={draft.content}
               rows="2"
               maxlength={MAX_SOCIAL_CONTENT}
               placeholder={`Responder a ${authorName(comment)}…`}
@@ -335,17 +313,17 @@
               >
                 {replyCount}/{MAX_SOCIAL_CONTENT}
               </span>
-              {#if replyError}
-                <p class="form-error" role="alert">{replyError}</p>
+              {#if draft.error}
+                <p class="form-error" role="alert">{draft.error}</p>
               {/if}
               <button
                 type="submit"
                 class="btn primary"
-                disabled={replySubmitting ||
-                  replyContent.trim().length === 0 ||
+                disabled={draft.submitting ||
+                  draft.content.trim().length === 0 ||
                   replyOver}
               >
-                {replySubmitting ? "Enviando…" : "Responder"}
+                {draft.submitting ? "Enviando…" : "Responder"}
               </button>
             </div>
           </form>
@@ -363,101 +341,101 @@
   </li>
 {/snippet}
 
-<section class="comment-thread" aria-label="Comentários da publicação">
-  {#if loading}
-    <p class="thread-status" role="status">Carregando comentários…</p>
-  {:else if loadError}
-    <div class="thread-load-error" role="alert">
-      <span>{loadError}</span>
-      <button type="button" class="retry-btn" onclick={() => void loadComments()}>
-        Tentar novamente
-      </button>
-    </div>
-  {:else}
-    {#if loaded && comments.length === 0}
-      <p class="thread-empty">
-        Nenhum comentário ainda. Seja a primeira pessoa a responder.
-      </p>
-    {:else if tree.length > 0}
-      <ul class="comment-list">
-        {#each tree as node (node.comment.id)}
-          {@render renderComment(node, 0)}
-        {/each}
-      </ul>
-    {/if}
+{#if open}
+  <section class="comment-thread" aria-label="Comentários da publicação">
+    {#if loading}
+      <p class="thread-status" role="status">Carregando comentários…</p>
+    {:else if loadError}
+      <div class="thread-load-error" role="alert">
+        <span>{loadError}</span>
+        <button type="button" class="retry-btn" onclick={() => void loadComments()}>
+          Tentar novamente
+        </button>
+      </div>
+    {:else}
+      {#if loaded && comments.length === 0}
+        <p class="thread-empty">
+          Nenhum comentário ainda. Seja a primeira pessoa a responder.
+        </p>
+      {:else if tree.length > 0}
+        <ul class="comment-list">
+          {#each tree as node (node.comment.id)}
+            {@render renderComment(node, 0)}
+          {/each}
+        </ul>
+      {/if}
 
-    {#if actionError}
-      <p class="thread-action-error" role="alert">{actionError}</p>
+      {#if actionError}
+        <p class="thread-action-error" role="alert">{actionError}</p>
+      {/if}
+
+      <form
+        class="comment-form root-form"
+        method="POST"
+        action="?/comentar"
+        use:enhance={commentEnhance}
+      >
+        <input type="hidden" name="post_id" value={postId} />
+        <label class="sr-only" for={rootTextareaId}>Escreva um comentário</label>
+        <textarea
+          id={rootTextareaId}
+          name="content"
+          bind:value={rootDraft.content}
+          rows="2"
+          maxlength={MAX_SOCIAL_CONTENT}
+          placeholder="Escreva um comentário…"
+          aria-describedby={rootCounterId}
+        ></textarea>
+        <div class="form-footer">
+          <span
+            id={rootCounterId}
+            class="counter tabular-nums"
+            class:over={rootOver}
+            aria-live="polite"
+          >
+            {rootCount}/{MAX_SOCIAL_CONTENT}
+          </span>
+          {#if rootDraft.error}
+            <p class="form-error" role="alert">{rootDraft.error}</p>
+          {/if}
+          <button
+            type="submit"
+            class="btn primary"
+            disabled={rootDraft.submitting ||
+              rootDraft.content.trim().length === 0 ||
+              rootOver}
+          >
+            {rootDraft.submitting ? "Enviando…" : "Comentar"}
+          </button>
+        </div>
+      </form>
     {/if}
 
     <form
-      class="comment-form root-form"
+      bind:this={deleteForm}
       method="POST"
-      action="?/comentar"
-      use:enhance={rootEnhance}
+      action="?/excluir_comentario"
+      use:enhance={deleteEnhance}
+      class="hidden-form"
+      aria-hidden="true"
+      tabindex="-1"
     >
+      <input type="hidden" name="comment_id" value={pendingDeleteId ?? ""} />
       <input type="hidden" name="post_id" value={postId} />
-      <label class="sr-only" for={rootTextareaId}>Escreva um comentário</label>
-      <textarea
-        id={rootTextareaId}
-        name="content"
-        bind:value={rootContent}
-        rows="2"
-        maxlength={MAX_SOCIAL_CONTENT}
-        placeholder="Escreva um comentário…"
-        aria-describedby={rootCounterId}
-      ></textarea>
-      <div class="form-footer">
-        <span
-          id={rootCounterId}
-          class="counter tabular-nums"
-          class:over={rootOver}
-          aria-live="polite"
-        >
-          {rootCount}/{MAX_SOCIAL_CONTENT}
-        </span>
-        {#if rootError}
-          <p class="form-error" role="alert">{rootError}</p>
-        {/if}
-        <button
-          type="submit"
-          class="btn primary"
-          disabled={rootSubmitting ||
-            rootContent.trim().length === 0 ||
-            rootOver}
-        >
-          {rootSubmitting ? "Enviando…" : "Comentar"}
-        </button>
-      </div>
     </form>
-  {/if}
 
-  <form
-    bind:this={deleteForm}
-    method="POST"
-    action="?/excluir_comentario"
-    use:enhance={deleteEnhance}
-    class="hidden-form"
-    aria-hidden="true"
-    tabindex="-1"
-  >
-    <input type="hidden" name="comment_id" value={pendingDeleteId ?? ""} />
-    <input type="hidden" name="post_id" value={postId} />
-  </form>
-
-  <ConfirmDialog
-    bind:open={deleteOpen}
-    title="Excluir comentário?"
-    description="Este comentário e as respostas abaixo dele serão removidos permanentemente."
-    confirmLabel={deleting ? "Excluindo…" : "Excluir comentário"}
-    cancelLabel="Cancelar"
-    variant="destructive"
-    busy={deleting}
-    onConfirm={confirmDelete}
-  />
-</section>
-
-
+    <ConfirmDialog
+      bind:open={deleteOpen}
+      title="Excluir comentário?"
+      description="Este comentário e as respostas abaixo dele serão removidos permanentemente."
+      confirmLabel={deleting ? "Excluindo…" : "Excluir comentário"}
+      cancelLabel="Cancelar"
+      variant="destructive"
+      busy={deleting}
+      onConfirm={confirmDelete}
+    />
+  </section>
+{/if}
 
 <style>
   .comment-thread {
