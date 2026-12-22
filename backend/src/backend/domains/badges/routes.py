@@ -1,7 +1,7 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.database import get_db
@@ -11,6 +11,8 @@ from backend.domains.badges.schemas import (
     BadgeCreate,
     BadgeRead,
     BadgeUpdate,
+    ComunidadeBadgeAwardRead,
+    PinBadgeRequest,
     UserBadgeRead,
 )
 from backend.domains.usuarios.auth import current_active_user, current_superuser
@@ -42,19 +44,39 @@ async def list_my_badges(
     return await badge_manager.list_user_badges(session, current_user.id)
 
 
+@badges_router.patch("/me/{user_badge_id}/pin", response_model=UserBadgeRead)
+async def pin_my_badge(
+    user_badge_id: uuid.UUID,
+    data: PinBadgeRequest,
+    current_user: CurrentUser,
+    session: DatabaseSession,
+) -> UserBadgeRead:
+    """Fixa ou desfixa uma Badge do usuário autenticado (máximo 3 fixadas)."""
+    return await badge_manager.set_pinned(session, current_user.id, user_badge_id, data.is_pinned)
+
+
+@badges_router.get("/comunidade", response_model=list[ComunidadeBadgeAwardRead])
+async def list_comunidade_badges(
+    _user: CurrentUser,
+    session: DatabaseSession,
+    limit: int = Query(default=30, ge=1, le=100),
+) -> list[ComunidadeBadgeAwardRead]:
+    """Lista conquistas recentes da comunidade sem expor e-mail de terceiros."""
+    return await badge_manager.list_comunidade_awards(session, limit=limit)
+
+
 @badges_router.get("/usuarios/{user_id}", response_model=list[UserBadgeRead])
 async def list_user_badges(
     user_id: uuid.UUID,
     current_user: CurrentUser,
     session: DatabaseSession,
 ) -> list[UserBadgeRead]:
-    """Lista as conquistas de um usuário; restrito a ele mesmo ou ao moderador."""
+    """Lista as conquistas de um usuário para qualquer participante autenticado."""
+    badges = await badge_manager.list_user_badges(session, user_id)
     if current_user.id != user_id and not current_user.is_superuser:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Você não pode consultar as conquistas de outro usuário",
-        )
-    return await badge_manager.list_user_badges(session, user_id)
+        # Remove dados de identificação privada (como e-mail) ao exibir para terceiros.
+        return [item.model_copy(update={"user": None}) for item in badges]
+    return badges
 
 
 @badges_router.get("/{badge_id}", response_model=BadgeRead)

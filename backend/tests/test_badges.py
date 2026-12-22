@@ -431,21 +431,41 @@ class TestQueries:
         assert response.json() == []
 
     async def test_consulta_conquistas_de_outro_usuario(self, badge_client):
+        moderator = await register(badge_client, "mod@example.com", superuser=True)
         member = await register(badge_client, "member@example.com")
         other = await register(badge_client, "other@example.com")
         other_id = await user_id_for(badge_client, "other@example.com")
+        badge = await create_badge(badge_client, moderator, AUTOMATIC_BADGE)
+        await badge_client.post(
+            f"/api/v1/badges/{badge.json()['id']}/conceder",
+            json={"user_id": other_id},
+            headers=auth(moderator),
+        )
 
-        forbidden = await badge_client.get(
+        # Qualquer participante autenticado pode ler as Badges de outro participante,
+        # sem expor dados privados como e-mail.
+        peer_read = await badge_client.get(
             f"/api/v1/badges/usuarios/{other_id}", headers=auth(member)
         )
-        assert forbidden.status_code == 403
+        assert peer_read.status_code == 200, peer_read.text
+        peer_body = peer_read.json()
+        assert len(peer_body) == 1
+        assert peer_body[0]["badge"]["name"] == "Maratonista"
+        assert peer_body[0]["user"] is None
+        assert "other@example.com" not in peer_read.text
 
-        moderator = await register(badge_client, "mod@example.com", superuser=True)
-        allowed = await badge_client.get(
+        # O próprio usuário e o moderador continuam podendo consultar normalmente.
+        self_read = await badge_client.get(
+            f"/api/v1/badges/usuarios/{other_id}", headers=auth(other)
+        )
+        assert self_read.status_code == 200
+        assert len(self_read.json()) == 1
+
+        mod_read = await badge_client.get(
             f"/api/v1/badges/usuarios/{other_id}", headers=auth(moderator)
         )
-        assert allowed.status_code == 200
-        assert other
+        assert mod_read.status_code == 200
+        assert mod_read.json()[0]["user"]["email"] == "other@example.com"
 
     async def test_lista_quem_conquistou(self, badge_client):
         moderator = await register(badge_client, "mod@example.com", superuser=True)

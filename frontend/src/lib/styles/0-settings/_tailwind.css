@@ -1,21 +1,78 @@
 @theme {
-  /* Cores Básicas */
+  /* Cores Básicas (semânticas de superfície/texto/acento — tema em _themes.css) */
   --color-bg: var(--background);
   --color-surface: var(--surface);
   --color-surface-soft: var(--surface-soft);
   --color-surface-strong: var(--surface-strong);
+  --color-surface-page: var(--surface-page);
+  --color-surface-card: var(--surface-card);
+  --color-surface-card-raised: var(--surface-card-raised);
+  --color-surface-panel: var(--surface-panel);
+  --color-surface-input: var(--surface-input);
+  --color-surface-hover: var(--surface-hover);
+  --color-surface-elevated: var(--surface-elevated);
+  --color-surface-glass: var(--surface-glass);
   --color-text: var(--foreground);
+  --color-text-strong: var(--text-strong);
+  --color-text-body: var(--text-body);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
+  --color-text-muted: var(--text-muted);
+  --color-text-subtle: var(--text-subtle);
   --color-border: var(--border);
   --color-border-strong: var(--border-strong);
+  --color-border-default: var(--border-default);
+  --color-border-subtle: var(--border-subtle);
+  --color-divider-hairline: var(--divider-hairline);
   --color-accent: var(--accent);
   --color-accent-strong: var(--accent-strong);
   --color-accent-soft: var(--accent-soft);
+  --color-brand: var(--brand);
+  --color-brand-strong: var(--brand-strong);
+  --color-brand-soft: var(--brand-soft);
+  --color-brand-fg: var(--brand-fg);
+  --color-social-accent: var(--social-accent);
+  --color-social-accent-soft: var(--social-accent-soft);
+  --color-social-accent-fg: var(--social-accent-fg);
+  --color-dock: var(--dock-bg);
+  --color-dock-border: var(--dock-border);
+  --color-dock-hover: var(--dock-hover);
+  --color-dock-fg: var(--dock-fg);
+  --color-dock-fg-muted: var(--dock-fg-muted);
   --color-green: var(--green);
   --color-yellow: var(--yellow);
   --color-blue: var(--blue);
   --color-cyan: var(--cyan);
+  --color-state-success: var(--state-success);
+  --color-state-success-soft: var(--state-success-soft);
+  --color-state-warning: var(--state-warning);
+  --color-state-warning-soft: var(--state-warning-soft);
+  --color-state-danger: var(--state-danger);
+  --color-state-danger-soft: var(--state-danger-soft);
+  --color-state-info: var(--state-info);
+  --color-state-info-soft: var(--state-info-soft);
+  --color-rarity-comum: var(--rarity-comum);
+  --color-rarity-comum-soft: var(--rarity-comum-soft);
+  --color-rarity-rara: var(--rarity-rara);
+  --color-rarity-rara-soft: var(--rarity-rara-soft);
+  --color-rarity-epica: var(--rarity-epica);
+  --color-rarity-epica-soft: var(--rarity-epica-soft);
+  --color-rarity-lendaria: var(--rarity-lendaria);
+  --color-rarity-lendaria-soft: var(--rarity-lendaria-soft);
+
+  /* Rail / topbar */
+  --color-rail: var(--rail-bg);
+  --color-rail-fg: var(--rail-fg);
+  --color-rail-fg-strong: var(--rail-fg-strong);
+  --color-rail-fg-muted: var(--rail-fg-muted);
+  --color-rail-hover: var(--rail-hover);
+  --color-rail-border: var(--rail-border);
+  --color-rail-active: var(--rail-active);
+  --color-rail-active-fg: var(--rail-active-fg);
+  --color-topbar: var(--topbar-bg);
+  --color-topbar-fg: var(--topbar-fg);
+  --color-topbar-link: var(--topbar-link);
+  --color-topbar-link-active: var(--topbar-link-active);
 
   /* Tema Global */
   --color-background: var(--background);
@@ -49,6 +106,12 @@
   /* Sombras */
   --shadow-card: var(--app-shadow-card);
   --shadow-card-hover: var(--app-shadow-card-hover);
+  --shadow-popover: var(--app-shadow-popover);
+  --shadow-cta: var(--shadow-cta);
+  --shadow-cta-hover: var(--shadow-cta-hover);
+  --shadow-success-glow: var(--shadow-success-glow);
+  --shadow-card-elevated: var(--shadow-card-elevated);
+  --shadow-focus-ring: var(--app-shadow-focus-ring);
 
   /* Espaçamento */
   --spacing-space-1: var(--app-space-1);

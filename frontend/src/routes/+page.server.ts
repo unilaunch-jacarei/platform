@@ -1,315 +1,392 @@
 import { fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
-import { parseBoard, parsePriority } from '#lib/boards.ts';
 import { backendFetch } from '#lib/server/backend.ts';
+import { publishPost } from '#lib/server/publish-post.ts';
+import { backendError, UUID_PATTERN } from '#lib/server/errors.ts';
+import {
+	parseActivityFeed,
+	parseActivityTab,
+	type ActivityItem
+} from '#lib/atividade.ts';
+import { CONEXOES_DEPENDENCY, parseConexoes } from '#lib/conexoes.ts';
+import {
+	parseSocialPost,
+	parseSocialPosts,
+	socialFilterForTab,
+	validateCommentContent,
+	type SocialFeedFilter,
+	type SocialPost
+} from '#lib/social.ts';
 
-type HomeTimeEntry = {
-	id: string;
-	board_id: string;
-	board_title: string | null;
-	started_at: string;
-	ended_at: string | null;
-	duration_seconds: number;
-	status: 'open' | 'closed';
+type ActivityLoad = {
+	items: ActivityItem[];
+	unavailable: boolean;
+	invalid: boolean;
 };
 
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+type SocialLoad = {
+	posts: SocialPost[];
+	unavailable: boolean;
+	invalid: boolean;
+};
 
-type BackendRecord = Record<string, unknown>;
-
-function asRecord(value: unknown): BackendRecord | null {
-	return value && typeof value === 'object' ? (value as BackendRecord) : null;
-}
-
-function requireToken(token: string | undefined): string {
-	if (!token) redirect(303, '/login');
-	return token;
-}
-
-function parseTimeEntry(payload: unknown): HomeTimeEntry | null {
-	const entry = asRecord(payload);
-	if (
-		!entry ||
-		typeof entry.id !== 'string' ||
-		typeof entry.board_id !== 'string' ||
-		typeof entry.started_at !== 'string' ||
-		typeof entry.duration_seconds !== 'number'
-	) {
-		return null;
+async function loadFollowingIds(token: string): Promise<string[]> {
+	try {
+		const response = await backendFetch('/api/v1/usuarios/me/conexoes', token);
+		if (!response.ok) return [];
+		const resumo = parseConexoes(await response.json().catch(() => null));
+		return resumo ? resumo.seguindo.map((usuario) => usuario.id) : [];
+	} catch {
+		return [];
 	}
+}
+
+async function loadActivity(token: string): Promise<ActivityLoad> {
+	try {
+		const response = await backendFetch('/api/v1/atividade?limit=50', token);
+		if (!response.ok) {
+			return { items: [], unavailable: true, invalid: false };
+		}
+		const atividade = parseActivityFeed(await response.json().catch(() => null));
+		return {
+			items: atividade ?? [],
+			unavailable: false,
+			invalid: atividade === null
+		};
+	} catch {
+		return { items: [], unavailable: true, invalid: false };
+	}
+}
+
+async function loadSocialPosts(
+	token: string,
+	filtro: SocialFeedFilter | null
+): Promise<SocialLoad> {
+	if (!filtro) {
+		return { posts: [], unavailable: false, invalid: false };
+	}
+	try {
+		const response = await backendFetch(
+			`/api/v1/social/posts?filtro=${filtro}&limit=50`,
+			token
+		);
+		if (!response.ok) {
+			return { posts: [], unavailable: true, invalid: false };
+		}
+		const posts = parseSocialPosts(await response.json().catch(() => null));
+		return {
+			posts: posts ?? [],
+			unavailable: false,
+			invalid: posts === null
+		};
+	} catch {
+		return { posts: [], unavailable: true, invalid: false };
+	}
+}
+
+type LinkedPost =
+	| { status: 'visible'; post: SocialPost }
+	| { status: 'missing' | 'unavailable' };
+
+async function loadLinkedPost(token: string, postId: string): Promise<LinkedPost> {
+	if (!UUID_PATTERN.test(postId)) return { status: 'missing' };
+	try {
+		const response = await backendFetch(`/api/v1/social/posts/${postId}`, token);
+		if (response.status === 404) return { status: 'missing' };
+		if (!response.ok) return { status: 'unavailable' };
+		const post = parseSocialPost(await response.json());
+		return post ? { status: 'visible', post } : { status: 'unavailable' };
+	} catch {
+		return { status: 'unavailable' };
+	}
+}
+
+export const load: PageServerLoad = async ({ depends, locals, setHeaders, url }) => {
+	if (!locals.token) redirect(303, '/login');
+	depends(CONEXOES_DEPENDENCY);
+
+	const linkedPostId = url.searchParams.get('post');
+	const activeTab =
+		linkedPostId === null ? parseActivityTab(url.searchParams.get('aba')) : 'publicacoes';
+	const currentUserId = locals.user?.id ?? locals.userId ?? null;
+	const isModerator = locals.user?.is_superuser === true;
+	const serverNow = Date.now();
+
+	if (linkedPostId !== null) {
+		setHeaders({ 'cache-control': 'private, no-store' });
+		return {
+			activeTab,
+			currentUserId,
+			serverNow,
+			isModerator,
+			linkedPost: await loadLinkedPost(locals.token, linkedPostId)
+		};
+	}
+
+	const [activity, social, followingIds] = await Promise.all([
+		loadActivity(locals.token),
+		loadSocialPosts(locals.token, socialFilterForTab(activeTab)),
+		loadFollowingIds(locals.token)
+	]);
 
 	return {
-		id: entry.id,
-		board_id: entry.board_id,
-		board_title: typeof entry.board_title === 'string' ? entry.board_title : null,
-		started_at: entry.started_at,
-		ended_at: typeof entry.ended_at === 'string' ? entry.ended_at : null,
-		duration_seconds: entry.duration_seconds,
-		status: entry.status === 'closed' ? 'closed' : 'open'
+		atividade: activity.items,
+		followingIds,
+		currentUserId,
+		activeTab,
+		serverNow,
+		unavailable: activity.unavailable,
+		invalid: activity.invalid,
+		socialPosts: social.posts,
+		socialUnavailable: social.unavailable,
+		socialInvalid: social.invalid,
+		linkedPost: null,
+		isModerator
 	};
-}
-
-export const load: PageServerLoad = async ({ locals }) => {
-	const token = requireToken(locals.token);
-
-	try {
-		const [boardsResponse, activeResponse] = await Promise.all([
-			backendFetch('/api/v1/boards', token),
-			backendFetch('/api/v1/ponto/ativo', token).catch(() => null)
-		]);
-
-		if (!boardsResponse.ok) {
-			return {
-				board: null,
-				activeEntry: null,
-				unavailable: true,
-				userId: locals.user?.id ?? null
-			};
-		}
-
-		const payload: unknown = await boardsResponse.json().catch(() => []);
-		const boards = Array.isArray(payload)
-			? payload.flatMap((item) => {
-					const board = parseBoard(item);
-					return board ? [board] : [];
-				})
-			: [];
-
-		let activeEntry: HomeTimeEntry | null = null;
-		if (activeResponse?.ok) {
-			activeEntry = parseTimeEntry(await activeResponse.json().catch(() => null));
-		}
-
-		return {
-			board: boards[0] ?? null,
-			activeEntry,
-			unavailable: false,
-			userId: locals.user?.id ?? null
-		};
-	} catch {
-		return {
-			board: null,
-			activeEntry: null,
-			unavailable: true,
-			userId: locals.user?.id ?? null
-		};
-	}
 };
 
-async function backendError(response: Response): Promise<string> {
-	if (response.status === 401 || response.status === 403) {
-		return 'Sua sessão expirou. Entre novamente para continuar.';
+async function handlePostLike(locals: App.Locals, request: Request, curtir: boolean) {
+	if (!locals.token) redirect(303, '/login');
+	const formData = await request.formData();
+	const postId = String(formData.get('post_id') ?? '').trim();
+	if (!UUID_PATTERN.test(postId)) {
+		return fail(400, {
+			socialAction: 'curtir',
+			postId,
+			error: 'Publicação inválida.'
+		});
 	}
-	if (response.status === 404) {
-		return 'A tarefa selecionada não existe mais.';
-	}
-	if (response.status >= 500) {
-		return 'Não foi possível salvar a tarefa agora. Tente novamente em instantes.';
-	}
-
 	try {
-		const body = (await response.json()) as { error?: unknown; detail?: unknown };
-		if (typeof body.error === 'string') return body.error;
-		if (typeof body.detail === 'string') return body.detail;
+		const response = await backendFetch(
+			`/api/v1/social/posts/${postId}/like`,
+			locals.token,
+			{ method: curtir ? 'POST' : 'DELETE' }
+		);
+		if (!response.ok) {
+			return fail(response.status, {
+				socialAction: 'curtir',
+				postId,
+				error: await backendError(
+					response,
+					curtir
+						? 'Não foi possível curtir agora.'
+						: 'Não foi possível remover a curtida agora.'
+				)
+			});
+		}
+		return { socialAction: 'curtir', success: true, postId };
 	} catch {
-		/* A resposta pode não conter JSON. */
+		return fail(503, {
+			socialAction: 'curtir',
+			postId,
+			error: 'Serviço indisponível ao atualizar a curtida. Tente novamente.'
+		});
 	}
-
-	return 'Não foi possível salvar a tarefa. Confira os dados e tente novamente.';
 }
 
-async function timeEntryError(response: Response): Promise<string> {
-	if (response.status === 401 || response.status === 403) {
-		return 'Sua sessão expirou ou você não tem permissão neste projeto.';
+async function handlePostSave(locals: App.Locals, request: Request, salvar: boolean) {
+	if (!locals.token) redirect(303, '/login');
+	const formData = await request.formData();
+	const postId = String(formData.get('post_id') ?? '').trim();
+	if (!UUID_PATTERN.test(postId)) {
+		return fail(400, {
+			socialAction: 'salvar',
+			postId,
+			error: 'Publicação inválida.'
+		});
 	}
-	if (response.status === 404) {
-		return 'Não há um registro de ponto em aberto para encerrar.';
-	}
-	if (response.status === 409) {
-		return 'Você já possui um trabalho em andamento em outro projeto.';
-	}
-	if (response.status >= 500) {
-		return 'Não foi possível registrar o ponto agora. Tente novamente em instantes.';
-	}
-
 	try {
-		const body = (await response.json()) as { error?: unknown; detail?: unknown };
-		if (typeof body.error === 'string') return body.error;
-		if (typeof body.detail === 'string') return body.detail;
+		const response = await backendFetch(
+			`/api/v1/social/posts/${postId}/save`,
+			locals.token,
+			{ method: salvar ? 'POST' : 'DELETE' }
+		);
+		if (!response.ok) {
+			return fail(response.status, {
+				socialAction: 'salvar',
+				postId,
+				error: await backendError(
+					response,
+					salvar
+						? 'Não foi possível salvar agora.'
+						: 'Não foi possível remover dos salvos agora.'
+				)
+			});
+		}
+		return { socialAction: 'salvar', success: true, postId };
 	} catch {
-		/* A resposta pode não conter JSON. */
+		return fail(503, {
+			socialAction: 'salvar',
+			postId,
+			error: 'Serviço indisponível ao atualizar os salvos. Tente novamente.'
+		});
 	}
-
-	return 'Não foi possível registrar o ponto. Tente novamente.';
 }
 
 export const actions: Actions = {
-	create: async ({ request, locals }) => {
-		const token = requireToken(locals.token);
+	publicar: async ({ request, locals }) => {
+		if (!locals.token) redirect(303, '/login');
+		const result = await publishPost(await request.formData(), locals.token);
+		if (!result.ok) {
+			return fail(result.status, { socialAction: 'publicar', error: result.error });
+		}
+		return { socialAction: 'publicar', success: true, message: 'Publicação criada.' };
+	},
+
+	excluir_publicacao: async ({ request, locals }) => {
+		if (!locals.token) redirect(303, '/login');
 		const formData = await request.formData();
-		const title = String(formData.get('title') ?? '').trim();
-		const description = String(formData.get('description') ?? '').trim();
-		const columnId = String(formData.get('column_id') ?? '');
-		const rawAssignee = String(formData.get('assignee_id') ?? '');
-		const rawPriority = String(formData.get('priority') ?? 'medium');
-		const priority = parsePriority(rawPriority);
-		const values = { title, description, column_id: columnId, priority, assignee_id: rawAssignee };
-
-		if (!title) {
-			return fail(400, { error: 'Informe um título para a tarefa.', values });
-		}
-		if (title.length > 255) {
-			return fail(400, { error: 'O título pode ter no máximo 255 caracteres.', values });
-		}
-		if (!UUID_PATTERN.test(columnId)) {
-			return fail(400, { error: 'Selecione uma coluna válida.', values });
-		}
-		if (rawAssignee && !UUID_PATTERN.test(rawAssignee)) {
-			return fail(400, { error: 'Selecione um responsável válido.', values });
-		}
-
-		try {
-			const response = await backendFetch('/api/v1/boards/tasks', token, {
-				method: 'POST',
-				headers: { 'content-type': 'application/json' },
-				body: JSON.stringify({
-					column_id: columnId,
-					title,
-					description: description || null,
-					priority,
-					assignee_id: rawAssignee || null
-				})
+		const postId = String(formData.get('post_id') ?? '').trim();
+		if (!UUID_PATTERN.test(postId)) {
+			return fail(400, {
+				socialAction: 'excluir_publicacao',
+				postId,
+				error: 'Publicação inválida.'
 			});
+		}
+		try {
+			const response = await backendFetch(
+				`/api/v1/social/posts/${postId}`,
+				locals.token,
+				{ method: 'DELETE' }
+			);
 			if (!response.ok) {
-				return fail(response.status, { error: await backendError(response), values });
+				return fail(response.status, {
+					socialAction: 'excluir_publicacao',
+					postId,
+					error: await backendError(
+						response,
+						'Não foi possível excluir a publicação agora.'
+					)
+				});
 			}
+			return {
+				socialAction: 'excluir_publicacao',
+				success: true,
+				postId,
+				message: 'Publicação excluída.'
+			};
 		} catch {
 			return fail(503, {
-				error: 'Não foi possível conectar ao serviço de tarefas. Tente novamente.',
-				values
+				socialAction: 'excluir_publicacao',
+				postId,
+				error: 'Serviço indisponível ao excluir a publicação. Tente novamente.'
 			});
 		}
-
-		return { message: 'Tarefa criada.', success: true };
 	},
 
-	move: async ({ request, locals }) => {
-		const token = requireToken(locals.token);
+	curtir: async ({ request, locals }) => handlePostLike(locals, request, true),
+	descurtir: async ({ request, locals }) => handlePostLike(locals, request, false),
+	salvar: async ({ request, locals }) => handlePostSave(locals, request, true),
+	remover_salvo: async ({ request, locals }) => handlePostSave(locals, request, false),
+
+	comentar: async ({ request, locals }) => {
+		if (!locals.token) redirect(303, '/login');
 		const formData = await request.formData();
-		const taskId = String(formData.get('task_id') ?? '');
-		const columnId = String(formData.get('column_id') ?? '');
+		const postId = String(formData.get('post_id') ?? '').trim();
+		if (!UUID_PATTERN.test(postId)) {
+			return fail(400, {
+				socialAction: 'comentar',
+				postId,
+				error: 'Publicação inválida.'
+			});
+		}
+		const validation = validateCommentContent(String(formData.get('content') ?? ''));
+		if (!validation.ok) {
+			return fail(400, {
+				socialAction: 'comentar',
+				postId,
+				error: validation.error
+			});
+		}
 
-		if (!UUID_PATTERN.test(taskId) || !UUID_PATTERN.test(columnId)) {
-			return fail(400, { error: 'Movimentação inválida.' });
+		const rawParentId = String(formData.get('parent_id') ?? '').trim();
+		let parentId: string | null = null;
+		if (rawParentId.length > 0) {
+			if (!UUID_PATTERN.test(rawParentId)) {
+				return fail(400, {
+					socialAction: 'comentar',
+					postId,
+					error: 'Comentário pai inválido.'
+				});
+			}
+			parentId = rawParentId;
 		}
 
 		try {
-			const response = await backendFetch(`/api/v1/boards/tasks/${taskId}`, token, {
-				method: 'PATCH',
-				headers: { 'content-type': 'application/json' },
-				body: JSON.stringify({ column_id: columnId })
-			});
+			const response = await backendFetch(
+				`/api/v1/social/posts/${postId}/comments`,
+				locals.token,
+				{
+					method: 'POST',
+					headers: { 'content-type': 'application/json' },
+					body: JSON.stringify({ content: validation.value, parent_id: parentId })
+				}
+			);
 			if (!response.ok) {
-				return fail(response.status, { error: await backendError(response) });
+				return fail(response.status, {
+					socialAction: 'comentar',
+					postId,
+					error: await backendError(
+						response,
+						'Não foi possível enviar o comentário agora.'
+					)
+				});
 			}
+			const comment = await response.json().catch(() => null);
+			return { socialAction: 'comentar', success: true, postId, comment };
 		} catch {
-			return fail(503, { error: 'Não foi possível mover a tarefa. Tente novamente.' });
+			return fail(503, {
+				socialAction: 'comentar',
+				postId,
+				error: 'Serviço indisponível ao comentar. Tente novamente.'
+			});
 		}
-
-		return { message: 'Tarefa movida.' };
 	},
 
-	assign: async ({ request, locals }) => {
-		const token = requireToken(locals.token);
+	excluir_comentario: async ({ request, locals }) => {
+		if (!locals.token) redirect(303, '/login');
 		const formData = await request.formData();
-		const taskId = String(formData.get('task_id') ?? '');
-		const rawAssignee = String(formData.get('assignee_id') ?? '');
-
-		if (!UUID_PATTERN.test(taskId)) {
-			return fail(400, { error: 'Tarefa inválida.' });
-		}
-		if (rawAssignee && !UUID_PATTERN.test(rawAssignee)) {
-			return fail(400, { error: 'Responsável inválido.' });
-		}
-
-		try {
-			const response = await backendFetch(`/api/v1/boards/tasks/${taskId}`, token, {
-				method: 'PATCH',
-				headers: { 'content-type': 'application/json' },
-				body: JSON.stringify({ assignee_id: rawAssignee || null })
+		const commentId = String(formData.get('comment_id') ?? '').trim();
+		const postId = String(formData.get('post_id') ?? '').trim();
+		if (!UUID_PATTERN.test(commentId)) {
+			return fail(400, {
+				socialAction: 'excluir_comentario',
+				postId,
+				commentId,
+				error: 'Comentário inválido.'
 			});
-			if (!response.ok) {
-				return fail(response.status, { error: await backendError(response) });
-			}
-		} catch {
-			return fail(503, { error: 'Não foi possível definir o responsável. Tente novamente.' });
 		}
-
-		return { message: 'Responsável atualizado.' };
-	},
-
-	delete: async ({ request, locals }) => {
-		const token = requireToken(locals.token);
-		const formData = await request.formData();
-		const taskId = String(formData.get('task_id') ?? '');
-
-		if (!UUID_PATTERN.test(taskId)) {
-			return fail(400, { error: 'Tarefa inválida.' });
-		}
-
 		try {
-			const response = await backendFetch(`/api/v1/boards/tasks/${taskId}`, token, {
-				method: 'DELETE'
-			});
+			const response = await backendFetch(
+				`/api/v1/social/comments/${commentId}`,
+				locals.token,
+				{ method: 'DELETE' }
+			);
 			if (!response.ok) {
-				return fail(response.status, { error: await backendError(response) });
+				return fail(response.status, {
+					socialAction: 'excluir_comentario',
+					postId,
+					commentId,
+					error: await backendError(
+						response,
+						'Não foi possível excluir o comentário agora.'
+					)
+				});
 			}
+			return {
+				socialAction: 'excluir_comentario',
+				success: true,
+				postId,
+				commentId
+			};
 		} catch {
-			return fail(503, { error: 'Não foi possível excluir a tarefa. Tente novamente.' });
-		}
-
-		return { message: 'Tarefa excluída.' };
-	},
-
-	start_work: async ({ request, locals }) => {
-		const token = requireToken(locals.token);
-		const formData = await request.formData();
-		const boardId = String(formData.get('board_id') ?? '');
-
-		if (!UUID_PATTERN.test(boardId)) {
-			return fail(400, { error: 'Projeto inválido para iniciar o trabalho.' });
-		}
-
-		try {
-			const response = await backendFetch('/api/v1/ponto/iniciar', token, {
-				method: 'POST',
-				headers: { 'content-type': 'application/json' },
-				body: JSON.stringify({ board_id: boardId })
+			return fail(503, {
+				socialAction: 'excluir_comentario',
+				postId,
+				commentId,
+				error: 'Serviço indisponível ao excluir o comentário. Tente novamente.'
 			});
-			if (!response.ok) {
-				return fail(response.status, { error: await timeEntryError(response) });
-			}
-		} catch {
-			return fail(503, { error: 'Não foi possível iniciar o trabalho. Tente novamente.' });
 		}
-
-		return { message: 'Trabalho iniciado.' };
-	},
-
-	stop_work: async ({ locals }) => {
-		const token = requireToken(locals.token);
-
-		try {
-			const response = await backendFetch('/api/v1/ponto/encerrar', token, {
-				method: 'POST'
-			});
-			if (!response.ok) {
-				return fail(response.status, { error: await timeEntryError(response) });
-			}
-		} catch {
-			return fail(503, { error: 'Não foi possível encerrar o trabalho. Tente novamente.' });
-		}
-
-		return { message: 'Trabalho encerrado.' };
 	}
 };

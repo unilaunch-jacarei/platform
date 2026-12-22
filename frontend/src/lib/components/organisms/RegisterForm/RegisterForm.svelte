@@ -7,11 +7,22 @@
   import FormAlert from "#lib/components/molecules/FormAlert/FormAlert.svelte";
   import FormButton from "#lib/components/molecules/FormButton/FormButton.svelte";
   import { trackFormSubmission, type FormState } from "#lib/forms.ts";
+  import {
+    PAPEIS_CONTA,
+    PAPEL_CONTA_PADRAO,
+    papelContaDescricao,
+    papelContaLabel,
+    parsePapelConta,
+  } from "#lib/papel-conta.ts";
 
   let submitting = $state(false);
   let { form }: { form: FormState } = $props();
 
   const handleSubmit = trackFormSubmission((value) => (submitting = value));
+
+  let papelConta = $derived(
+    parsePapelConta(form?.papel_conta ?? PAPEL_CONTA_PADRAO),
+  );
 </script>
 
 <Card class="w-full max-w-[400px]">
@@ -45,6 +56,27 @@
       value={form?.email ?? ""}
       required
     />
+
+    <fieldset class="flex flex-col gap-2">
+      <legend class="text-sm font-semibold text-foreground">Papel de conta</legend>
+      {#each PAPEIS_CONTA as papel (papel)}
+        <label
+          class="flex cursor-pointer items-start gap-2 rounded-md border border-border bg-input-background px-3 py-2 has-[:checked]:border-primary has-[:checked]:bg-primary/10"
+        >
+          <input
+            type="radio"
+            name="papel_conta"
+            value={papel}
+            checked={papel === papelConta}
+            class="mt-0.5 accent-primary"
+          />
+          <span class="flex flex-col">
+            <span class="text-sm font-semibold text-foreground">{papelContaLabel(papel)}</span>
+            <span class="text-xs text-muted-foreground">{papelContaDescricao(papel)}</span>
+          </span>
+        </label>
+      {/each}
+    </fieldset>
 
     <FormField
       id="password"

@@ -62,7 +62,7 @@ Quem provou sua capacidade em projetos sociais passa a ter acesso a oportunidade
 
 Para quem desenvolve, criamos o **Platform Companion**: um aplicativo desktop leve em **Rust/Tauri**, com a mesma conta do Platform. Ele lista os projetos do desenvolvedor e apenas as tarefas atribuídas a ele que estão em andamento, inicia um cronômetro contabilizado pelo servidor e envia capturas periódicas da tela enquanto o trabalho acontece.
 
-O cliente do projeto acompanha as evidências no painel web, agrupadas por tarefa, com tempo registrado e acesso restrito aos membros do quadro. As capturas são criptografadas em repouso e nunca ficam públicas.
+As evidências nunca aparecem na interface comum: são referência de auditoria, acessíveis somente ao Moderador em `/auditoria/evidencias`, e o cliente/projeto acompanha apenas o tempo do Companion por tarefa. As capturas são criptografadas em repouso e nunca ficam públicas.
 
 Saiba mais em [docs/COMPANION.md](docs/COMPANION.md).
 

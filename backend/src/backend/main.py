@@ -12,11 +12,22 @@ from slowapi.middleware import SlowAPIMiddleware
 
 from backend.config import get_settings
 from backend.database import close_db
+from backend.domains.atividade.routes import atividade_router
 from backend.domains.badges.routes import badges_router
 from backend.domains.boards.routes import boards_router
 from backend.domains.companion.routes import companion_router, screenshots_router
+from backend.domains.conexoes.routes import conexoes_router
+from backend.domains.contratacao.routes import (
+    candidaturas_router,
+    contratacao_router,
+    vagas_router,
+)
+from backend.domains.creditos.routes import creditos_router
 from backend.domains.leads.routes import leads_router, public_leads_router
+from backend.domains.loja.routes import loja_router
 from backend.domains.ponto.routes import ponto_router
+from backend.domains.presenca.routes import presenca_router
+from backend.domains.social.routes import social_router
 from backend.domains.usuarios.routes import auth_router, users_router
 from backend.error import register_exception_handlers
 from backend.infra.limiter import limiter
@@ -116,13 +127,22 @@ def create_app() -> FastAPI:
     # Include Routers with /api/v1 prefix
     app.include_router(auth_router, prefix="/api/v1")
     app.include_router(users_router, prefix="/api/v1")
+    app.include_router(conexoes_router, prefix="/api/v1")
+    app.include_router(presenca_router, prefix="/api/v1")
     app.include_router(public_leads_router, prefix="/api/v1")
     app.include_router(leads_router, prefix="/api/v1")
     app.include_router(boards_router, prefix="/api/v1")
+    app.include_router(contratacao_router, prefix="/api/v1")
+    app.include_router(vagas_router, prefix="/api/v1")
+    app.include_router(candidaturas_router, prefix="/api/v1")
     app.include_router(badges_router, prefix="/api/v1")
+    app.include_router(creditos_router, prefix="/api/v1")
+    app.include_router(loja_router, prefix="/api/v1")
     app.include_router(ponto_router, prefix="/api/v1")
     app.include_router(companion_router, prefix="/api/v1")
     app.include_router(screenshots_router, prefix="/api/v1")
+    app.include_router(atividade_router, prefix="/api/v1")
+    app.include_router(social_router, prefix="/api/v1")
 
     return app
 

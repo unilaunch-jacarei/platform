@@ -80,6 +80,15 @@ async def user_id_for(client: AsyncClient, email: str) -> str:
         return str(user.id)
 
 
+async def make_moderator(client: AsyncClient, email: str) -> None:
+    """Promove o usuário a Moderador (is_superuser) no banco de testes."""
+    async with client.session_factory() as session:
+        user = await session.scalar(select(User).where(User.email == email))
+        assert user is not None
+        user.is_superuser = True
+        await session.commit()
+
+
 async def build_scenario(client: AsyncClient) -> dict[str, object]:
     owner_email = "owner@example.com"
     dev_email = "dev@example.com"
@@ -480,26 +489,26 @@ async def test_screenshot_upload_storage_and_access(companion_client: AsyncClien
         assert not encrypted.startswith(PNG_BYTES[:8])
         assert PNG_BYTES not in encrypted
 
-    content = await companion_client.get(
-        f"/api/v1/screenshots/{screenshot['id']}", headers=scenario["dev"]
-    )
-    assert content.status_code == 200
-    assert content.content == PNG_BYTES
-    assert content.headers["content-type"] == "image/png"
-    assert content.headers["cache-control"] == "private, no-store"
+    # Evidências nunca aparecem na interface comum: nem membro, nem Cliente
+    # (viewer), nem o responsável pela captura; apenas o Moderador (ADR 0002, 7).
+    for audience in ("dev", "owner", "viewer", "outsider"):
+        denied_content = await companion_client.get(
+            f"/api/v1/screenshots/{screenshot['id']}", headers=scenario[audience]
+        )
+        assert denied_content.status_code == 403, audience
+        assert denied_content.json()["code"] == "forbidden"
 
-    viewer_content = await companion_client.get(
+    await make_moderator(companion_client, scenario["viewer_email"])
+    moderator_content = await companion_client.get(
         f"/api/v1/screenshots/{screenshot['id']}", headers=scenario["viewer"]
     )
-    assert viewer_content.status_code == 200
-
-    outsider_content = await companion_client.get(
-        f"/api/v1/screenshots/{screenshot['id']}", headers=scenario["outsider"]
-    )
-    assert outsider_content.status_code == 403
+    assert moderator_content.status_code == 200
+    assert moderator_content.content == PNG_BYTES
+    assert moderator_content.headers["content-type"] == "image/png"
+    assert moderator_content.headers["cache-control"] == "private, no-store"
 
     missing_content = await companion_client.get(
-        f"/api/v1/screenshots/{uuid.uuid4()}", headers=scenario["dev"]
+        f"/api/v1/screenshots/{uuid.uuid4()}", headers=scenario["viewer"]
     )
     assert missing_content.status_code == 404
 
@@ -517,14 +526,16 @@ async def test_screenshot_upload_storage_and_access(companion_client: AsyncClien
     assert body["tasks"][0]["total_duration_seconds"] >= 0
     assert len(body["tasks"][0]["screenshots"]) == 1
 
-    outsider_grouped = await companion_client.get(
-        f"/api/v1/boards/{scenario['board']['id']}/screenshots",
-        headers=scenario["outsider"],
-    )
-    assert outsider_grouped.status_code == 403
+    for audience in ("dev", "owner", "outsider"):
+        denied_grouped = await companion_client.get(
+            f"/api/v1/boards/{scenario['board']['id']}/screenshots",
+            headers=scenario[audience],
+        )
+        assert denied_grouped.status_code == 403, audience
+        assert denied_grouped.json()["code"] == "forbidden"
 
     missing_board = await companion_client.get(
-        f"/api/v1/boards/{uuid.uuid4()}/screenshots", headers=scenario["dev"]
+        f"/api/v1/boards/{uuid.uuid4()}/screenshots", headers=scenario["viewer"]
     )
     assert missing_board.status_code == 404
 
@@ -535,6 +546,44 @@ async def test_screenshot_upload_storage_and_access(companion_client: AsyncClien
         companion_client, scenario["dev"], str(uuid.uuid4())
     )
     assert wrong_session_capture.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_screenshots_is_moderator_only_and_does_not_leak_membership(
+    companion_client: AsyncClient,
+):
+    scenario = await build_scenario(companion_client)
+    started = await start_work(companion_client, scenario["dev"], scenario["task"]["id"])
+    uploaded = await upload_capture(companion_client, scenario["dev"], started.json()["id"])
+    assert uploaded.status_code == 201
+
+    # Quem não é Moderador não distingue quadro existente de inexistente:
+    # o gate de papel vem antes de qualquer consulta ao quadro.
+    existing = await companion_client.get(
+        f"/api/v1/boards/{scenario['board']['id']}/screenshots",
+        headers=scenario["outsider"],
+    )
+    unknown = await companion_client.get(
+        f"/api/v1/boards/{uuid.uuid4()}/screenshots", headers=scenario["outsider"]
+    )
+    assert existing.status_code == 403
+    assert unknown.status_code == 403
+    assert existing.json() == unknown.json()
+
+    # A Auditoria do Moderador lê o conteúdo original e os metadados agrupados.
+    await make_moderator(companion_client, scenario["outsider_email"])
+    moderator_content = await companion_client.get(
+        f"/api/v1/screenshots/{uploaded.json()['id']}", headers=scenario["outsider"]
+    )
+    assert moderator_content.status_code == 200
+    assert moderator_content.content == PNG_BYTES
+
+    moderator_grouped = await companion_client.get(
+        f"/api/v1/boards/{scenario['board']['id']}/screenshots",
+        headers=scenario["outsider"],
+    )
+    assert moderator_grouped.status_code == 200
+    assert moderator_grouped.json()["total_screenshots"] == 1
 
 
 @pytest.mark.asyncio
@@ -624,7 +673,8 @@ async def test_screenshot_storage_corruption_returns_server_error(
         )
         path.write_bytes(b"corrupted")
 
+    await make_moderator(companion_client, scenario["viewer_email"])
     response = await companion_client.get(
-        f"/api/v1/screenshots/{uploaded.json()['id']}", headers=scenario["dev"]
+        f"/api/v1/screenshots/{uploaded.json()['id']}", headers=scenario["viewer"]
     )
     assert response.status_code == 500

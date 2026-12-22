@@ -1,9 +1,29 @@
 <!doctype html>
-<html lang="pt-BR">
+<html lang="pt-BR" class="dark">
 	<head>
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
 		<meta name="text-scale" content="scale" />
+		<meta name="theme-color" content="#111319" />
+		<script>
+			// Aplica o tema persistido antes do primeiro paint (default: dark).
+			// Chave e valores devem casar com src/lib/theme.ts.
+			(function () {
+				try {
+					var stored = localStorage.getItem('unilaunch-theme');
+					var theme = stored === 'light' || stored === 'dark' ? stored : 'dark';
+					var root = document.documentElement;
+					root.classList.remove('dark', 'light');
+					root.classList.add(theme);
+					var meta = document.querySelector('meta[name="theme-color"]');
+					if (meta) {
+						meta.setAttribute('content', theme === 'light' ? '#f2f5fa' : '#111319');
+					}
+				} catch (e) {
+					/* localStorage indisponível: mantém dark */
+				}
+			})();
+		</script>
 		%sveltekit.head%
 	</head>
 	<body data-sveltekit-preload-data="hover">

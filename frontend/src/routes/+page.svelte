@@ -1,987 +1,636 @@
 <script lang="ts">
-	import { enhance, type SubmitFunction } from '$app/forms';
-	import { boardProgress, type HomePriority as Priority } from '#lib/boards.ts';
-	import { tick } from 'svelte';
-	import type { ActionData, PageData } from './$types';
+  import { onMount, setContext } from "svelte";
+  import { afterNavigate, goto } from "$app/navigation";
+  import type { PageData } from "./$types";
+  import Icon from "#lib/components/atoms/Icon/Icon.svelte";
+  import ActivityCard, {
+    type ActivityBurstChild
+  } from "#lib/components/social/ActivityCard/ActivityCard.svelte";
+  import PostComposer from "#lib/components/social/PostComposer/PostComposer.svelte";
+  import PostCard from "#lib/components/social/PostCard/PostCard.svelte";
+  import {
+    activityTargetHref,
+    burstSummaryVerb,
+    filterAtividadeByTab,
+    groupAtividadeBursts,
+    type ActivityBurstEntry,
+    type ActivityItem,
+    type ActivityTab
+  } from "#lib/atividade.ts";
+  import { createCommentDrafts, type CommentDrafts } from "#lib/comment-drafts.svelte.ts";
+  import { HOVER_CARD_FOCUS_FALLBACK } from "#lib/hover-card.ts";
+  import { legacyPostPermalink, mergeSocialFeed } from "#lib/social.ts";
+  import { formatDateTime, formatDuration, formatRelativeTime } from "#lib/formatters.ts";
 
-	let { data, form }: { data: PageData; form: ActionData } = $props();
+  let { data }: { data: PageData } = $props();
 
-	const priorityLabels: Record<Priority, string> = {
-		low: 'Baixa',
-		medium: 'Média',
-		high: 'Alta',
-		urgent: 'Urgente'
-	};
+  let feedTabs = $state<HTMLElement>();
+  setContext(HOVER_CARD_FOCUS_FALLBACK, () => {
+    feedTabs?.querySelector<HTMLElement>('a[aria-current="page"]')?.focus();
+  });
 
-	const priorityOptions: { value: Priority; label: string }[] = [
-		{ value: 'low', label: 'Baixa' },
-		{ value: 'medium', label: 'Média' },
-		{ value: 'high', label: 'Alta' },
-		{ value: 'urgent', label: 'Urgente' }
-	];
+  const commentDrafts = new Map<string, CommentDrafts>();
 
-	let board = $derived(data.board);
-	let columns = $derived(board?.columns ?? []);
-	let members = $derived(
-		(board?.members ?? []).filter((member) => member.role !== 'viewer')
-	);
-	let currentRole = $derived.by(() => {
-		if (!board || !data.userId) return null;
-		if (board.owner_id === data.userId) return 'owner';
-		return board.members.find((member) => member.user_id === data.userId)?.role ?? null;
-	});
-	let canEditTasks = $derived(
-		currentRole === 'owner' || currentRole === 'admin' || currentRole === 'member'
-	);
-	let progress = $derived(boardProgress(columns));
+  function draftsFor(participantId: string | null, postId: string): CommentDrafts {
+    const key = JSON.stringify([participantId, postId]);
+    let drafts = commentDrafts.get(key);
+    if (!drafts) {
+      drafts = createCommentDrafts();
+      commentDrafts.set(key, drafts);
+    }
+    return drafts;
+  }
 
-	let activeEntry = $derived(data.activeEntry ?? null);
-	let startedAtMs = $derived(
-		activeEntry ? new Date(activeEntry.started_at).getTime() : null
-	);
-	let now = $state<number | null>(null);
+  const tabs: { id: ActivityTab; label: string; href: string }[] = [
+    { id: "tudo", label: "Tudo", href: "/?aba=tudo" },
+    { id: "seguindo", label: "Seguindo", href: "/?aba=seguindo" },
+    { id: "publicacoes", label: "Publicações", href: "/?aba=publicacoes" },
+    { id: "entregas", label: "Entregas", href: "/?aba=entregas" },
+    { id: "salvos", label: "Salvos", href: "/?aba=salvos" }
+  ];
 
-	$effect(() => {
-		if (startedAtMs === null) return;
-		now = Date.now();
-		const interval = setInterval(() => {
-			now = Date.now();
-		}, 1000);
-		return () => clearInterval(interval);
-	});
+  afterNavigate(({ to }) => {
+    if (!to) return;
+    const href = legacyPostPermalink(to.url);
+    if (href) void goto(href, { replaceState: true });
+  });
 
-	let elapsedSeconds = $derived.by(() => {
-		if (!activeEntry || startedAtMs === null) return 0;
-		if (now === null) return activeEntry.duration_seconds;
-		return Math.max(0, Math.floor((now - startedAtMs) / 1000));
-	});
+  // Mantém SSR e hidratação determinísticos com serverNow; atualiza após montagem.
+  let now = $state<number>(Date.now());
+  $effect(() => {
+    now = data.serverNow;
+  });
 
-	function formatDuration(totalSeconds: number) {
-		const hours = Math.floor(totalSeconds / 3600);
-		const minutes = Math.floor(totalSeconds % 3600 / 60);
-		const seconds = totalSeconds % 60;
-		return [hours, minutes, seconds]
-			.map((unit) => String(unit).padStart(2, '0'))
-			.join(':');
-	}
+  onMount(() => {
+    now = Date.now();
+    const timer = window.setInterval(() => {
+      now = Date.now();
+    }, 60_000);
+    return () => window.clearInterval(timer);
+  });
 
-	function formatClock(value: string) {
-		const parsed = new Date(value);
-		return Number.isNaN(parsed.getTime())
-			? '--:--'
-			: parsed.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-	}
+  let activeTab = $derived<ActivityTab>(data.activeTab ?? "tudo");
+  let allItems = $derived<ActivityItem[]>(data.atividade ?? []);
+  let activityFiltered = $derived(
+    filterAtividadeByTab(
+      allItems,
+      activeTab,
+      data.followingIds ?? [],
+      data.currentUserId ?? null
+    )
+  );
+  let activityEntries = $derived(groupAtividadeBursts(activityFiltered));
+  let socialPosts = $derived(data.socialPosts ?? []);
+  let feedEntries = $derived(mergeSocialFeed(socialPosts, activityEntries, activeTab));
+  function targetLabel(item: ActivityItem): string {
+    return item.target ?? item.boardTitle ?? "Projeto";
+  }
 
-	let isModalOpen = $state(false);
-	let newTaskColumn = $state('');
-	let newTaskTitle = $state('');
-	let newTaskDescription = $state('');
-	let newTaskAssignee = $state('');
-	let newTaskPriority = $state<Priority>('medium');
-	let draggingTaskId = $state<string | null>(null);
-	let dropTarget = $state<string | null>(null);
-	let moveForm = $state<HTMLFormElement | null>(null);
-	let moveTaskId = $state('');
-	let moveColumnId = $state('');
+  function itemHref(item: ActivityItem): string | null {
+    return item.targetHref ?? activityTargetHref(item);
+  }
 
-	const createEnhance: SubmitFunction = () => async ({ result, update }) => {
-		if (result.type === 'success') {
-			closeModal();
-			await update();
-		}
-	};
+  function targetLinkLabel(item: ActivityItem): string {
+    return item.taskId || item.taskTitle ? "Abrir Tarefa" : "Abrir Projeto";
+  }
 
-	function priorityClass(priority: Priority) {
-		return priority;
-	}
+  function durationLabel(item: ActivityItem): string | null {
+    if (item.durationSeconds === null) return null;
+    if (item.source === "ponto" || item.source === "companion") {
+      return formatDuration(item.durationSeconds);
+    }
+    return null;
+  }
 
-	function formatDueDate(value: string | null) {
-		if (!value) return null;
-		const parsed = new Date(value);
-		return Number.isNaN(parsed.getTime())
-			? null
-			: parsed.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
-	}
+  function actionLabel(item: ActivityItem): string {
+    if (item.source === "companion" && item.durationSeconds !== null) {
+      return "registrou sessão no Companion";
+    }
+    if (item.source === "ponto" && item.durationSeconds !== null) {
+      return "registrou Ponto";
+    }
+    return item.verb;
+  }
 
-	function openModal(columnId: string) {
-		newTaskColumn = columnId;
-		newTaskTitle = '';
-		newTaskDescription = '';
-		newTaskAssignee = '';
-		newTaskPriority = 'medium';
-		isModalOpen = true;
-	}
-
-	function memberLabel(member: { email: string; nome: string | null }) {
-		return member.nome || member.email;
-	}
-
-	function memberFor(userId: string | null) {
-		if (!userId) return null;
-		return members.find((member) => member.user_id === userId) ?? null;
-	}
-
-	function submitAssignee(event: Event) {
-		const select = event.currentTarget as HTMLSelectElement;
-		select.form?.requestSubmit();
-	}
-
-	function closeModal() {
-		isModalOpen = false;
-	}
-
-	function startDrag(event: DragEvent, taskId: string) {
-		draggingTaskId = taskId;
-		event.dataTransfer?.setData('text/plain', taskId);
-		if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move';
-	}
-
-	function finishDrag() {
-		draggingTaskId = null;
-		dropTarget = null;
-	}
-
-	function allowDrop(event: DragEvent, columnId: string) {
-		event.preventDefault();
-		dropTarget = columnId;
-	}
-
-	async function moveTask(event: DragEvent, columnId: string) {
-		event.preventDefault();
-		const taskId = draggingTaskId ?? event.dataTransfer?.getData('text/plain');
-		if (!taskId) {
-			finishDrag();
-			return;
-		}
-
-		moveTaskId = taskId;
-		moveColumnId = columnId;
-		finishDrag();
-		await tick();
-		moveForm?.requestSubmit();
-	}
+  function burstChildren(entry: ActivityBurstEntry): ActivityBurstChild[] {
+    return entry.items.map((child) => ({
+      id: child.id,
+      label: targetLabel(child),
+      time: formatRelativeTime(child.createdAt, now),
+      createdAt: child.createdAt,
+      duration: durationLabel(child),
+      href: itemHref(child)
+    }));
+  }
 </script>
 
 <svelte:head>
-	<title>{board ? board.title : 'Kanban'} | UniLaunch</title>
-	<meta name="description" content="Quadro Kanban da UniLaunch." />
+  <title>Atividade | UniLaunch</title>
+  <meta name="description" content="Timeline de Atividade dos seus Projetos na UniLaunch." />
 </svelte:head>
 
-<main class="kanban-page">
-	<form
-		method="POST"
-		action="?/move"
-		use:enhance
-		bind:this={moveForm}
-		class="hidden-form"
-		aria-hidden="true"
-		tabindex="-1"
-	>
-		<input type="hidden" name="task_id" value={moveTaskId} />
-		<input type="hidden" name="column_id" value={moveColumnId} />
-	</form>
+{#snippet feedTimeline()}
+  <section class="timeline" aria-label="Linha do tempo de Atividade">
+    {#each feedEntries as entry (entry.id)}
+      {#if entry.kind === "post"}
+        {#key data.currentUserId}
+          <PostCard post={entry.post} {now} drafts={draftsFor(data.currentUserId, entry.post.id)} />
+        {/key}
+      {:else if entry.entry.kind === "burst"}
+        <ActivityCard
+          id={entry.entry.id}
+          actor={entry.entry.actorName}
+          actorId={entry.entry.actorId}
+          actorRole={entry.entry.actorRole}
+          action={burstSummaryVerb(entry.entry)}
+          target={entry.entry.boardTitle ?? "Projeto"}
+          boardTitle={entry.entry.boardTitle}
+          source={entry.entry.sourceLabel}
+          sourceKind={entry.entry.source}
+          sourceTone={entry.entry.sourceTone}
+          time={formatRelativeTime(entry.entry.latestAt, now)}
+          createdAt={entry.entry.latestAt}
+          timeTitle={formatDateTime(entry.entry.latestAt)}
+          burstItems={burstChildren(entry.entry)}
+        />
+      {:else}
+        {@const item = entry.entry.item}
+        <ActivityCard
+          id={item.id}
+          actor={item.actorName}
+          actorId={item.actorId}
+          actorRole={item.actorRole}
+          action={actionLabel(item)}
+          target={targetLabel(item)}
+          boardTitle={item.boardTitle}
+          source={item.sourceLabel}
+          sourceKind={item.source}
+          sourceTone={item.sourceTone}
+          time={formatRelativeTime(item.createdAt, now)}
+          createdAt={item.createdAt}
+          timeTitle={formatDateTime(item.createdAt)}
+          duration={durationLabel(item)}
+          isDelivery={item.isDelivery}
+          href={itemHref(item)}
+          hrefLabel={targetLinkLabel(item)}
+        />
+      {/if}
+    {/each}
+  </section>
+{/snippet}
 
-	{#if form?.error}
-		<p class="alert" role="alert">{form.error}</p>
-	{:else if form?.message}
-		<p class="notice" role="status">{form.message}</p>
-	{/if}
+<div class="feed-page">
+  <header class="feed-topbar">
+    <div class="feed-topbar-row">
+      <h1 class="feed-title">Atividade</h1>
+    </div>
 
-	{#if board}
-		<section class="project-overview" aria-labelledby="project-title">
-			<nav aria-label="Caminho do projeto" class="breadcrumb">
-				<span>‹</span> Projetos <b>/</b> <strong>{board.title}</strong>
-			</nav>
-			<div class="project-details">
-				<div class="project-icon" aria-hidden="true">⌘</div>
-				<div>
-					<h1 id="project-title">{board.title}</h1>
-					<p>{board.description ?? 'Quadro de tarefas'}</p>
-				</div>
-			</div>
-			<div class="project-progress" aria-label={`Progresso do projeto: ${progress}%`}>
-				<div class="progress"><i style={`width: ${progress}%`}></i></div>
-				<strong>{progress}%</strong>
-			</div>
-			<div class="work-clock" class:running={activeEntry !== null}>
-				{#if activeEntry}
-					<span class="clock-dot" aria-hidden="true"></span>
-					<div class="clock-text">
-						<strong aria-live="polite">{formatDuration(elapsedSeconds)}</strong>
-						<span>
-							em {activeEntry.board_title ?? board.title} desde {formatClock(
-								activeEntry.started_at
-							)}
-						</span>
-					</div>
-					<form method="POST" action="?/stop_work" use:enhance>
-						<button class="clock-action stop" type="submit">Encerrar trabalho</button>
-					</form>
-				{:else}
-					<form method="POST" action="?/start_work" use:enhance>
-						<input type="hidden" name="board_id" value={board.id} />
-						<button class="clock-action start" type="submit">Iniciar trabalho</button>
-					</form>
-				{/if}
-			</div>
-		</section>
+    <nav bind:this={feedTabs} class="tabs" aria-label="Filtros do feed de Atividade">
+      {#each tabs as tab (tab.id)}
+        <a
+          class="tab"
+          class:active={activeTab === tab.id}
+          href={tab.href}
+          aria-current={activeTab === tab.id ? "page" : undefined}
+        >
+          <span>{tab.label}</span>
+        </a>
+      {/each}
+    </nav>
+  </header>
 
-		<section class="board-scroll" aria-label="Quadro Kanban">
-			<div
-				class="board"
-				style={`grid-template-columns: repeat(${Math.max(columns.length, 1)}, minmax(15rem, 1fr));`}
-			>
-				{#each columns as column (column.id)}
-					<section
-						class:drop-active={dropTarget === column.id && draggingTaskId !== null}
-						class:in-progress={column.status === 'in_progress'}
-						class="kanban-column"
-						ondragover={(event) => allowDrop(event, column.id)}
-						ondragleave={() => dropTarget = null}
-						ondrop={(event) => moveTask(event, column.id)}
-						aria-labelledby={`${column.id}-heading`}
-					>
-						<header class="column-heading">
-							<div class="heading-name">
-								<i></i>
-								<h2 id={`${column.id}-heading`}>{column.name}</h2>
-								<span>{column.tasks.length}</span>
-							</div>
-							<button
-								class="add-card"
-								type="button"
-								aria-label={`Adicionar tarefa em ${column.name}`}
-								onclick={() => openModal(column.id)}
-							>
-								+
-							</button>
-						</header>
+  <div class="feed-body">
+    {#if data.linkedPost}
+      <div class="linked-post-actions">
+        <a class="cta" href="/?aba=publicacoes">Voltar ao feed</a>
+      </div>
+      {#if data.linkedPost.status === "visible"}
+        {#key `${data.currentUserId}:${data.linkedPost.post.id}`}
+          <PostCard
+            post={data.linkedPost.post}
+            {now}
+            drafts={draftsFor(data.currentUserId, data.linkedPost.post.id)}
+            linked
+          />
+        {/key}
+      {:else}
+        <section class="empty-state">
+          <span class="empty-icon" aria-hidden="true">
+            <Icon name="info" size={22} />
+          </span>
+          {#if data.linkedPost.status === "missing"}
+            <h2>Publicação indisponível</h2>
+            <p>Ela pode ter sido removida ou estar restrita a Membros do Projeto.</p>
+          {:else}
+            <h2>Não foi possível carregar a publicação</h2>
+            <p>Tente abrir o link novamente em instantes.</p>
+          {/if}
+        </section>
+      {/if}
+    {:else}
+      {@render regularFeed()}
+    {/if}
+  </div>
+</div>
 
-						<div class="column-body">
-							{#each column.tasks as task (task.id)}
-								<article
-									class:dragging={draggingTaskId === task.id}
-									class="task-card"
-									draggable="true"
-									ondragstart={(event) => startDrag(event, task.id)}
-									ondragend={finishDrag}
-								>
-									<header class="task-header">
-										<h3>{task.title}</h3>
-										<form method="POST" action="?/delete" use:enhance class="task-delete">
-											<input type="hidden" name="task_id" value={task.id} />
-											<button type="submit" aria-label={`Excluir ${task.title}`} title="Excluir">
-												×
-											</button>
-										</form>
-									</header>
-									{#if task.description}
-										<p class="task-description">{task.description}</p>
-									{/if}
-									{#if canEditTasks}
-										<form method="POST" action="?/assign" use:enhance class="task-assignee">
-											<input type="hidden" name="task_id" value={task.id} />
-											<label>
-												<span class="sr-only">Responsável por {task.title}</span>
-												<select
-													name="assignee_id"
-													value={task.assignee_id ?? ''}
-													onchange={submitAssignee}
-													aria-label={`Responsável por ${task.title}`}
-												>
-													<option value="">Sem responsável</option>
-													{#each members as member (member.user_id)}
-														<option value={member.user_id}>{memberLabel(member)}</option>
-													{/each}
-												</select>
-											</label>
-										</form>
-									{:else if memberFor(task.assignee_id)}
-										<p class="task-assignee-readonly">
-											◉ {memberLabel(memberFor(task.assignee_id)!)}
-										</p>
-									{/if}
-									<div class="task-meta">
-										<span class={`priority ${priorityClass(task.priority)}`}>
-											⚑ {priorityLabels[task.priority]}
-										</span>
-										{#if formatDueDate(task.due_date)}
-											<span>◷ {formatDueDate(task.due_date)}</span>
-										{/if}
-									</div>
-								</article>
-							{:else}
-								<p class="column-empty">Nenhuma tarefa.</p>
-							{/each}
-						</div>
-					</section>
-				{:else}
-					<p class="column-empty">Este quadro ainda não possui colunas.</p>
-				{/each}
-			</div>
-		</section>
-	{:else}
-		<section class="empty-state">
-			<h1>Nenhum quadro por aqui</h1>
-			<p>
-				{data.unavailable
-					? 'Não foi possível carregar seus quadros agora. Tente novamente em instantes.'
-					: 'Você ainda não participa de nenhum quadro.'}
-			</p>
-		</section>
-	{/if}
-</main>
+{#snippet regularFeed()}
+    <PostComposer
+      userName={data.user?.nome ?? "Você"}
+      projetos={data.projetos ?? []}
+    />
 
-{#if isModalOpen}
-	<button class="modal-backdrop" type="button" aria-label="Fechar nova tarefa" onclick={closeModal}
-	></button>
-	<dialog open class="task-modal" aria-labelledby="modal-title">
-		<form method="POST" action="?/create" use:enhance={createEnhance} class="task-form">
-			<input type="hidden" name="column_id" value={newTaskColumn} />
-			<header>
-				<h2 id="modal-title">Nova tarefa</h2>
-				<button type="button" aria-label="Fechar" onclick={closeModal}>×</button>
-			</header>
-			<label class="field full">
-				<span>Título <b>*</b></span>
-				<input
-					name="title"
-					bind:value={newTaskTitle}
-					placeholder="Nome da tarefa"
-					maxlength="255"
-					required
-				/>
-			</label>
-			<label class="field full">
-				<span>Descrição</span>
-				<textarea
-					name="description"
-					bind:value={newTaskDescription}
-					rows="3"
-					placeholder="Descreva a tarefa..."
-				></textarea>
-			</label>
-			<label class="field full">
-				<span>Prioridade</span>
-				<select name="priority" bind:value={newTaskPriority}>
-					{#each priorityOptions as option (option.value)}
-						<option value={option.value}>{option.label}</option>
-					{/each}
-				</select>
-			</label>
-			<label class="field full">
-				<span>Responsável</span>
-				<select name="assignee_id" bind:value={newTaskAssignee}>
-					<option value="">Sem responsável</option>
-					{#each members as member (member.user_id)}
-						<option value={member.user_id}>{memberLabel(member)}</option>
-					{/each}
-				</select>
-			</label>
-			{#if form?.error}
-				<p class="form-error" role="alert">{form.error}</p>
-			{/if}
-			<footer>
-				<button class="cancel" type="button" onclick={closeModal}>Cancelar</button>
-				<button class="create" type="submit">Criar tarefa</button>
-			</footer>
-		</form>
-	</dialog>
-{/if}
+    {#if activeTab === "publicacoes" || activeTab === "salvos"}
+      {#if data.socialUnavailable}
+        <section class="empty-state" role="alert">
+          <span class="empty-icon" aria-hidden="true">
+            <Icon name="alert" size={22} />
+          </span>
+          <h2>Não foi possível carregar as publicações</h2>
+          <p>O serviço está indisponível no momento. Tente novamente em instantes.</p>
+        </section>
+      {:else if data.socialInvalid}
+        <section class="empty-state">
+          <span class="empty-icon" aria-hidden="true">
+            <Icon name="info" size={22} />
+          </span>
+          <h2>Resposta inesperada</h2>
+          <p>
+            Não foi possível ler as publicações recebidas. Recarregue a página para tentar
+            novamente.
+          </p>
+        </section>
+      {:else if feedEntries.length === 0}
+        {#if activeTab === "salvos"}
+          <section class="empty-state">
+            <span class="empty-icon social" aria-hidden="true">
+              <Icon name="bookmark" size={22} />
+            </span>
+            <h2>Você ainda não salvou publicações</h2>
+            <p>
+              Use <strong>Salvar</strong> em uma publicação para guardá-la aqui e ler quando
+              quiser.
+            </p>
+            <div class="empty-actions">
+              <a class="cta primary" href="/?aba=tudo">Explorar o feed</a>
+            </div>
+          </section>
+        {:else}
+          <section class="empty-state">
+            <span class="empty-icon social" aria-hidden="true">
+              <Icon name="sparkles" size={22} />
+            </span>
+            <h2>Nenhuma publicação ainda</h2>
+            <p>
+              Compartilhe uma novidade para iniciar a conversa.
+            </p>
+            <div class="empty-actions">
+              <a class="cta" href="/?aba=tudo">Ver toda a Atividade</a>
+            </div>
+          </section>
+        {/if}
+      {:else}
+        {@render feedTimeline()}
+      {/if}
+    {:else if activeTab === "entregas"}
+      {#if data.unavailable}
+        <section class="empty-state" role="alert">
+          <span class="empty-icon" aria-hidden="true">
+            <Icon name="alert" size={22} />
+          </span>
+          <h2>Não foi possível carregar a Atividade</h2>
+          <p>O serviço está indisponível no momento. Tente novamente em instantes.</p>
+        </section>
+      {:else if data.invalid}
+        <section class="empty-state">
+          <span class="empty-icon" aria-hidden="true">
+            <Icon name="info" size={22} />
+          </span>
+          <h2>Resposta inesperada</h2>
+          <p>
+            Não foi possível ler os itens recebidos. Recarregue a página para tentar novamente.
+          </p>
+        </section>
+      {:else if feedEntries.length === 0}
+        <section class="empty-state">
+          <span class="empty-icon success" aria-hidden="true">
+            <Icon name="circle-check" size={22} />
+          </span>
+          <h2>Nenhuma entrega concluída ainda</h2>
+          <p>Assim que uma Tarefa for movida para Concluído nos seus Projetos, ela aparece aqui.</p>
+          <div class="empty-actions">
+            <a class="cta" href="/?aba=tudo">Ver toda a Atividade</a>
+          </div>
+        </section>
+      {:else}
+        {@render feedTimeline()}
+      {/if}
+    {:else}
+      {#if data.unavailable}
+        <div class="inline-alert" role="alert">
+          <Icon name="alert" size={16} />
+          <span>Não foi possível carregar os sinais dos Projetos agora.</span>
+        </div>
+      {:else if data.invalid}
+        <div class="inline-alert">
+          <Icon name="info" size={16} />
+          <span>Resposta inesperada nos sinais dos Projetos.</span>
+        </div>
+      {/if}
+      {#if data.socialUnavailable}
+        <div class="inline-alert" role="alert">
+          <Icon name="alert" size={16} />
+          <span>Não foi possível carregar as publicações agora.</span>
+        </div>
+      {:else if data.socialInvalid}
+        <div class="inline-alert">
+          <Icon name="info" size={16} />
+          <span>Resposta inesperada nas publicações.</span>
+        </div>
+      {/if}
+
+      {#if feedEntries.length === 0}
+        {#if !data.unavailable && !data.invalid && !data.socialUnavailable && !data.socialInvalid}
+          {#if activeTab === "seguindo"}
+            <section class="empty-state">
+              <span class="empty-icon social" aria-hidden="true">
+                <Icon name="users" size={22} />
+              </span>
+              <h2>Ninguém seguido com sinais por aqui</h2>
+              <p>
+                Siga colegas para acompanhar publicações, movimentações, entregas e registros de
+                Ponto em um só lugar.
+              </p>
+              <div class="empty-actions">
+                <a class="cta primary" href="/oportunidades">Explorar Oportunidades</a>
+                <a class="cta" href="/perfil">Ver meu Currículo Vivo</a>
+              </div>
+            </section>
+          {:else}
+            <section class="empty-state">
+              <span class="empty-icon" aria-hidden="true">
+                <Icon name="sparkles" size={22} />
+              </span>
+              <h2>Tudo tranquilo por enquanto</h2>
+              <p>
+                Publique uma novidade ou aguarde quando alguém criar ou concluir uma Tarefa,
+                iniciar o Ponto ou trabalhar no Companion.
+              </p>
+              <div class="empty-actions">
+                <a class="cta primary" href="/oportunidades">Descobrir Projetos</a>
+              </div>
+            </section>
+          {/if}
+        {/if}
+      {:else}
+        {@render feedTimeline()}
+      {/if}
+    {/if}
+{/snippet}
 
 <style>
-	:global(body) {
-		overflow-x: hidden;
-	}
-
-	.hidden-form {
-		display: none;
-	}
-
-	.kanban-page {
-		min-height: calc(100vh - 4.5rem);
-		background: var(--background);
-		color: var(--foreground);
-	}
-
-	.alert,
-	.notice {
-		margin: 0;
-		padding: 0.7rem 1.85rem;
-		font-size: 0.85rem;
-	}
-
-	.alert {
-		background: #3a1220;
-		color: #ffb3c0;
-	}
-
-	.notice {
-		background: #102a24;
-		color: #8fe3c8;
-	}
-
-	.project-overview {
-		position: relative;
-		min-height: 8.7rem;
-		box-sizing: border-box;
-		padding: 1.35rem 1.85rem 1.25rem;
-		border-bottom: 1px solid var(--border);
-		background: #0d1026;
-	}
-
-	.breadcrumb {
-		display: flex;
-		align-items: center;
-		gap: 0.55rem;
-		color: #6f83a4;
-		font-size: 0.96rem;
-		font-weight: 500;
-	}
-
-	.breadcrumb span {
-		font-size: 1.45rem;
-		line-height: 0.6;
-	}
-
-	.breadcrumb b {
-		color: #536078;
-	}
-
-	.breadcrumb strong {
-		color: var(--foreground);
-	}
-
-	.project-details {
-		display: flex;
-		gap: 0.9rem;
-		align-items: center;
-		margin-top: 1.1rem;
-	}
-
-	.project-icon {
-		display: grid;
-		width: 2.8rem;
-		height: 2.8rem;
-		place-items: center;
-		border: 1px solid #3d3577;
-		border-radius: 50%;
-		background: #201e4a;
-		color: #d6e95d;
-		font-size: 1.65rem;
-		font-weight: 800;
-		transform: rotate(-14deg);
-	}
-
-	.project-details h1 {
-		margin: 0 0 0.15rem;
-		font: 800 1.15rem var(--app-font-display);
-		letter-spacing: -0.04em;
-	}
-
-	.project-details p {
-		margin: 0;
-		color: #7085a7;
-		font-size: 0.77rem;
-	}
-
-	.project-progress {
-		position: absolute;
-		right: 1.85rem;
-		bottom: 2.25rem;
-		display: flex;
-		align-items: center;
-		gap: 0.65rem;
-	}
-
-	.progress {
-		width: 7.5rem;
-		height: 0.42rem;
-		overflow: hidden;
-		border-radius: 1rem;
-		background: #202744;
-	}
-
-	.progress i {
-		display: block;
-		height: 100%;
-		border-radius: inherit;
-		background: #7859ff;
-		transition: width 0.2s ease;
-	}
-
-	.project-progress > strong {
-		color: #9073ff;
-		font-size: 0.9rem;
-	}
-
-	.work-clock {
-		position: absolute;
-		bottom: 2.25rem;
-		left: 1.85rem;
-		display: flex;
-		align-items: center;
-		gap: 0.7rem;
-	}
-
-	.work-clock form {
-		margin: 0;
-	}
-
-	.work-clock .clock-dot {
-		width: 0.55rem;
-		height: 0.55rem;
-		flex: 0 0 auto;
-		border-radius: 50%;
-		background: #22d6fc;
-		box-shadow: 0 0 0 4px rgba(34, 214, 252, 0.14);
-		animation: clock-pulse 1.8s ease-in-out infinite;
-	}
-
-	.clock-text {
-		display: grid;
-		gap: 0.1rem;
-		line-height: 1.05;
-	}
-
-	.clock-text strong {
-		color: #fff;
-		font: 700 1rem var(--app-font-mono);
-		letter-spacing: 0.04em;
-	}
-
-	.clock-text span {
-		max-width: 17rem;
-		overflow: hidden;
-		color: #7085a7;
-		font-size: 0.72rem;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-
-	.clock-action {
-		border: 1px solid transparent;
-		border-radius: 0.8rem;
-		padding: 0.55rem 0.92rem;
-		font: 700 0.78rem var(--app-font-display);
-		cursor: pointer;
-		transition:
-			background 0.15s,
-			border-color 0.15s;
-	}
-
-	.clock-action.start {
-		background: #7859ff;
-		color: #fff;
-	}
-
-	.clock-action.start:hover {
-		background: #8a70ff;
-	}
-
-	.clock-action.stop {
-		border-color: #7b3c50;
-		background: #2b1f3c;
-		color: #ff9ca8;
-	}
-
-	.clock-action.stop:hover {
-		border-color: #a04961;
-		background: #3a2749;
-	}
-
-	@keyframes clock-pulse {
-		50% {
-			opacity: 0.35;
-		}
-	}
-
-	.board-scroll {
-		overflow-x: auto;
-		padding: 1.9rem 1.85rem;
-	}
-
-	.board {
-		display: grid;
-		gap: 1.25rem;
-	}
-
-	.kanban-column.in-progress {
-		border-color: #4a3d9b;
-		background: rgba(120, 89, 255, 0.06);
-	}
-
-	.sr-only {
-		position: absolute;
-		width: 1px;
-		height: 1px;
-		overflow: hidden;
-		clip: rect(0 0 0 0);
-		white-space: nowrap;
-	}
-
-	.task-assignee {
-		margin: 0.25rem 0 0.55rem;
-	}
-
-	.task-assignee select {
-		width: 100%;
-		border: 1px solid #2b3158;
-		border-radius: 0.6rem;
-		padding: 0.35rem 0.5rem;
-		background: #151a35;
-		color: #b9c3dc;
-		font: 600 0.7rem var(--app-font-display);
-		outline: none;
-	}
-
-	.task-assignee select:focus-visible {
-		border-color: #7859ff;
-		box-shadow: 0 0 0 2px rgba(120, 89, 255, 0.25);
-	}
-
-	.task-assignee-readonly {
-		margin: 0.2rem 0 0.5rem;
-		color: #8f9dbb;
-		font-size: 0.72rem;
-	}
-
-	.kanban-column {
-		min-height: 43.8rem;
-		border: 1px solid #302766;
-		border-radius: 1.15rem;
-		background: rgba(10, 13, 32, 0.62);
-		transition: border-color 0.18s, background 0.18s;
-	}
-
-	.kanban-column.drop-active {
-		border-color: #7859ff;
-		background: rgba(120, 89, 255, 0.12);
-		box-shadow: inset 0 0 0 1px #7859ff;
-	}
-
-	.column-heading {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		min-height: 2.75rem;
-		padding: 0.72rem 0.82rem 0.45rem;
-	}
-
-	.heading-name {
-		display: flex;
-		align-items: center;
-		gap: 0.58rem;
-	}
-
-	.heading-name i {
-		width: 0.64rem;
-		height: 0.64rem;
-		border-radius: 50%;
-		background: #7064ff;
-	}
-
-	.heading-name h2 {
-		margin: 0;
-		color: #fff;
-		font: 800 0.98rem var(--app-font-display);
-		letter-spacing: -0.02em;
-	}
-
-	.heading-name span {
-		display: grid;
-		width: 1.48rem;
-		height: 1.48rem;
-		place-items: center;
-		border-radius: 50%;
-		background: #1b2344;
-		color: #72809e;
-		font-size: 0.73rem;
-	}
-
-	.add-card {
-		display: grid;
-		width: 2rem;
-		height: 2rem;
-		place-items: center;
-		border: 0;
-		border-radius: 50%;
-		padding: 0;
-		background: transparent;
-		color: #71809d;
-		cursor: pointer;
-		font-size: 1.3rem;
-		line-height: 1;
-	}
-
-	.add-card:hover {
-		color: #fff;
-		background: #1b2344;
-	}
-
-	.column-body {
-		display: grid;
-		gap: 0.65rem;
-		padding: 0.65rem;
-	}
-
-	.task-card {
-		display: flex;
-		min-height: 6rem;
-		box-sizing: border-box;
-		flex-direction: column;
-		padding: 1.05rem;
-		border: 1px solid #302766;
-		border-radius: 1.12rem;
-		background: #1d2342;
-		box-shadow: 0 10px 20px rgba(0, 0, 0, 0.07);
-		cursor: grab;
-		transition: opacity 0.15s, transform 0.15s;
-	}
-
-	.task-card.dragging {
-		opacity: 0.28;
-	}
-
-	.task-card:active {
-		cursor: grabbing;
-		transform: rotate(1deg);
-	}
-
-	.task-header {
-		display: flex;
-		align-items: flex-start;
-		justify-content: space-between;
-		gap: 0.5rem;
-	}
-
-	.task-header h3 {
-		margin: 0 0 0.44rem;
-		color: #fff;
-		font: 700 0.94rem var(--app-font-display);
-		letter-spacing: -0.035em;
-	}
-
-	.task-delete button {
-		border: 0;
-		padding: 0;
-		background: transparent;
-		color: #71809d;
-		cursor: pointer;
-		font-size: 1.1rem;
-		line-height: 1;
-	}
-
-	.task-delete button:hover {
-		color: #ff7b8a;
-	}
-
-	.task-description {
-		margin: 0 0 0.4rem;
-		color: #8c9ab6;
-		font-size: 0.72rem;
-	}
-
-	.task-meta {
-		display: flex;
-		gap: 0.68rem;
-		align-items: center;
-		margin-top: auto;
-		color: #71809d;
-		font-size: 0.72rem;
-	}
-
-	.priority {
-		font-weight: 700;
-	}
-
-	.priority.low {
-		color: #21c99b;
-	}
-
-	.priority.medium {
-		color: #f3af1d;
-	}
-
-	.priority.high {
-		color: #fa535d;
-	}
-
-	.priority.urgent {
-		color: #ff7ad9;
-	}
-
-	.column-empty {
-		margin: 0;
-		padding: 0.75rem;
-		color: #71809d;
-		font-size: 0.8rem;
-	}
-
-	.empty-state {
-		display: grid;
-		min-height: calc(100vh - 4.5rem);
-		place-content: center;
-		gap: 0.5rem;
-		padding: 2rem;
-		text-align: center;
-	}
-
-	.empty-state h1 {
-		margin: 0;
-		font: 800 1.3rem var(--app-font-display);
-	}
-
-	.empty-state p {
-		margin: 0;
-		color: #71809d;
-	}
-
-	.modal-backdrop {
-		position: fixed;
-		z-index: 20;
-		inset: 0;
-		border: 0;
-		background: rgba(0, 2, 12, 0.78);
-		backdrop-filter: blur(6px);
-		cursor: default;
-	}
-
-	.task-modal {
-		position: fixed;
-		z-index: 21;
-		top: 50%;
-		left: 50%;
-		width: min(38rem, calc(100vw - 2rem));
-		max-height: calc(100dvh - 2rem);
-		box-sizing: border-box;
-		overflow-y: auto;
-		transform: translate(-50%, -50%);
-		border: 1px solid #332777;
-		border-radius: 1.15rem;
-		padding: 1.85rem;
-		background: #10142d;
-		color: var(--foreground);
-		box-shadow: 0 24px 70px rgba(0, 0, 0, 0.6);
-	}
-
-	.task-modal header {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		margin-bottom: 1.35rem;
-	}
-
-	.task-modal h2 {
-		margin: 0;
-		font: 800 1.18rem var(--app-font-display);
-		letter-spacing: -0.04em;
-	}
-
-	.task-modal header button {
-		display: grid;
-		width: 2rem;
-		height: 2rem;
-		place-items: center;
-		border: 0;
-		padding: 0;
-		background: transparent;
-		color: #71809d;
-		cursor: pointer;
-		font-size: 1.55rem;
-		line-height: 1;
-	}
-
-	.field {
-		display: grid;
-		gap: 0.5rem;
-		color: #f3f4fb;
-		font-size: 0.78rem;
-		font-weight: 700;
-	}
-
-	.field.full {
-		margin-bottom: 1.15rem;
-	}
-
-	.field b {
-		color: #ff5b68;
-	}
-
-	.field input,
-	.field textarea,
-	.field select {
-		width: 100%;
-		box-sizing: border-box;
-		border: 1px solid #2b2660;
-		border-radius: 0.95rem;
-		padding: 0.72rem 0.92rem;
-		background: #161d30;
-		color: var(--foreground);
-		font: 500 0.9rem var(--app-font-display);
-		outline: none;
-	}
-
-	.field textarea {
-		resize: vertical;
-	}
-
-	.form-error {
-		margin: 0 0 1rem;
-		color: #ff7b8a;
-		font-size: 0.82rem;
-	}
-
-	.task-form footer {
-		display: flex;
-		justify-content: flex-end;
-		gap: 0.65rem;
-	}
-
-	.task-form footer button {
-		border: 0;
-		border-radius: 0.9rem;
-		padding: 0.65rem 1.1rem;
-		cursor: pointer;
-		font: 700 0.85rem var(--app-font-display);
-	}
-
-	.task-form .cancel {
-		background: #1b2344;
-		color: #c3cbe0;
-	}
-
-	.task-form .create {
-		background: #7859ff;
-		color: #fff;
-	}
-
-	@media (max-width: 780px) {
-		.project-overview {
-			min-height: 17rem;
-			padding: 1.15rem;
-		}
-
-		.project-progress {
-			right: 1.15rem;
-			bottom: 1.2rem;
-		}
-
-		.work-clock {
-			position: static;
-			margin-top: 1.1rem;
-		}
-
-		.progress {
-			width: 4rem;
-		}
-
-		.board-scroll {
-			padding: 1.75rem 1.15rem;
-		}
-
-		.task-modal {
-			padding: 1.3rem;
-		}
-	}
+  .feed-page {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    margin: 0 auto;
+    min-height: 100%;
+    border-inline: 1px solid var(--divider-hairline);
+    background: var(--surface-card);
+  }
+
+  .feed-topbar {
+    position: sticky;
+    top: var(--mobile-header-height, 0px);
+    z-index: 10;
+    background: var(--surface-glass);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--divider-hairline);
+    padding: 1rem 1.25rem 0;
+  }
+
+  .feed-topbar-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-bottom: 0.65rem;
+  }
+
+  .feed-title {
+    margin: 0;
+    color: var(--text-strong);
+    font: 800 var(--text-size-xl)/1.2 var(--app-font-display);
+    letter-spacing: -0.025em;
+    text-wrap: balance;
+  }
+
+  .tabs {
+    display: flex;
+    align-items: center;
+    gap: 0.15rem;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .tabs::-webkit-scrollbar {
+    display: none;
+  }
+
+  .tab {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    padding: 0.55rem 0.8rem 0.72rem;
+    color: var(--text-muted);
+    font: 600 var(--text-size-sm)/1.2 var(--app-font-display);
+    text-decoration: none;
+    white-space: nowrap;
+    border-radius: var(--app-radius-sm) var(--app-radius-sm) 0 0;
+    transition:
+      color 0.14s ease,
+      background-color 0.14s ease;
+  }
+
+  .tab:hover {
+    color: var(--text-strong);
+    background: color-mix(in srgb, var(--surface-hover) 60%, transparent);
+  }
+
+  .tab:focus-visible {
+    outline: 2px solid var(--border-focus);
+    outline-offset: -2px;
+  }
+
+  .tab.active {
+    color: var(--text-strong);
+    font-weight: 700;
+  }
+
+  .tab.active::after {
+    content: "";
+    position: absolute;
+    left: 0.6rem;
+    right: 0.6rem;
+    bottom: 0;
+    height: 2.5px;
+    border-radius: 999px 999px 0 0;
+    background: var(--social-accent);
+  }
+
+  .feed-body {
+    flex: 1 1 auto;
+  }
+
+  .linked-post-actions {
+    padding: 0.75rem 1rem;
+    border-bottom: 1px solid var(--divider-hairline);
+  }
+
+  .timeline {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .inline-alert {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0.85rem 1rem 0;
+    padding: 0.65rem 0.85rem;
+    border: 1px solid var(--alert-danger-border);
+    border-radius: var(--app-radius-sm);
+    background: var(--alert-danger-bg);
+    color: var(--alert-danger-fg);
+    font-size: var(--text-size-xs);
+    line-height: 1.4;
+  }
+
+  .empty-state {
+    display: grid;
+    justify-items: start;
+    gap: 0.55rem;
+    margin: 2rem 1rem;
+    padding: 1.5rem 1.35rem;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--app-radius-md);
+    background: var(--surface-card);
+  }
+
+  .empty-icon {
+    display: grid;
+    place-items: center;
+    width: 2.5rem;
+    height: 2.5rem;
+    border-radius: var(--app-radius-md);
+    background: var(--surface-soft);
+    color: var(--text-muted);
+  }
+
+  .empty-icon.social {
+    background: var(--social-accent-soft);
+    color: var(--social-accent);
+  }
+
+  .empty-icon.success {
+    background: var(--state-success-soft);
+    color: var(--state-success);
+  }
+
+  .empty-state h2 {
+    margin: 0.15rem 0 0;
+    color: var(--text-strong);
+    font: 700 var(--text-size-lg)/1.3 var(--app-font-display);
+    letter-spacing: -0.02em;
+  }
+
+  .empty-state p {
+    margin: 0;
+    max-width: 34rem;
+    color: var(--text-muted);
+    font-size: var(--text-size-sm);
+    line-height: var(--leading-body);
+  }
+
+  .empty-state strong {
+    color: var(--text-strong);
+    font-weight: 600;
+  }
+
+  .empty-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.55rem;
+    margin-top: 0.4rem;
+  }
+
+  .cta {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.5rem 0.95rem;
+    border: 1px solid var(--border-default);
+    border-radius: 999px;
+    background: var(--surface-soft);
+    color: var(--text-strong);
+    font: 600 var(--text-size-xs)/1.3 var(--app-font-display);
+    text-decoration: none;
+    transition:
+      background-color 0.14s ease,
+      border-color 0.14s ease;
+  }
+
+  .cta:hover {
+    background: var(--surface-hover);
+    border-color: var(--border-strong);
+  }
+
+  .cta.primary {
+    background: var(--brand);
+    border-color: var(--brand);
+    color: var(--brand-fg);
+  }
+
+  .cta.primary:hover {
+    background: var(--brand-strong);
+    border-color: var(--brand-strong);
+  }
+
+  .cta:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
+  }
+
+  @media (max-width: 640px) {
+    .feed-topbar {
+      padding: 0.75rem 0.75rem 0;
+    }
+
+    .tabs {
+      flex-wrap: wrap;
+      gap: 0;
+    }
+
+    .tab {
+      padding: 0.55rem 0.55rem 0.7rem;
+      font-size: 0.78rem;
+    }
+
+    .empty-state {
+      margin: 1.25rem 0.75rem;
+    }
+
+    .inline-alert {
+      margin: 0.75rem 0.75rem 0;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .tab,
+    .cta {
+      transition: none;
+    }
+  }
 </style>

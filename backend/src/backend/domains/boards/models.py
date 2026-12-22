@@ -45,12 +45,34 @@ class BoardColumnStatus(StrEnum):
     DONE = "done"
 
 
+class EstadoProjeto(StrEnum):
+    """Estado do Projeto: contratação, em andamento e concluído."""
+
+    CONTRATANDO = "contratando"
+    EM_ANDAMENTO = "em_andamento"
+    CONCLUIDO = "concluido"
+
+
 class Board(Base):
     __tablename__ = "boards"
+    __table_args__ = (
+        CheckConstraint(
+            "estado IN ('contratando', 'em_andamento', 'concluido')",
+            name="ck_boards_estado",
+        ),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(GUID(), primary_key=True, default=uuid.uuid4)
     title: Mapped[str] = mapped_column(String(255), nullable=False)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    estado: Mapped[str] = mapped_column(
+        String(20),
+        nullable=False,
+        default=EstadoProjeto.CONTRATANDO,
+        server_default=EstadoProjeto.CONTRATANDO,
+    )
+    desafio: Mapped[str | None] = mapped_column(Text, nullable=True)
+    prazo_dias: Mapped[int | None] = mapped_column(Integer, nullable=True)
     owner_id: Mapped[uuid.UUID] = mapped_column(
         GUID(),
         ForeignKey("usuarios.id", ondelete="RESTRICT"),

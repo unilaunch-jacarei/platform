@@ -1,7 +1,10 @@
+export type PapelConta = 'desenvolvedor' | 'cliente' | 'gerente';
+
 export interface User {
 	id: string;
 	email: string;
 	nome: string;
+	papel_conta: PapelConta;
 	is_active?: boolean;
 	is_superuser?: boolean;
 	is_verified?: boolean;

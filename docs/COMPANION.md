@@ -85,8 +85,8 @@ POST /api/v1/companion/sessions
 POST /api/v1/companion/sessions/{id}/heartbeat
 POST /api/v1/companion/sessions/{id}/stop
 POST /api/v1/companion/sessions/{id}/screenshots   (multipart)
-GET  /api/v1/boards/{board_id}/screenshots         (cliente, viewer+)
-GET  /api/v1/screenshots/{id}                      (conteúdo, privado)
+GET  /api/v1/boards/{board_id}/screenshots         (Auditoria, apenas Moderador)
+GET  /api/v1/screenshots/{id}                      (conteúdo, apenas Moderador)
 ```
 
 Rotas públicas do BFF usadas pelo desktop:
@@ -113,23 +113,22 @@ O proxy do BFF valida cada caminho contra uma allowlist, limita o corpo a 12 MB,
 - O upload usa `client_capture_id` fixo e até 3 tentativas. Se a captura travar por 30s ou falhar 3 vezes, ela é desativada naquela sessão e a UI mostra o motivo; o timer continua.
 - O servidor aceita capturas da sessão até 60s depois do encerramento, para escoar o último envio em trânsito.
 
-## Painel do cliente
+## Auditoria de Evidências
 
-O cliente do produto deve ser adicionado ao quadro com o papel `viewer` (ou superior). A página `/acompanhamento` no frontend web:
+As Evidências são referência de **Auditoria** e nunca aparecem na interface comum da plataforma (ADR 0002). A consulta é excepcional e fica restrita ao **Moderador** em `/auditoria/evidencias`:
 
-- lista os projetos acessíveis;
-- mostra as capturas agrupadas por tarefa;
+- lista as Evidências capturadas pelo Companion agrupadas por Tarefa;
 - exibe responsável, coluna, tempo total e horário de cada captura;
-- carrega imagens sob demanda via `/api/screenshots/{id}`, que valida o cookie de sessão e busca o conteúdo no backend;
+- carrega imagens sob demanda via `/api/screenshots/{id}`, que valida a sessão do Moderador no BFF e busca o conteúdo no backend;
 - nunca expõe URL pública ou token no navegador.
 
-![Painel do cliente com capturas agrupadas por tarefa](assets/client-screenshots.png)
+A rota legada `/acompanhamento` não é mais uma área de UI: redireciona para `/projetos/{id}/metricas` (Projeto indicado em `?board=`) ou para `/` sem Projeto.
 
 ## Privacidade e consentimento
 
 - A tela de início exige confirmação explícita de que a captura periódica será feita.
 - A tela da sessão e o menu da bandeja indicam se as capturas estão ativas ou desativadas.
-- As imagens são acessíveis apenas a membros do quadro do projeto.
+- As imagens só são acessíveis ao **Moderador** em `/auditoria/evidencias` (Auditoria); membros do Projeto e Cliente nunca veem Evidências.
 - Não há captura fora de uma sessão ativa.
 - O servidor define `Cache-Control: private, no-store` nas imagens.
 - Recomenda-se definir uma política de retenção e um canal de solicitação de exclusão antes de uso em produção; hoje a retenção é responsabilidade operacional do deploy.

@@ -29,3 +29,17 @@
   pointer-events: none !important;
   user-select: none !important;
 }
+
+/* 5. Largura de leitura: páginas de leitura (Início, Oportunidades, Currículo
+   Vivo, Auditoria) ficam no mesmo eixo esquerdo da coluna central, limitadas
+   a ~48rem de linha; o Quadro e as Métricas usam a largura inteira. */
+.reading-column {
+  width: 100%;
+  max-width: 48rem;
+  margin-inline: auto;
+}
+
+/* 6. Números tabulares para contadores, cronômetros, métricas e tabelas */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
