@@ -15,6 +15,8 @@ import {
 import { parsePerfilPresenca, type PerfilPresenca, type PerfilVinculo } from '#lib/perfil.ts';
 import { parsePapelConta, type PapelConta } from '#lib/papel-conta.ts';
 
+export const HOVER_CARD_FOCUS_FALLBACK = Symbol('Card de Perfil focus fallback');
+
 export const HOVER_OPEN_DELAY_MS = 250;
 export const HOVER_CLOSE_DELAY_MS = 150;
 export const HOVER_CARD_OFFSET = 10;

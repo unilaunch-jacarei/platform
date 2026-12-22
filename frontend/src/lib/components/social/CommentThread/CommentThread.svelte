@@ -6,6 +6,7 @@
   import Chip from "../Chip/Chip.svelte";
   import ConfirmDialog from "../ConfirmDialog/ConfirmDialog.svelte";
   import ProfileHoverCard from "../ProfileHoverCard/ProfileHoverCard.svelte";
+  import { createCommentDraft, type CommentDrafts } from "#lib/comment-drafts.svelte.ts";
   import { papelContaLabel } from "#lib/papel-conta.ts";
   import { formatDateTime, formatRelativeTime } from "#lib/formatters.ts";
   import {
@@ -23,11 +24,12 @@
   type CommentThreadProps = {
     open: boolean;
     postId: string;
+    drafts: CommentDrafts;
     now: number;
     onCountChange?: (count: number) => void;
   };
 
-  let { open, postId, now, onCountChange }: CommentThreadProps = $props();
+  let { open, postId, now, drafts, onCountChange }: CommentThreadProps = $props();
 
   const uid = $props.id();
   const rootTextareaId = `${uid}-root`;
@@ -38,19 +40,9 @@
   let loaded = $state(false);
   let loadError = $state<string | null>(null);
 
-  type CommentDraft = {
-    content: string;
-    error: string | null;
-    submitting: boolean;
-  };
-
-  function createDraft(): CommentDraft {
-    return { content: "", error: null, submitting: false };
-  }
-
-  let rootDraft = $state(createDraft());
+  let rootDraft = $derived(drafts.root);
+  let replyDrafts = $derived(drafts.replies);
   let replyingTo = $state<string | null>(null);
-  let replyDrafts = $state<Record<string, CommentDraft>>({});
   let commentRequest: AbortController | undefined;
 
   let actionError = $state<string | null>(null);
@@ -126,7 +118,7 @@
   }
 
   function toggleReply(commentId: string) {
-    replyDrafts[commentId] ??= createDraft();
+    replyDrafts[commentId] ??= createCommentDraft();
     replyingTo = replyingTo === commentId ? null : commentId;
   }
 

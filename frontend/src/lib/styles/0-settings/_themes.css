@@ -427,6 +427,7 @@
   --cosmetic-frame-dourado-glow: 0 0 24px color-mix(in srgb, var(--ul-amber-400) 52%, transparent), 0 0 10px color-mix(in srgb, var(--ul-amber-300) 40%, transparent);
 
   /* Cosméticos — capas/banners */
+  --cosmetic-cover-art-tint: color-mix(in srgb, var(--surface-card) 8%, transparent);
   --cosmetic-cover-nebulosa-bg:
     radial-gradient(circle at 18% 28%, var(--ul-violet-100) 0 1px, transparent 1.8px),
     radial-gradient(circle at 84% 24%, var(--ul-sky-300) 0 1.2px, transparent 2px),
@@ -732,6 +733,7 @@ body.light {
   --cosmetic-frame-dourado-glow: 0 0 14px color-mix(in srgb, var(--ul-amber-600) 28%, transparent);
 
   /* Cosméticos — capas/banners (Light Mode) */
+  --cosmetic-cover-art-tint: color-mix(in srgb, var(--surface-card) 28%, transparent);
   --cosmetic-cover-nebulosa-bg:
     radial-gradient(circle at 22% 35%, color-mix(in srgb, var(--ul-violet-400) 34%, transparent) 0%, transparent 56%),
     radial-gradient(circle at 78% 68%, color-mix(in srgb, var(--ul-indigo-300) 36%, transparent) 0%, transparent 52%),

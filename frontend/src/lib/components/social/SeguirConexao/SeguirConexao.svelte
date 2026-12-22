@@ -1,6 +1,7 @@
 <script lang="ts">
-  import { invalidate } from "$app/navigation";
-  import { CONEXOES_DEPENDENCY, conexaoBotaoLabel } from "#lib/conexoes.ts";
+  import { page } from "$app/state";
+  import { atualizarConexao } from "#lib/connection-client.ts";
+  import { conexaoBotaoLabel } from "#lib/conexoes.ts";
 
   type SeguirConexaoProps = {
     usuarioId: string;
@@ -9,29 +10,28 @@
     /** Nome exibido do participante, para o rótulo acessível ("Seguir Ana"). */
     nome: string;
     size?: "sm" | "md";
+    onFocusLost?: () => void;
   };
 
   const erroId = $props.id();
-  let { usuarioId, seguindo, nome, size = "sm" }: SeguirConexaoProps = $props();
+  let { usuarioId, seguindo, nome, size = "sm", onFocusLost }: SeguirConexaoProps = $props();
   let enviando = $state(false);
   let erro = $state("");
   let label = $derived(enviando ? "Atualizando…" : conexaoBotaoLabel(seguindo));
 
-  async function atualizarConexao() {
+  async function toggleFollow(event: MouseEvent & { currentTarget: HTMLButtonElement }) {
     if (enviando) return;
     enviando = true;
     erro = "";
     const mensagem = seguindo
       ? "Não foi possível deixar de seguir. Tente novamente."
       : "Não foi possível seguir. Tente novamente.";
+    const trigger = event.currentTarget;
+    const hadFocus = document.activeElement === trigger;
     try {
-      const response = await fetch(`/api/seguir/${encodeURIComponent(usuarioId)}`, {
-        method: seguindo ? "DELETE" : "POST"
-      });
-      if (response.ok) {
-        await invalidate(CONEXOES_DEPENDENCY);
-      } else {
-        erro = mensagem;
+      await atualizarConexao(page.data.userId ?? null, usuarioId, !seguindo);
+      if (hadFocus && !trigger.isConnected && document.activeElement === document.body) {
+        onFocusLost?.();
       }
     } catch {
       erro = mensagem;
@@ -46,8 +46,8 @@
     type="button"
     class="seguir-btn"
     class:active={seguindo}
-    onclick={atualizarConexao}
-    disabled={enviando}
+    onclick={toggleFollow}
+    aria-disabled={enviando}
     aria-busy={enviando}
     aria-pressed={seguindo}
     aria-describedby={erro ? erroId : undefined}
@@ -100,7 +100,7 @@
       opacity 140ms ease;
   }
 
-  .seguir-btn:hover:not(:disabled) {
+  .seguir-btn:hover:not([aria-disabled="true"]) {
     background: var(--surface-hover);
     border-color: var(--social-accent);
     color: var(--text-strong);
@@ -112,13 +112,13 @@
     color: var(--brand-fg);
   }
 
-  .seguir-btn.active:hover:not(:disabled) {
+  .seguir-btn.active:hover:not([aria-disabled="true"]) {
     border-color: var(--brand-strong);
     background: var(--brand-strong);
     color: var(--brand-fg);
   }
 
-  .seguir-btn:disabled {
+  .seguir-btn[aria-disabled="true"] {
     opacity: 0.7;
     cursor: progress;
   }

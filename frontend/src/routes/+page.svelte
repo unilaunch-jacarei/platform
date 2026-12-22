@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, setContext } from "svelte";
   import { afterNavigate, goto } from "$app/navigation";
   import type { PageData } from "./$types";
   import Icon from "#lib/components/atoms/Icon/Icon.svelte";
@@ -17,10 +17,29 @@
     type ActivityItem,
     type ActivityTab
   } from "#lib/atividade.ts";
+  import { createCommentDrafts, type CommentDrafts } from "#lib/comment-drafts.svelte.ts";
+  import { HOVER_CARD_FOCUS_FALLBACK } from "#lib/hover-card.ts";
   import { legacyPostPermalink, mergeSocialFeed } from "#lib/social.ts";
   import { formatDateTime, formatDuration, formatRelativeTime } from "#lib/formatters.ts";
 
   let { data }: { data: PageData } = $props();
+
+  let feedTabs = $state<HTMLElement>();
+  setContext(HOVER_CARD_FOCUS_FALLBACK, () => {
+    feedTabs?.querySelector<HTMLElement>('a[aria-current="page"]')?.focus();
+  });
+
+  const commentDrafts = new Map<string, CommentDrafts>();
+
+  function draftsFor(participantId: string | null, postId: string): CommentDrafts {
+    const key = JSON.stringify([participantId, postId]);
+    let drafts = commentDrafts.get(key);
+    if (!drafts) {
+      drafts = createCommentDrafts();
+      commentDrafts.set(key, drafts);
+    }
+    return drafts;
+  }
 
   const tabs: { id: ActivityTab; label: string; href: string }[] = [
     { id: "tudo", label: "Tudo", href: "/?aba=tudo" },
@@ -115,7 +134,7 @@
     {#each feedEntries as entry (entry.id)}
       {#if entry.kind === "post"}
         {#key data.currentUserId}
-          <PostCard post={entry.post} {now} />
+          <PostCard post={entry.post} {now} drafts={draftsFor(data.currentUserId, entry.post.id)} />
         {/key}
       {:else if entry.entry.kind === "burst"}
         <ActivityCard
@@ -166,7 +185,7 @@
       <h1 class="feed-title">Atividade</h1>
     </div>
 
-    <nav class="tabs" aria-label="Filtros do feed de Atividade">
+    <nav bind:this={feedTabs} class="tabs" aria-label="Filtros do feed de Atividade">
       {#each tabs as tab (tab.id)}
         <a
           class="tab"
@@ -187,7 +206,12 @@
       </div>
       {#if data.linkedPost.status === "visible"}
         {#key `${data.currentUserId}:${data.linkedPost.post.id}`}
-          <PostCard post={data.linkedPost.post} {now} linked />
+          <PostCard
+            post={data.linkedPost.post}
+            {now}
+            drafts={draftsFor(data.currentUserId, data.linkedPost.post.id)}
+            linked
+          />
         {/key}
       {:else}
         <section class="empty-state">

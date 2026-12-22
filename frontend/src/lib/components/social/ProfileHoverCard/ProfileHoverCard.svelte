@@ -1,51 +1,7 @@
-<script lang="ts" module>
-  import { parseHoverCard, type HoverCardData } from "#lib/hover-card.ts";
-
-  const CACHE_TTL_MS = 30_000;
-  type CacheEntry = { data: HoverCardData; expiresAt: number };
-  const cache = new Map<string, CacheEntry>();
-  const pending = new Map<string, Promise<HoverCardData | null>>();
-
-  async function loadHoverCard(id: string): Promise<HoverCardData | null> {
-    const cached = cache.get(id);
-    if (cached && cached.expiresAt > Date.now()) return cached.data;
-    const inFlight = pending.get(id);
-    if (inFlight) return inFlight;
-
-    const request = fetch(`/api/hover-card/${encodeURIComponent(id)}`, {
-      headers: { accept: "application/json" }
-    })
-      .then(async (response) => {
-        if (!response.ok) return null;
-        const payload = await response.json().catch(() => null);
-        const parsed = parseHoverCard(payload);
-        if (parsed) {
-          cache.set(id, { data: parsed, expiresAt: Date.now() + CACHE_TTL_MS });
-        }
-        return parsed;
-      })
-      .catch(() => null)
-      .finally(() => {
-        pending.delete(id);
-      });
-
-    pending.set(id, request);
-    return request;
-  }
-
-  function patchCachedFollow(id: string, following: boolean): void {
-    const cached = cache.get(id);
-    if (!cached) return;
-    cached.data = {
-      ...cached.data,
-      vinculo: { ...cached.data.vinculo, seguindo: following }
-    };
-  }
-</script>
-
 <script lang="ts">
-  import { onDestroy, onMount, tick, type Snippet } from "svelte";
+  import { getContext, onDestroy, onMount, tick, type Snippet } from "svelte";
   import { page } from "$app/state";
+  import { atualizarConexao, cachedHoverCard, loadHoverCard } from "#lib/connection-client.ts";
   import Icon from "#lib/components/atoms/Icon/Icon.svelte";
   import Avatar from "#lib/components/social/Avatar/Avatar.svelte";
   import Chip from "#lib/components/social/Chip/Chip.svelte";
@@ -60,6 +16,7 @@
   import { formatNumber } from "#lib/formatters.ts";
   import {
     clampHoverCardPosition,
+    HOVER_CARD_FOCUS_FALLBACK,
     HOVER_CLOSE_DELAY_MS,
     HOVER_OPEN_DELAY_MS,
     hoverCardHref
@@ -75,14 +32,18 @@
     /** Gatilho (normalmente um link para `/pessoas/[id]`). */
     children: Snippet;
     class?: string;
+    onFocusLost?: () => void;
   };
 
   let {
     usuarioId,
     nome,
     children,
+    onFocusLost,
     class: className = ""
   }: ProfileHoverCardProps = $props();
+
+  const fallbackFocus = getContext<(() => void) | undefined>(HOVER_CARD_FOCUS_FALLBACK);
 
   let triggerEl = $state<HTMLSpanElement | null>(null);
   let cardEl = $state<HTMLDivElement | null>(null);
@@ -91,13 +52,11 @@
   let loading = $state(false);
   let loadError = $state(false);
   let hoverCapable = $state(true);
-  let data = $state<HoverCardData | null>(null);
   let position = $state<{ top: number; left: number; placement: "top" | "bottom" }>({
     top: -9999,
     left: -9999,
     placement: "bottom"
   });
-  let followingOverride = $state<boolean | null>(null);
   let followPending = $state(false);
   let followError = $state<string | null>(null);
 
@@ -107,11 +66,8 @@
   let closeTimer: ReturnType<typeof setTimeout> | null = null;
   let suppressFocusOpen = false;
 
-  let viewerId = $derived.by(() => {
-    if (!page.data || typeof page.data !== "object") return null;
-    const id = (page.data as Record<string, unknown>).userId;
-    return typeof id === "string" ? id : null;
-  });
+  let viewerId = $derived(page.data.userId ?? null);
+  let data = $derived(cachedHoverCard(viewerId, usuarioId));
   let isSelf = $derived(viewerId !== null && viewerId === usuarioId);
 
   let displayName = $derived(data?.nome.trim() || nome.trim() || "Participante");
@@ -134,7 +90,7 @@
   let frameClass = $derived(cosmeticoFrameClass(data?.cosmeticosEquipados.moldura?.tokenKey));
   let effectClass = $derived(cosmeticoEffectClass(data?.cosmeticosEquipados.efeito?.tokenKey));
   let titleClass = $derived(cosmeticoTitleClass(data?.cosmeticosEquipados.titulo?.tokenKey));
-  let following = $derived(followingOverride ?? data?.vinculo.seguindo ?? false);
+  let following = $derived(data?.vinculo.seguindo ?? false);
 
   function isFocusVisible(element: Element): boolean {
     try {
@@ -190,10 +146,6 @@
     open = true;
     ready = false;
     followError = null;
-    if (data && data.id !== usuarioId) {
-      data = null;
-      followingOverride = null;
-    }
     loading = !data;
     loadError = false;
     const seq = ++requestSeq;
@@ -205,16 +157,10 @@
     updatePosition();
     ready = true;
 
-    const result = await loadHoverCard(usuarioId);
+    const result = await loadHoverCard(viewerId, usuarioId);
     if (seq !== requestSeq) return;
     loading = false;
-    if (result) {
-      data = result;
-      loadError = false;
-      followingOverride = null;
-    } else if (!data) {
-      loadError = true;
-    }
+    loadError = !result && !data;
 
     await tick();
     if (seq === requestSeq && open) updatePosition();
@@ -266,7 +212,7 @@
       if (hoverCapable) void showCard(activeTrigger);
     }, HOVER_OPEN_DELAY_MS);
     // Antecipa o fetch durante o delay para o card abrir já preenchido.
-    void loadHoverCard(usuarioId);
+    void loadHoverCard(viewerId, usuarioId);
   }
 
   function handleTriggerFocusIn(event: FocusEvent): void {
@@ -293,23 +239,12 @@
     if (!data || followPending || isSelf) return;
     followPending = true;
     followError = null;
-    const next = !following;
+    const focused = cardEl?.contains(document.activeElement) ? document.activeElement : null;
     try {
-      const response = await fetch(`/api/seguir/${encodeURIComponent(usuarioId)}`, {
-        method: next ? "POST" : "DELETE",
-        headers: { "content-type": "application/json" }
-      });
-      if (!response.ok) {
-        followError = "Não foi possível atualizar a Conexão agora.";
-        return;
+      await atualizarConexao(viewerId, usuarioId, !following);
+      if (focused && !focused.isConnected && document.activeElement === document.body) {
+        (onFocusLost ?? fallbackFocus)?.();
       }
-      const body = (await response.json().catch(() => null)) as { seguindo?: boolean } | null;
-      const actual = typeof body?.seguindo === "boolean" ? body.seguindo : next;
-      followingOverride = actual;
-      if (data) {
-        data = { ...data, vinculo: { ...data.vinculo, seguindo: actual } };
-      }
-      patchCachedFollow(usuarioId, actual);
     } catch {
       followError = "Não foi possível atualizar a Conexão agora.";
     } finally {
