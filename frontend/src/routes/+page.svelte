@@ -114,7 +114,9 @@
   <section class="timeline" aria-label="Linha do tempo de Atividade">
     {#each feedEntries as entry (entry.id)}
       {#if entry.kind === "post"}
-        <PostCard post={entry.post} {now} />
+        {#key data.currentUserId}
+          <PostCard post={entry.post} {now} />
+        {/key}
       {:else if entry.entry.kind === "burst"}
         <ActivityCard
           id={entry.entry.id}
@@ -184,7 +186,7 @@
         <a class="cta" href="/?aba=publicacoes">Voltar ao feed</a>
       </div>
       {#if data.linkedPost.status === "visible"}
-        {#key data.linkedPost.post.id}
+        {#key `${data.currentUserId}:${data.linkedPost.post.id}`}
           <PostCard post={data.linkedPost.post} {now} linked />
         {/key}
       {:else}

@@ -33,6 +33,7 @@
   let pendingLike = $state(false);
   let pendingSave = $state(false);
   let threadOpen = $state(false);
+  let threadOpened = $state(false);
 
   let actionError = $state<string | null>(null);
   let shareStatus = $state<string | null>(null);
@@ -77,7 +78,7 @@
     return async ({ result, update }) => {
       if (result.type === "success") {
         try {
-          await update({ reset: false });
+          await update({ reset: false, navigate: false });
         } finally {
           pendingLike = false;
         }
@@ -111,7 +112,7 @@
     return async ({ result, update }) => {
       if (result.type === "success") {
         try {
-          await update({ reset: false });
+          await update({ reset: false, navigate: false });
         } finally {
           pendingSave = false;
         }
@@ -274,7 +275,10 @@
         type="button"
         class="action-btn"
         aria-expanded={threadOpen}
-        onclick={() => (threadOpen = !threadOpen)}
+        onclick={() => {
+          threadOpen = !threadOpen;
+          threadOpened = true;
+        }}
       >
         <Icon name="message" size={17} />
         <span>Responder</span>
@@ -333,8 +337,9 @@
       <p class="share-status" role="status" aria-live="polite">{shareStatus}</p>
     {/if}
 
-    {#if threadOpen}
+    {#if threadOpened}
       <CommentThread
+        open={threadOpen}
         postId={post.id}
         {now}
         onCountChange={(count) => (commentsCount = count)}
