@@ -17,10 +17,10 @@
 @keyframes cosmetic-pulse-aura {
   0%,
   100% {
-    opacity: 0.72;
+    opacity: 1;
   }
   50% {
-    opacity: 1;
+    opacity: 0.72;
   }
 }
 
@@ -72,7 +72,7 @@
   inset: -40%;
   z-index: -1;
   background: var(--cosmetic-frame-aurora-ring);
-  animation: cosmetic-spin 6s linear infinite;
+  animation: cosmetic-spin 5s linear;
 }
 
 .cosmetic-frame-cristal-ciano {
@@ -86,7 +86,7 @@
   padding: 3.5px;
   overflow: hidden;
   box-shadow: var(--cosmetic-frame-dourado-glow);
-  animation: cosmetic-pulse-aura 3.2s ease-in-out infinite;
+  animation: cosmetic-pulse-aura 3.2s ease-in-out;
 }
 
 .cosmetic-frame-dourado-lendario::before {
@@ -95,7 +95,7 @@
   inset: -40%;
   z-index: -1;
   background: var(--cosmetic-frame-dourado-ring);
-  animation: cosmetic-spin 8s linear infinite;
+  animation: cosmetic-spin 5s linear;
 }
 
 /* --------------------------------------------------------------------------
@@ -136,7 +136,7 @@
     var(--cosmetic-effect-prismatic-border) border-box;
   background-size: 100% 100%, 240% 240%;
   box-shadow: var(--cosmetic-effect-prismatic-shadow);
-  animation: cosmetic-shimmer 7s ease-in-out infinite;
+  animation: cosmetic-shimmer 5s ease-in-out;
 }
 
 .cosmetic-effect-brilho-sutil {
@@ -158,13 +158,13 @@
   inset: 0;
   pointer-events: none;
   background: var(--cosmetic-effect-vidro-sheen);
-  animation: cosmetic-sheen-sweep 5.5s ease-in-out infinite;
+  animation: cosmetic-sheen-sweep 5s ease-in-out forwards;
 }
 
 .cosmetic-effect-halo-lendario {
   border: 1px solid var(--cosmetic-effect-halo-border);
   box-shadow: var(--cosmetic-effect-halo-shadow);
-  animation: cosmetic-pulse-aura 3.6s ease-in-out infinite;
+  animation: cosmetic-pulse-aura 3.6s ease-in-out;
 }
 
 /* --------------------------------------------------------------------------
