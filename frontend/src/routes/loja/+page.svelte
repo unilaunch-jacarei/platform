@@ -93,16 +93,19 @@
     };
   }
 
+  let categoriasNav = $state<HTMLElement>();
   let previewPanel = $state<HTMLElement>();
-  let previewTrigger: HTMLButtonElement;
+  let previewTrigger: HTMLButtonElement | undefined;
 
   async function limparPreview() {
     previewId = null;
     await tick();
-    if (previewTrigger?.isConnected) {
-      previewTrigger.focus();
-      previewTrigger.scrollIntoView({ block: 'nearest' });
-    }
+    const focusTarget = previewTrigger?.isConnected
+      ? previewTrigger
+      : categoriasNav?.querySelector<HTMLElement>('a[aria-current="page"]');
+    previewTrigger = undefined;
+    focusTarget?.focus();
+    focusTarget?.scrollIntoView({ block: 'nearest' });
   }
 
   async function selecionarPreview(item: CosmeticoLojaItem, trigger: HTMLButtonElement) {
@@ -134,7 +137,7 @@
         <h1 id="loja-heading">Loja</h1>
       </div>
       <p>
-        Experimente os itens no seu perfil. Ganhe Créditos com Badges e registros de Ponto.
+        Experimente os itens no seu perfil. Ganhe Créditos ao conquistar Badges.
       </p>
     </div>
 
@@ -151,7 +154,7 @@
     </div>
   </header>
 
-  <nav class="tabs-bar" aria-label="Categorias de Cosméticos">
+  <nav bind:this={categoriasNav} class="tabs-bar" aria-label="Categorias de Cosméticos">
     {#each LOJA_FILTROS as tab (tab.key)}
       <a
         href={lojaFiltroHref(tab.key)}

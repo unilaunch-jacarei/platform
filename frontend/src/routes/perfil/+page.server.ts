@@ -1,14 +1,14 @@
 import { fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { backendFetch } from '#lib/server/backend.ts';
+import { publishPost } from '#lib/server/publish-post.ts';
 import { backendError, UUID_PATTERN } from '#lib/server/errors.ts';
 import { CONEXOES_DEPENDENCY, parseConexoes, type ConexoesResumo } from '#lib/conexoes.ts';
 import { parsePerfilAba, parsePerfilPublico, type PerfilPublico } from '#lib/perfil.ts';
 import {
 	parseSocialHistory,
 	SOCIAL_HISTORY_DEPENDENCY,
-	SOCIAL_HISTORY_PAGE_SIZE,
-	validatePostContent
+	SOCIAL_HISTORY_PAGE_SIZE
 } from '#lib/social.ts';
 
 type MeResponse = {
@@ -148,37 +148,9 @@ async function seguir(
 export const actions: Actions = {
 	publicar: async ({ cookies, request, locals }) => {
 		if (!locals.token) redirect(303, '/login');
-		const formData = await request.formData();
-		const content = String(formData.get('content') ?? '');
-		const rawBoardId = String(formData.get('board_id') ?? '').trim();
-		const draft = { content, boardId: rawBoardId };
-		const validation = validatePostContent(content);
-		if (!validation.ok) {
-			return fail(400, { error: validation.error, draft });
-		}
-
-		const escolhaProjeto = 'Escolha outro Projeto ou publique para toda a comunidade.';
-		if (rawBoardId && !UUID_PATTERN.test(rawBoardId)) {
-			return fail(400, { error: `Projeto inválido. ${escolhaProjeto}`, draft });
-		}
-
-		try {
-			const response = await backendFetch('/api/v1/social/posts', locals.token, {
-				method: 'POST',
-				headers: { 'content-type': 'application/json' },
-				body: JSON.stringify({ content: validation.value, board_id: rawBoardId || null })
-			});
-			if (!response.ok) {
-				return fail(response.status, {
-					error: await backendError(response, 'Não foi possível publicar agora.', {
-						403: `Você precisa ser Membro do Projeto para publicar nele. ${escolhaProjeto}`,
-						404: `Projeto indisponível. ${escolhaProjeto}`
-					}),
-					draft
-				});
-			}
-		} catch {
-			return fail(503, { error: 'Serviço indisponível ao publicar. Tente novamente.', draft });
+		const result = await publishPost(await request.formData(), locals.token);
+		if (!result.ok) {
+			return fail(result.status, { error: result.error, draft: result.draft });
 		}
 		if (!request.headers.get('accept')?.includes('application/json') && locals.user) {
 			cookies.set(PUBLICACAO_COOKIE, locals.user.id, { path: '/perfil', maxAge: 60 });

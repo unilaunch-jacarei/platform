@@ -102,7 +102,10 @@
    2. Capas/banners (.cosmetic-cover-*)
    -------------------------------------------------------------------------- */
 [class*="cosmetic-cover-"] {
-  background: var(--cover-art) center / cover no-repeat, var(--cover-base);
+  background:
+    linear-gradient(var(--cosmetic-cover-art-tint), var(--cosmetic-cover-art-tint)),
+    var(--cover-art) center / cover no-repeat,
+    var(--cover-base);
 }
 
 .cosmetic-cover-nebulosa-violeta {

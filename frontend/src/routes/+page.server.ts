@@ -1,6 +1,7 @@
 import { fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { backendFetch } from '#lib/server/backend.ts';
+import { publishPost } from '#lib/server/publish-post.ts';
 import { backendError, UUID_PATTERN } from '#lib/server/errors.ts';
 import {
 	parseActivityFeed,
@@ -13,7 +14,6 @@ import {
 	parseSocialPosts,
 	socialFilterForTab,
 	validateCommentContent,
-	validatePostContent,
 	type SocialFeedFilter,
 	type SocialPost
 } from '#lib/social.ts';
@@ -226,46 +226,11 @@ async function handlePostSave(locals: App.Locals, request: Request, salvar: bool
 export const actions: Actions = {
 	publicar: async ({ request, locals }) => {
 		if (!locals.token) redirect(303, '/login');
-		const formData = await request.formData();
-		const validation = validatePostContent(String(formData.get('content') ?? ''));
-		if (!validation.ok) {
-			return fail(400, { socialAction: 'publicar', error: validation.error });
+		const result = await publishPost(await request.formData(), locals.token);
+		if (!result.ok) {
+			return fail(result.status, { socialAction: 'publicar', error: result.error });
 		}
-
-		const rawBoardId = String(formData.get('board_id') ?? '').trim();
-		let boardId: string | null = null;
-		if (rawBoardId.length > 0) {
-			if (!UUID_PATTERN.test(rawBoardId)) {
-				return fail(400, {
-					socialAction: 'publicar',
-					error: 'Projeto inválido.'
-				});
-			}
-			boardId = rawBoardId;
-		}
-
-		try {
-			const response = await backendFetch('/api/v1/social/posts', locals.token, {
-				method: 'POST',
-				headers: { 'content-type': 'application/json' },
-				body: JSON.stringify({ content: validation.value, board_id: boardId })
-			});
-			if (!response.ok) {
-				return fail(response.status, {
-					socialAction: 'publicar',
-					error: await backendError(
-						response,
-						'Não foi possível publicar agora.'
-					)
-				});
-			}
-			return { socialAction: 'publicar', success: true, message: 'Publicação criada.' };
-		} catch {
-			return fail(503, {
-				socialAction: 'publicar',
-				error: 'Serviço indisponível ao publicar. Tente novamente.'
-			});
-		}
+		return { socialAction: 'publicar', success: true, message: 'Publicação criada.' };
 	},
 
 	excluir_publicacao: async ({ request, locals }) => {

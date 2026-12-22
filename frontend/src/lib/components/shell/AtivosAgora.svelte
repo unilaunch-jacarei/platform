@@ -28,13 +28,18 @@
   );
   let grupos = $derived(splitAtivosAgora(todos));
   let sugestoesVisiveis = $derived(grupos.sugestoes.slice(0, 5));
+  let heading = $state<HTMLHeadingElement>();
+
+  function focarTitulo() {
+    heading?.focus();
+  }
 </script>
 
 <aside class="ativos" aria-label="Ativos agora">
   <header class="panel-header">
     <div class="title-row">
       <Icon name="users" size={16} class="title-icon" />
-      <h2>Ativos agora</h2>
+      <h2 bind:this={heading} tabindex="-1">Ativos agora</h2>
       {#if grupos.online.length > 0}
         <span class="live-count tabular-nums" aria-label={`${grupos.online.length} ativos`}>
           {grupos.online.length}
@@ -106,7 +111,7 @@
       <ul class="compact-list">
         {#each sugestoesVisiveis as pessoa (pessoa.id)}
           <li class="suggestion-row">
-            <ProfileHoverCard usuarioId={pessoa.id} nome={pessoa.label}>
+            <ProfileHoverCard usuarioId={pessoa.id} nome={pessoa.label} onFocusLost={focarTitulo}>
               <a class="compact-link" href={`/pessoas/${pessoa.id}`}>
                 <Avatar
                   name={pessoa.label}
@@ -122,6 +127,7 @@
               seguindo={false}
               nome={pessoa.label}
               size="sm"
+              onFocusLost={focarTitulo}
             />
           </li>
         {/each}

@@ -14,7 +14,6 @@
     userName: string;
     projetos?: ProjetoOption[];
     action?: string;
-    defaultBoardId?: string;
     placeholder?: string;
     labelledBy?: string;
     initialDraft?: { content: string; boardId: string; error: string } | null;
@@ -25,7 +24,6 @@
     userName,
     projetos = [],
     action = "?/publicar",
-    defaultBoardId = "",
     placeholder = "O que você está construindo?",
     labelledBy,
     initialDraft = null,
@@ -43,12 +41,6 @@
   let error = $state<string | null>(untrack(() => initialDraft?.error ?? null));
   let publishedNotice = $state(untrack(() => initialPublished));
   let noticeTimer: ReturnType<typeof setTimeout> | null = null;
-
-  $effect(() => {
-    if (defaultBoardId && !boardId) {
-      boardId = defaultBoardId;
-    }
-  });
 
   onDestroy(() => {
     if (noticeTimer) clearTimeout(noticeTimer);
@@ -86,7 +78,7 @@
     return async ({ result, update }) => {
       if (result.type === "success") {
         content = "";
-        boardId = defaultBoardId;
+        boardId = "";
         submitting = false;
         publishedNotice = true;
         if (noticeTimer) clearTimeout(noticeTimer);

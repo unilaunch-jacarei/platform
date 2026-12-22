@@ -9,15 +9,17 @@
   import ProfileHoverCard from "../ProfileHoverCard/ProfileHoverCard.svelte";
   import { papelContaLabel } from "#lib/papel-conta.ts";
   import { formatDateTime, formatRelativeTime } from "#lib/formatters.ts";
+  import type { CommentDrafts } from "#lib/comment-drafts.svelte.ts";
   import { postPermalink, type SocialPost } from "#lib/social.ts";
 
   type PostCardProps = {
     post: SocialPost;
     now: number;
+    drafts: CommentDrafts;
     linked?: boolean;
   };
 
-  let { post, now, linked = false }: PostCardProps = $props();
+  let { post, now, drafts, linked = false }: PostCardProps = $props();
 
   function actionHref(action: string): string {
     const suffix = linked ? `&${postPermalink(post.id).slice(2)}` : "";
@@ -341,6 +343,7 @@
       <CommentThread
         open={threadOpen}
         postId={post.id}
+        {drafts}
         {now}
         onCountChange={(count) => (commentsCount = count)}
       />
