@@ -15,6 +15,8 @@ type MeResponse = {
 	email: string;
 };
 
+const PUBLICACAO_COOKIE = 'perfil_publicacao_criada';
+
 function parseMe(payload: unknown): MeResponse | null {
 	if (!payload || typeof payload !== 'object') return null;
 	const rec = payload as Record<string, unknown>;
@@ -22,7 +24,7 @@ function parseMe(payload: unknown): MeResponse | null {
 	return { id: rec.id, email: rec.email };
 }
 
-export const load: PageServerLoad = async ({ locals, url }) => {
+export const load: PageServerLoad = async ({ cookies, locals, url }) => {
 	if (!locals.token) redirect(303, '/login');
 	const aba = parsePerfilAba(url.searchParams.get('aba'));
 
@@ -85,11 +87,14 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 				? (parseSocialPosts(await postsResponse.json().catch(() => null)) ?? [])
 				: [];
 		const publicacoes = allPosts.filter((post) => post.author.id === me.id);
+		const publicacaoCriada = aba === 'atividade' && cookies.get(PUBLICACAO_COOKIE) === me.id;
+		if (publicacaoCriada) cookies.delete(PUBLICACAO_COOKIE, { path: '/perfil' });
 		return {
 			perfil,
 			email: me.email,
 			conexoes,
 			publicacoes,
+			publicacaoCriada,
 			aba,
 			unavailable: false
 		};
@@ -141,38 +146,45 @@ async function seguir(
 }
 
 export const actions: Actions = {
-	publicar: async ({ request, locals }) => {
+	publicar: async ({ cookies, request, locals }) => {
 		if (!locals.token) redirect(303, '/login');
 		const formData = await request.formData();
-		const validation = validatePostContent(String(formData.get('content') ?? ''));
+		const content = String(formData.get('content') ?? '');
+		const rawBoardId = String(formData.get('board_id') ?? '').trim();
+		const draft = { content, boardId: rawBoardId };
+		const validation = validatePostContent(content);
 		if (!validation.ok) {
-			return fail(400, { error: validation.error });
+			return fail(400, { error: validation.error, draft });
 		}
 
-		const rawBoardId = String(formData.get('board_id') ?? '').trim();
-		let boardId: string | null = null;
-		if (rawBoardId.length > 0) {
-			if (!UUID_PATTERN.test(rawBoardId)) {
-				return fail(400, { error: 'Projeto inválido.' });
-			}
-			boardId = rawBoardId;
+		const escolhaProjeto = 'Escolha outro Projeto ou publique para toda a comunidade.';
+		if (rawBoardId && !UUID_PATTERN.test(rawBoardId)) {
+			return fail(400, { error: `Projeto inválido. ${escolhaProjeto}`, draft });
 		}
 
 		try {
 			const response = await backendFetch('/api/v1/social/posts', locals.token, {
 				method: 'POST',
 				headers: { 'content-type': 'application/json' },
-				body: JSON.stringify({ content: validation.value, board_id: boardId })
+				body: JSON.stringify({ content: validation.value, board_id: rawBoardId || null })
 			});
 			if (!response.ok) {
 				return fail(response.status, {
-					error: await backendError(response, 'Não foi possível publicar agora.')
+					error: await backendError(response, 'Não foi possível publicar agora.', {
+						403: `Você precisa ser Membro do Projeto para publicar nele. ${escolhaProjeto}`,
+						404: `Projeto indisponível. ${escolhaProjeto}`
+					}),
+					draft
 				});
 			}
-			return { success: true, message: 'Publicação criada.' };
 		} catch {
-			return fail(503, { error: 'Serviço indisponível ao publicar. Tente novamente.' });
+			return fail(503, { error: 'Serviço indisponível ao publicar. Tente novamente.', draft });
 		}
+		if (!request.headers.get('accept')?.includes('application/json') && locals.user) {
+			cookies.set(PUBLICACAO_COOKIE, locals.user.id, { path: '/perfil', maxAge: 60 });
+			redirect(303, '/perfil?aba=atividade');
+		}
+		return { success: true };
 	},
 	seguir: async ({ request, locals }) => {
 		const formData = await request.formData();

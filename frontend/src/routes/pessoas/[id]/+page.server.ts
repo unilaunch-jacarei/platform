@@ -11,52 +11,28 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 		error(404, 'Participante não encontrado.');
 	}
 	const aba = parsePerfilAba(url.searchParams.get('aba'));
+	if (userId.toLowerCase() === locals.user?.id) {
+		redirect(303, aba === 'visao-geral' ? '/perfil' : `/perfil?aba=${aba}`);
+	}
 
 	try {
-		const [perfilResponse, meResponse] = await Promise.all([
-			backendFetch(`/api/v1/usuarios/${userId}/perfil`, locals.token),
-			backendFetch('/api/v1/usuarios/me', locals.token).catch(() => null)
-		]);
+		const perfilResponse = await backendFetch(`/api/v1/usuarios/${userId}/perfil`, locals.token);
 
 		if (perfilResponse.status === 404) {
 			error(404, 'Participante não encontrado.');
 		}
-		if (!perfilResponse.ok) {
-			return {
-				perfil: null as PerfilPublico | null,
-				isSelf: false,
-				aba,
-				unavailable: true
-			};
-		}
-
-		const meJson =
-			meResponse?.ok === true
-				? ((await meResponse.json().catch(() => null)) as { id?: string } | null)
-				: null;
-		const isSelf = typeof meJson?.id === 'string' && meJson.id === userId;
-
-		const perfil = parsePerfilPublico(await perfilResponse.json().catch(() => null));
-		if (!perfil) {
-			return {
-				perfil: null as PerfilPublico | null,
-				isSelf,
-				aba,
-				unavailable: true
-			};
-		}
-
+		const perfil = perfilResponse.ok
+			? parsePerfilPublico(await perfilResponse.json().catch(() => null))
+			: null;
 		return {
 			perfil,
-			isSelf,
 			aba,
-			unavailable: false
+			unavailable: !perfil
 		};
 	} catch (err) {
 		if (err && typeof err === 'object' && 'status' in err) throw err;
 		return {
 			perfil: null as PerfilPublico | null,
-			isSelf: false,
 			aba,
 			unavailable: true
 		};

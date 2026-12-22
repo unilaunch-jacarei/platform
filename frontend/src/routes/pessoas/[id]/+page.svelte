@@ -22,8 +22,7 @@
     perfil={data.perfil}
     aba={data.aba}
     basePath={`/pessoas/${data.perfil.id}`}
-    isSelf={data.isSelf}
-    email={null}
+    isSelf={false}
     {form}
   />
 {/if}
