@@ -2,7 +2,7 @@ import { fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { backendFetch } from '#lib/server/backend.ts';
 import { backendError, UUID_PATTERN } from '#lib/server/errors.ts';
-import { parseConexoes, type ConexoesResumo } from '#lib/conexoes.ts';
+import { CONEXOES_DEPENDENCY, parseConexoes, type ConexoesResumo } from '#lib/conexoes.ts';
 import { parsePerfilAba, parsePerfilPublico, type PerfilPublico } from '#lib/perfil.ts';
 import {
 	parseSocialPosts,
@@ -22,7 +22,8 @@ function parseMe(payload: unknown): MeResponse | null {
 	return { id: rec.id, email: rec.email };
 }
 
-export const load: PageServerLoad = async ({ locals, url }) => {
+export const load: PageServerLoad = async ({ depends, locals, url }) => {
+	depends(CONEXOES_DEPENDENCY);
 	if (!locals.token) redirect(303, '/login');
 	const aba = parsePerfilAba(url.searchParams.get('aba'));
 

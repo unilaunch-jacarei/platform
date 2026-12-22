@@ -4,7 +4,7 @@ import { parseProjetoResumo, parseProjetosOptions, type ProjetoResumo } from '#l
 import { parsePresenca, parsePresencaAtivos, type PresencaAtivo, type PresencaPreference } from '#lib/presenca.ts';
 import { parseConexoesResumo } from '#lib/ativos.ts';
 import type { ConexaoUsuario, ConexoesResumo, VinculoMembro } from '#lib/conexoes.ts';
-import { parseConexaoEstado } from '#lib/conexoes.ts';
+import { CONEXOES_DEPENDENCY, parseConexaoEstado } from '#lib/conexoes.ts';
 import { parseCreditSaldoOrNull } from '#lib/badges.ts';
 
 export type ActivePonto = {
@@ -81,7 +81,8 @@ async function buildProjetoShell(
  * direito: Projeto ativo). Falhas de rede não derrubam a página: o shell
  * mostra estados vazios honestos.
  */
-export const load: LayoutServerLoad = async ({ locals, url }) => {
+export const load: LayoutServerLoad = async ({ depends, locals, url }) => {
+	depends(CONEXOES_DEPENDENCY);
 	const user = locals.user ?? null;
 	if (!user || !locals.token) {
 		return {
