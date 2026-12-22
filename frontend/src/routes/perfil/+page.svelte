@@ -29,6 +29,8 @@
     isSelf={true}
     email={data.email}
     conexoes={data.conexoes}
+    publicacoes={data.publicacoes ?? []}
+    projetos={data.projetos ?? []}
     {form}
   />
 {/if}

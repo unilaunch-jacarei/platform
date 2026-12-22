@@ -12,7 +12,7 @@
   } from "#lib/presenca.ts";
   import { choosePresenca, useLocalPresenca } from "#lib/presenca-client.svelte.ts";
   import { formatNumber } from "#lib/formatters.ts";
-  import { buildPresencaHeartbeat, isShellNavActive } from "#lib/shell.ts";
+  import { buildOportunidadesHref, buildPresencaHeartbeat, isShellNavActive } from "#lib/shell.ts";
 
   type MobileBarProps = {
     user: { nome: string; email: string; papelConta: PapelConta; isSuperuser: boolean };
@@ -231,17 +231,28 @@
               </a>
             </li>
           {/if}
-          <li>
-            <a
-              href={`/projetos/${activeBoardId}/metricas`}
-              class:active={section === "metricas"}
-              aria-current={section === "metricas" ? "page" : undefined}
-              onclick={() => close(false)}
-            >
-              <Icon name="chart" size={17} />
-              <span>Métricas</span>
-            </a>
-          </li>
+            <li>
+              <a
+                href={`/projetos/${activeBoardId}/metricas`}
+                class:active={section === "metricas"}
+                aria-current={section === "metricas" ? "page" : undefined}
+                onclick={() => close(false)}
+              >
+                <Icon name="chart" size={17} />
+                <span>Métricas</span>
+              </a>
+            </li>
+            <li>
+              <a
+                href={buildOportunidadesHref(activeBoardId)}
+                class:active={section === "oportunidades"}
+                aria-current={section === "oportunidades" ? "page" : undefined}
+                onclick={() => close(false)}
+              >
+                <Icon name="briefcase" size={17} />
+                <span>Vagas do Projeto</span>
+              </a>
+            </li>
         </ul>
       </section>
     {/if}

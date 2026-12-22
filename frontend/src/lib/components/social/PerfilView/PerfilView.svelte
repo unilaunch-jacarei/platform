@@ -1,9 +1,12 @@
 <script lang="ts">
   import Avatar from '#lib/components/social/Avatar/Avatar.svelte';
   import Chip from '#lib/components/social/Chip/Chip.svelte';
+  import PostComposer from '#lib/components/social/PostComposer/PostComposer.svelte';
   import PresenceDot from '#lib/components/social/PresenceDot/PresenceDot.svelte';
   import SeguirConexao from '#lib/components/social/SeguirConexao/SeguirConexao.svelte';
   import Icon from '#lib/components/atoms/Icon/Icon.svelte';
+  import type { ProjetoOption } from '#lib/projeto.ts';
+  import type { SocialPost } from '#lib/social.ts';
   import { papelContaDescricao, papelContaLabel } from '#lib/papel-conta.ts';
   import { buildConexoesSeccoes, type ConexoesResumo } from '#lib/conexoes.ts';
   import { raridadeLabel, raridadeTone } from '#lib/badges.ts';
@@ -38,6 +41,10 @@
     email?: string | null;
     /** Listas de Conexões (preenchido no próprio `/perfil`). */
     conexoes?: ConexoesResumo | null;
+    /** Publicações sociais do participante (exibidas na aba Atividade). */
+    publicacoes?: SocialPost[];
+    /** Projetos disponíveis para vincular ao publicar em Atividade. */
+    projetos?: ProjetoOption[];
     form?: { message?: string; error?: string } | null;
   };
 
@@ -48,6 +55,8 @@
     isSelf,
     email = null,
     conexoes = null,
+    publicacoes = [],
+    projetos = [],
     form = null
   }: PerfilViewProps = $props();
 
@@ -228,7 +237,7 @@
                   <a href="/badges" class="destaque-badge" title={`Ver Badges de ${displayName}`}>
                     <span class="destaque-icon" aria-hidden="true">
                       {#if badge.imageUrl}
-                        <img src={badge.imageUrl} alt="" />
+                        <img src={badge.imageUrl} alt="" width="24" height="24" loading="lazy" />
                       {:else}
                         <Icon name={badgeIconName(badge.icon)} size={15} />
                       {/if}
@@ -363,7 +372,7 @@
               <div class="badge-card">
                 <div class="badge-icon" aria-hidden="true">
                   {#if badge.imageUrl}
-                    <img src={badge.imageUrl} alt="" />
+                    <img src={badge.imageUrl} alt="" width="36" height="36" loading="lazy" />
                   {:else}
                     <Icon name={badgeIconName(badge.icon)} size={20} />
                   {/if}
@@ -386,6 +395,65 @@
         {/if}
       </section>
     {:else if aba === 'atividade'}
+      {#if isSelf}
+        <section class="perfil-section" aria-labelledby="sec-publicar">
+          <div class="section-head">
+            <h2 id="sec-publicar" class="section-title">
+              <Icon name="send" size={17} />
+              <span>Publicar na Atividade</span>
+            </h2>
+          </div>
+          <div class="perfil-composer-shell">
+            <PostComposer userName={displayName} {projetos} action="?/publicar" />
+          </div>
+        </section>
+      {/if}
+
+      {#if publicacoes.length > 0}
+        <section class="perfil-section" aria-labelledby="sec-publicacoes">
+          <div class="section-head">
+            <h2 id="sec-publicacoes" class="section-title">
+              <Icon name="message" size={17} />
+              <span>Publicações</span>
+            </h2>
+            <span class="section-count tabular-nums">{publicacoes.length}</span>
+          </div>
+
+          <ul class="atividade-list">
+            {#each publicacoes as post (post.id)}
+              <li class="atividade-item">
+                <div class="atividade-icon post" aria-hidden="true">
+                  <Icon name="message" size={15} />
+                </div>
+                <div class="atividade-content">
+                  <p class="publicacao-body">{post.content}</p>
+                  <div class="atividade-meta">
+                    {#if post.board}
+                      <a href={`/projetos/${encodeURIComponent(post.board.id)}`} class="atividade-link">
+                        {post.board.title}
+                      </a>
+                      <span aria-hidden="true">·</span>
+                    {/if}
+                    <time datetime={post.createdAt} title={formatDate(post.createdAt)}>
+                      {formatRelativeTime(post.createdAt)}
+                    </time>
+                    <span aria-hidden="true">·</span>
+                    <span class="tabular-nums">{post.likesCount} curtidas</span>
+                    <span aria-hidden="true">·</span>
+                    <span class="tabular-nums">{post.commentsCount} comentários</span>
+                    <span aria-hidden="true">·</span>
+                    <a href={`/?aba=publicacoes#post-${encodeURIComponent(post.id)}`} class="atividade-link">
+                      Ver no feed
+                      <Icon name="arrow-right" size={12} />
+                    </a>
+                  </div>
+                </div>
+              </li>
+            {/each}
+          </ul>
+        </section>
+      {/if}
+
       <section class="perfil-section" aria-labelledby="sec-atividade">
         <div class="section-head">
           <h2 id="sec-atividade" class="section-title">
@@ -537,7 +605,7 @@
   .perfil-view {
     display: flex;
     flex-direction: column;
-    max-width: 58rem;
+    max-width: 88rem;
     width: 100%;
     margin: 0 auto;
     min-height: 100%;
@@ -560,7 +628,7 @@
   }
 
   .perfil-cover {
-    height: 8.5rem;
+    height: 10.5rem;
     background-size: cover;
     background-position: center;
   }
@@ -933,8 +1001,33 @@
 
   .projetos-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
-    gap: 0.9rem;
+    grid-template-columns: repeat(auto-fill, minmax(19rem, 1fr));
+    gap: 1rem;
+  }
+
+  .perfil-composer-shell {
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--app-radius-lg);
+    overflow: hidden;
+    background: var(--surface-card);
+  }
+
+  .perfil-composer-shell :global(.composer) {
+    border-bottom: 0;
+  }
+
+  .publicacao-body {
+    margin: 0;
+    color: var(--text-strong);
+    font-size: var(--text-size-sm);
+    line-height: 1.55;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .atividade-icon.post {
+    background: var(--social-accent-soft);
+    color: var(--social-accent);
   }
 
   .projeto-card {

@@ -488,6 +488,7 @@
   }
 
   .post-content {
+    max-width: 80ch;
     margin: 0;
     color: var(--text-body);
     font-size: var(--text-size-body);

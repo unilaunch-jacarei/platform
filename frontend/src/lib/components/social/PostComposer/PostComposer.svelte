@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onDestroy } from "svelte";
   import { enhance, type SubmitFunction } from "$app/forms";
   import Icon from "../../atoms/Icon/Icon.svelte";
   import Avatar from "../Avatar/Avatar.svelte";
@@ -12,18 +13,40 @@
   type PostComposerProps = {
     userName: string;
     projetos?: ProjetoOption[];
+    action?: string;
+    defaultBoardId?: string;
+    placeholder?: string;
   };
 
-  let { userName, projetos = [] }: PostComposerProps = $props();
+  let {
+    userName,
+    projetos = [],
+    action = "?/publicar",
+    defaultBoardId = "",
+    placeholder = "Compartilhe uma novidade, progresso ou ideia com a comunidade…"
+  }: PostComposerProps = $props();
 
   const uid = $props.id();
   const textareaId = `${uid}-content`;
   const counterId = `${uid}-counter`;
 
+  let formEl = $state<HTMLFormElement | null>(null);
   let content = $state("");
   let boardId = $state("");
   let submitting = $state(false);
   let error = $state<string | null>(null);
+  let publishedNotice = $state<string | null>(null);
+  let noticeTimer: ReturnType<typeof setTimeout> | null = null;
+
+  $effect(() => {
+    if (defaultBoardId && !boardId) {
+      boardId = defaultBoardId;
+    }
+  });
+
+  onDestroy(() => {
+    if (noticeTimer) clearTimeout(noticeTimer);
+  });
 
   let count = $derived(socialCharCount(content));
   let overLimit = $derived(count > MAX_SOCIAL_CONTENT);
@@ -32,20 +55,35 @@
     content.trim().length > 0 && !overLimit && !submitting
   );
 
+  function handleTextareaKeydown(event: KeyboardEvent) {
+    if ((event.metaKey || event.ctrlKey) && event.key === "Enter" && canSubmit) {
+      event.preventDefault();
+      formEl?.requestSubmit();
+    }
+  }
+
   const composerEnhance: SubmitFunction = ({ cancel }) => {
     const validation = validatePostContent(content);
     if (!validation.ok) {
       error = validation.error;
+      formEl?.querySelector("textarea")?.focus();
       cancel();
       return;
     }
     error = null;
+    publishedNotice = null;
     submitting = true;
     return async ({ result, update }) => {
       if (result.type === "success") {
         content = "";
-        boardId = "";
+        boardId = defaultBoardId;
         submitting = false;
+        publishedNotice = "Publicado na Atividade.";
+        if (noticeTimer) clearTimeout(noticeTimer);
+        noticeTimer = setTimeout(() => {
+          publishedNotice = null;
+          noticeTimer = null;
+        }, 4000);
         await update({ reset: false });
         return;
       }
@@ -66,9 +104,11 @@
 </script>
 
 <form
+  bind:this={formEl}
   class="composer"
   method="POST"
-  action="?/publicar"
+  {action}
+  autocomplete="off"
   use:enhance={composerEnhance}
 >
   <div class="avatar-col">
@@ -76,17 +116,20 @@
   </div>
 
   <div class="composer-main">
-    <label class="sr-only" for={textareaId}>
-      O que você está construindo?
+    <label class="composer-title" for={textareaId}>
+      Nova publicação
     </label>
     <textarea
       id={textareaId}
       name="content"
       bind:value={content}
-      rows="3"
+      rows="2"
+      readonly={submitting}
+      required
       maxlength={MAX_SOCIAL_CONTENT}
-      placeholder="Compartilhe uma novidade ou ideia com a comunidade…"
+      {placeholder}
       aria-describedby={counterId}
+      onkeydown={handleTextareaKeydown}
     ></textarea>
 
     <div class="composer-footer">
@@ -96,10 +139,11 @@
           <Icon name="folder" size={14} />
           <select
             name="board_id"
+            disabled={submitting}
             bind:value={boardId}
             aria-label="Vincular a um Projeto (opcional)"
           >
-            <option value="">Sem Projeto · visível a todos</option>
+            <option value="">Toda a comunidade</option>
             {#each projetos as projeto (projeto.id)}
               <option value={projeto.id}>{projeto.title}</option>
             {/each}
@@ -120,7 +164,7 @@
       <button
         type="submit"
         class="publish-btn"
-        disabled={!canSubmit}
+        disabled={submitting}
         aria-busy={submitting}
       >
         <Icon name="send" size={15} />
@@ -130,6 +174,10 @@
 
     {#if error}
       <p class="composer-error" role="alert">{error}</p>
+    {:else if publishedNotice}
+      <p class="composer-success" role="status" aria-live="polite">{publishedNotice}
+        <a href="/?aba=publicacoes">Ver publicações</a>
+      </p>
     {/if}
   </div>
 </form>
@@ -156,7 +204,13 @@
     gap: 0.6rem;
   }
 
+  .composer-title {
+    font: 700 var(--text-size-body) var(--app-font-display);
+    color: var(--text-strong);
+  }
+
   textarea {
+    scroll-margin-top: 8rem;
     width: 100%;
     min-height: 4.5rem;
     resize: vertical;
@@ -218,12 +272,17 @@
 
   .project-select select {
     min-width: 0;
-    max-width: 14rem;
+    max-width: 15rem;
     border: 0;
-    background: transparent;
+    background-color: var(--surface-soft);
     color: var(--text-body);
     font: inherit;
     cursor: pointer;
+  }
+
+  .project-select select option {
+    background-color: var(--surface-card);
+    color: var(--text-strong);
   }
 
   .project-select select:focus-visible {
@@ -284,9 +343,27 @@
     line-height: 1.4;
   }
 
+  .composer-success a {
+    text-decoration: underline;
+    color: var(--text-strong);
+  }
+
+  .composer-success {
+    margin: 0;
+    color: var(--state-success);
+    font-size: var(--text-size-xs);
+    font-weight: 600;
+    line-height: 1.4;
+  }
+
   @media (max-width: 640px) {
     .composer {
       padding: 0.85rem 0.75rem;
+    }
+
+    .composer-meta {
+      width: 100%;
+      justify-content: space-between;
     }
 
     .composer-footer {

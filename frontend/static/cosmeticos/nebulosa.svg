@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 200">
+  <defs>
+    <linearGradient id="sky" x2="1" y2=".6">
+      <stop stop-color="#150f40"/><stop offset=".56" stop-color="#7338b6"/><stop offset="1" stop-color="#261258"/>
+    </linearGradient>
+    <radialGradient id="planet" cx=".18" cy=".2" r=".86">
+      <stop stop-color="#fff3ed"/><stop offset=".25" stop-color="#ff9cbd"/><stop offset=".6" stop-color="#ce4fbc"/><stop offset="1" stop-color="#421176"/>
+    </radialGradient>
+    <pattern id="stars" width="117" height="89" patternUnits="userSpaceOnUse" fill="white">
+      <circle cx="17" cy="24" r="1.4"/><circle cx="81" cy="57" r="1"/><circle cx="100" cy="18" r=".7"/>
+      <path d="M43 60l1 5 5 1-5 1-1 5-1-5-5-1 5-1z"/>
+    </pattern>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h600v200H0z"/>
+  <path fill="url(#stars)" d="M0 0h600v200H0z"/>
+  <g transform="translate(369 97) rotate(-19)">
+    <ellipse rx="154" ry="27" fill="none" stroke="#d9afff" stroke-width="6"/>
+    <circle r="70" fill="url(#planet)"/>
+    <path d="M-154 0a154 27 0 0 0 308 0" fill="none" stroke="#ffe1ff" stroke-width="6"/>
+    <ellipse rx="180" ry="36" fill="none" stroke="#e8befb" stroke-dasharray="196 247 141 200"/>
+  </g>
+  <circle cx="145" cy="104" r="16" fill="url(#planet)"/>
+</svg>

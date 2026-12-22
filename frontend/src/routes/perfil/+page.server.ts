@@ -4,6 +4,11 @@ import { backendFetch } from '#lib/server/backend.ts';
 import { backendError, UUID_PATTERN } from '#lib/server/errors.ts';
 import { parseConexoes, type ConexoesResumo } from '#lib/conexoes.ts';
 import { parsePerfilAba, parsePerfilPublico, type PerfilPublico } from '#lib/perfil.ts';
+import {
+	parseSocialPosts,
+	validatePostContent,
+	type SocialPost
+} from '#lib/social.ts';
 
 type MeResponse = {
 	id: string;
@@ -37,6 +42,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 				perfil: null as PerfilPublico | null,
 				email: null as string | null,
 				conexoes,
+				publicacoes: [] as SocialPost[],
 				aba,
 				unavailable: meResponse.status >= 500
 			};
@@ -48,27 +54,42 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 				perfil: null as PerfilPublico | null,
 				email: null as string | null,
 				conexoes,
+				publicacoes: [] as SocialPost[],
 				aba,
 				unavailable: true
 			};
 		}
 
-		const perfilResponse = await backendFetch(`/api/v1/usuarios/${me.id}/perfil`, locals.token);
+		const [perfilResponse, postsResponse] = await Promise.all([
+			backendFetch(`/api/v1/usuarios/${me.id}/perfil`, locals.token),
+			aba === 'atividade'
+				? backendFetch('/api/v1/social/posts?filtro=publicacoes&limit=50', locals.token).catch(
+						() => null
+					)
+				: Promise.resolve(null)
+		]);
 		if (!perfilResponse.ok) {
 			return {
 				perfil: null as PerfilPublico | null,
 				email: me.email,
 				conexoes,
+				publicacoes: [] as SocialPost[],
 				aba,
 				unavailable: perfilResponse.status >= 500
 			};
 		}
 
 		const perfil = parsePerfilPublico(await perfilResponse.json().catch(() => null));
+		const allPosts =
+			postsResponse?.ok === true
+				? (parseSocialPosts(await postsResponse.json().catch(() => null)) ?? [])
+				: [];
+		const publicacoes = allPosts.filter((post) => post.author.id === me.id);
 		return {
 			perfil,
 			email: me.email,
 			conexoes,
+			publicacoes,
 			aba,
 			unavailable: false
 		};
@@ -77,6 +98,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 			perfil: null as PerfilPublico | null,
 			email: null as string | null,
 			conexoes: null as ConexoesResumo | null,
+			publicacoes: [] as SocialPost[],
 			aba,
 			unavailable: true
 		};
@@ -119,6 +141,39 @@ async function seguir(
 }
 
 export const actions: Actions = {
+	publicar: async ({ request, locals }) => {
+		if (!locals.token) redirect(303, '/login');
+		const formData = await request.formData();
+		const validation = validatePostContent(String(formData.get('content') ?? ''));
+		if (!validation.ok) {
+			return fail(400, { error: validation.error });
+		}
+
+		const rawBoardId = String(formData.get('board_id') ?? '').trim();
+		let boardId: string | null = null;
+		if (rawBoardId.length > 0) {
+			if (!UUID_PATTERN.test(rawBoardId)) {
+				return fail(400, { error: 'Projeto inválido.' });
+			}
+			boardId = rawBoardId;
+		}
+
+		try {
+			const response = await backendFetch('/api/v1/social/posts', locals.token, {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({ content: validation.value, board_id: boardId })
+			});
+			if (!response.ok) {
+				return fail(response.status, {
+					error: await backendError(response, 'Não foi possível publicar agora.')
+				});
+			}
+			return { success: true, message: 'Publicação criada.' };
+		} catch {
+			return fail(503, { error: 'Serviço indisponível ao publicar. Tente novamente.' });
+		}
+	},
 	seguir: async ({ request, locals }) => {
 		const formData = await request.formData();
 		return seguir(locals, formData.get('usuario_id'), false);

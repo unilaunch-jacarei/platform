@@ -181,11 +181,7 @@
     <span class="dock-credits-icon" aria-hidden="true">
       <Icon name="coins" size={15} />
     </span>
-    <span class="dock-credits-label">Créditos</span>
     <strong class="dock-credits-value tabular-nums">{creditosLabel}</strong>
-    <span class="dock-credits-arrow" aria-hidden="true">
-      <Icon name="chevron-right" size={13} />
-    </span>
   </a>
 
   <button
@@ -193,19 +189,14 @@
     class="dock-trigger"
     class:active={open}
     bind:this={triggerEl}
+    aria-label={`Status e conta de ${displayName}, ${activityText}`}
+    title={`${displayName} — ${activityText}`}
     aria-expanded={open}
     aria-controls="user-dock-popover"
     aria-haspopup="dialog"
     onclick={togglePopover}
   >
     <Avatar name={displayName} size="sm" presence={derivedPresence.state} decorative />
-    <span class="dock-copy">
-      <strong class="dock-name">{displayName}</strong>
-      <span class="dock-status" title={activityText}>{activityText}</span>
-    </span>
-    <span class="dock-chevron" class:open aria-hidden="true">
-      <Icon name="chevron-down" size={15} />
-    </span>
   </button>
 </div>
 
@@ -221,10 +212,12 @@
   .dock-credits {
     display: flex;
     align-items: center;
-    gap: 0.45rem;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 0.2rem;
     min-height: 2.25rem;
     margin-bottom: 0.35rem;
-    padding: 0.35rem 0.55rem;
+    padding: 0.5rem 0;
     box-sizing: border-box;
     border: 1px solid var(--dock-border);
     border-radius: var(--app-radius-sm);
@@ -245,25 +238,16 @@
     box-shadow: var(--focus-ring);
   }
 
-  .dock-credits-icon,
-  .dock-credits-arrow {
+  .dock-credits-icon {
     display: inline-flex;
     flex: 0 0 auto;
     color: var(--dock-fg-muted);
   }
 
-  .dock-credits-label {
-    flex: 1 1 auto;
-    min-width: 0;
-    color: var(--dock-fg-muted);
-    font: 600 0.72rem/1.25 var(--app-font-body);
-    white-space: nowrap;
-  }
-
   .dock-credits-value {
     color: var(--dock-fg);
     font: 700 0.8rem/1.25 var(--app-font-display);
-    white-space: nowrap;
+    overflow-wrap: anywhere;
   }
 
   .tabular-nums {
@@ -273,7 +257,7 @@
   .dock-trigger {
     display: flex;
     align-items: center;
-    gap: 0.6rem;
+    justify-content: center;
     width: 100%;
     min-height: 3rem;
     padding: 0.35rem 0.45rem;
@@ -296,46 +280,14 @@
     box-shadow: var(--focus-ring);
   }
 
-  .dock-copy {
-    display: grid;
-    min-width: 0;
-    flex: 1 1 auto;
-    gap: 0.08rem;
-  }
-
-  .dock-name {
-    overflow: hidden;
-    color: var(--dock-fg);
-    font: 600 0.84rem/1.25 var(--app-font-display);
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .dock-status {
-    overflow: hidden;
-    color: var(--dock-fg-muted);
-    font: 400 0.72rem/1.25 var(--app-font-body);
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .dock-chevron {
-    display: inline-flex;
-    color: var(--dock-fg-muted);
-    transform: rotate(180deg);
-    transition: transform 150ms ease;
-  }
-
-  .dock-chevron.open {
-    transform: rotate(0deg);
-  }
-
   .dock-popover {
     position: absolute;
     z-index: 40;
-    right: 0.5rem;
-    bottom: calc(100% + 0.45rem);
-    left: 0.5rem;
+    left: calc(100% + 0.45rem);
+    bottom: 0.5rem;
+    width: 17rem;
+    max-height: calc(100dvh - 1rem);
+    overflow-y: auto;
     display: grid;
     gap: 0.75rem;
     padding: 0.85rem;
@@ -344,6 +296,7 @@
     background: var(--surface-card-raised);
     box-shadow: var(--shadow-popover);
     color: var(--text-body);
+    overscroll-behavior: contain;
   }
 
   .popover-header {
@@ -513,7 +466,6 @@
   @media (prefers-reduced-motion: reduce) {
     .dock-credits,
     .dock-trigger,
-    .dock-chevron,
     .presence-option,
     .popover-link,
     .popover-logout {

@@ -490,7 +490,7 @@
                 <li class="hover-badge">
                   <span class="hover-badge-icon" aria-hidden="true">
                     {#if badge.imageUrl}
-                      <img src={badge.imageUrl} alt="" />
+                      <img src={badge.imageUrl} alt="" width="24" height="24" loading="lazy" />
                     {:else}
                       <Icon name="award" size={14} />
                     {/if}
@@ -681,8 +681,6 @@
   .hover-section-label {
     color: var(--text-muted);
     font: 600 var(--text-size-xs) var(--app-font-body);
-    letter-spacing: 0.02em;
-    text-transform: uppercase;
   }
 
   .hover-badge-list {

@@ -41,7 +41,11 @@
     };
   });
 
-  let activeBoardId = $derived(projectIdFromPath(pathname));
+  let activeBoardId = $derived(
+    section === "oportunidades"
+      ? data.projetos.find((project) => project.id === page.url.searchParams.get("projeto"))?.id ?? null
+      : projectIdFromPath(pathname)
+  );
 
   let activeProjeto = $derived(
     activeBoardId
@@ -123,6 +127,7 @@
   <div
     class="shell"
     data-section={section}
+    class:in-project={!!activeBoardId}
     data-has-right={rightMode !== null ? "true" : "false"}
   >
     <Rail
@@ -195,17 +200,22 @@
     box-shadow: var(--focus-ring), var(--shadow-popover);
   }
 
+  .shell.in-project {
+    --nav-width: 18rem;
+  }
+
   .shell {
+    --nav-width: 4.5rem;
     display: grid;
-    grid-template-columns: 18.25rem minmax(0, 1fr) 18.5rem;
+    grid-template-columns: var(--nav-width) minmax(0, 1fr) 18.5rem;
     min-height: 100vh;
     background: var(--surface-page);
     color: var(--text-body);
   }
 
-  /* Sem painel direito (Perfil, Pessoas, Auditoria): remove a track fantasma. */
+  /* Sem painel direito (Perfil, Pessoas, Badges, Loja, Auditoria): ocupa toda a área restante. */
   .shell[data-has-right="false"] {
-    grid-template-columns: 18.25rem minmax(0, 1fr);
+    grid-template-columns: var(--nav-width) minmax(0, 1fr);
   }
 
   .mobile-chrome {
@@ -214,7 +224,11 @@
 
   .shell-main {
     min-width: 0;
-    padding: 1.5rem 1.75rem 2.5rem;
+    padding: 1.25rem 1.75rem 2.5rem;
+  }
+
+  .shell[data-section="inicio"] .shell-main {
+    padding: 0;
   }
 
   .shell[data-has-right="true"] .shell-main {
@@ -234,7 +248,7 @@
   /* No Quadro, dá prioridade à largura das colunas ocultando o rail direito em notebooks. */
   @media (max-width: 1280px) {
     .shell[data-section="quadro"] {
-      grid-template-columns: 18.25rem minmax(0, 1fr);
+      grid-template-columns: var(--nav-width) minmax(0, 1fr);
     }
 
     .shell[data-section="quadro"] .shell-main {
@@ -249,7 +263,7 @@
   @media (max-width: 1100px) {
     .shell,
     .shell[data-has-right="false"] {
-      grid-template-columns: 18.25rem minmax(0, 1fr);
+      grid-template-columns: var(--nav-width) minmax(0, 1fr);
     }
 
     .shell-main,
@@ -276,7 +290,7 @@
     }
 
     .shell-main {
-      padding: 1.1rem 1rem 1.5rem;
+      padding: 1rem 0.9rem 1.5rem;
     }
   }
 </style>

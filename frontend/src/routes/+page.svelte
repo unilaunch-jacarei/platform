@@ -56,10 +56,6 @@
   let activityEntries = $derived(groupAtividadeBursts(activityFiltered));
   let socialPosts = $derived(data.socialPosts ?? []);
   let feedEntries = $derived(mergeSocialFeed(socialPosts, activityEntries, activeTab));
-  let showComposer = $derived(
-    activeTab !== "entregas" && activeTab !== "salvos" && !data.socialUnavailable
-  );
-
   function targetLabel(item: ActivityItem): string {
     return item.target ?? item.boardTitle ?? "Projeto";
   }
@@ -157,7 +153,9 @@
 
 <div class="feed-page">
   <header class="feed-topbar">
-    <h1 class="feed-title">Atividade</h1>
+    <div class="feed-topbar-row">
+      <h1 class="feed-title">Atividade</h1>
+    </div>
 
     <nav class="tabs" aria-label="Filtros do feed de Atividade">
       {#each tabs as tab (tab.id)}
@@ -174,12 +172,10 @@
   </header>
 
   <div class="feed-body">
-    {#if showComposer}
-      <PostComposer
-        userName={data.user?.nome ?? "Você"}
-        projetos={data.projetos ?? []}
-      />
-    {/if}
+    <PostComposer
+      userName={data.user?.nome ?? "Você"}
+      projetos={data.projetos ?? []}
+    />
 
     {#if activeTab === "publicacoes" || activeTab === "salvos"}
       {#if data.socialUnavailable}
@@ -223,7 +219,7 @@
             </span>
             <h2>Nenhuma publicação ainda</h2>
             <p>
-              Compartilhe uma novidade no compositor acima para puxar a conversa da comunidade.
+              Compartilhe uma novidade para iniciar a conversa.
             </p>
             <div class="empty-actions">
               <a class="cta" href="/?aba=tudo">Ver toda a Atividade</a>
@@ -314,7 +310,7 @@
               </span>
               <h2>Tudo tranquilo por enquanto</h2>
               <p>
-                Publique algo no compositor ou aguarde quando alguém criar ou concluir uma Tarefa,
+                Publique uma novidade ou aguarde quando alguém criar ou concluir uma Tarefa,
                 iniciar o Ponto ou trabalhar no Companion.
               </p>
               <div class="empty-actions">
@@ -334,10 +330,11 @@
   .feed-page {
     display: flex;
     flex-direction: column;
-    max-width: 42rem;
     width: 100%;
     margin: 0 auto;
     min-height: 100%;
+    border-inline: 1px solid var(--divider-hairline);
+    background: var(--surface-card);
   }
 
   .feed-topbar {
@@ -348,14 +345,23 @@
     backdrop-filter: blur(12px);
     -webkit-backdrop-filter: blur(12px);
     border-bottom: 1px solid var(--divider-hairline);
-    padding: 0.9rem 1rem 0;
+    padding: 1rem 1.25rem 0;
+  }
+
+  .feed-topbar-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-bottom: 0.65rem;
   }
 
   .feed-title {
-    margin: 0 0 0.65rem;
+    margin: 0;
     color: var(--text-strong);
     font: 800 var(--text-size-xl)/1.2 var(--app-font-display);
     letter-spacing: -0.025em;
+    text-wrap: balance;
   }
 
   .tabs {

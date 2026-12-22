@@ -35,7 +35,11 @@
 
   let filtro = $derived<LojaCategoriaFiltro>(data.categoria);
   let items = $derived(data.items ?? []);
-  let visiveis = $derived(filtrarCosmeticosPorCategoria(items, filtro));
+  let visiveis = $derived(
+    filtro === 'todas'
+      ? [...items].sort((a, b) => Number(b.categoria === 'capa') - Number(a.categoria === 'capa'))
+      : filtrarCosmeticosPorCategoria(items, filtro)
+  );
   let contagens = $derived(contarPorCategoria(items));
 
   // Preview ao vivo no próprio Card de Perfil: parte dos equipados e aplica o
@@ -89,8 +93,26 @@
     };
   }
 
-  function selecionarPreview(item: CosmeticoLojaItem) {
+  let previewPanel = $state<HTMLElement>();
+  let previewTrigger: HTMLButtonElement;
+
+  async function limparPreview() {
+    previewId = null;
+    await tick();
+    if (previewTrigger?.isConnected) {
+      previewTrigger.focus();
+      previewTrigger.scrollIntoView({ block: 'nearest' });
+    }
+  }
+
+  async function selecionarPreview(item: CosmeticoLojaItem, trigger: HTMLButtonElement) {
+    previewTrigger = trigger;
     previewId = previewId === item.id ? null : item.id;
+    await tick();
+    if (previewId && previewPanel && window.matchMedia('(max-width: 1030px)').matches) {
+      previewPanel.focus();
+      previewPanel.scrollIntoView({ block: 'center' });
+    }
   }
 </script>
 
@@ -112,8 +134,7 @@
         <h1 id="loja-heading">Loja</h1>
       </div>
       <p>
-        Personalize seu perfil com Cosméticos comprados com Créditos conquistados em Badges e no
-        Ponto. Visualize tudo no seu próprio Card de Perfil antes de comprar.
+        Experimente os itens no seu perfil. Ganhe Créditos com Badges e registros de Ponto.
       </p>
     </div>
 
@@ -203,7 +224,7 @@
                     {#if item.owned}
                       <Chip tone="success">
                         <Icon name="check" size={12} />
-                        <span>No inventário</span>
+                        <span>{item.equipped ? 'Equipado' : 'No inventário'}</span>
                       </Chip>
                     {/if}
                   </div>
@@ -227,7 +248,8 @@
                     type="button"
                     class="btn ghost"
                     aria-pressed={emPreview}
-                    onclick={() => selecionarPreview(item)}
+                    onclick={(event) => selecionarPreview(item, event.currentTarget)}
+                    aria-label={`Experimentar ${item.nome}`}
                   >
                     <Icon name="eye" size={14} />
                     <span>{emPreview ? 'Prévia ativa' : 'Experimentar'}</span>
@@ -250,7 +272,7 @@
                         <span>
                           {equipandoChave === `${item.id}:off`
                             ? 'Desequipando…'
-                            : 'Equipado · Desequipar'}
+                            : 'Desequipar'}
                         </span>
                       </button>
                     </form>
@@ -290,17 +312,17 @@
         {/if}
       </div>
 
-      <aside class="preview-panel" aria-labelledby="preview-heading">
+      <aside bind:this={previewPanel} tabindex="-1" class="preview-panel" class:trying={!!previewSelecionado} aria-labelledby="preview-heading">
         <div class="preview-header">
           <div>
             <h2 id="preview-heading">Prévia ao vivo</h2>
-            <p>Veja como o Cosmético aparece no seu Card de Perfil.</p>
+            <p>Seu perfil na comunidade</p>
           </div>
           {#if previewSelecionado}
             <button
               type="button"
               class="preview-clear"
-              onclick={() => (previewId = null)}
+              onclick={limparPreview}
             >
               Limpar
             </button>
@@ -322,7 +344,7 @@
                   </span>
                 {/if}
               </div>
-              <span class="profile-meta">Seu perfil na comunidade</span>
+
             </div>
           </div>
 
@@ -391,21 +413,15 @@
     display: flex;
     flex-direction: column;
     gap: 1.25rem;
-    max-width: 74rem;
-    margin: 0 auto;
-    padding: 1.5rem 1rem 3rem;
+    min-width: 0;
   }
 
   .loja-hero {
     display: flex;
     flex-wrap: wrap;
-    align-items: flex-start;
     justify-content: space-between;
-    gap: 1.25rem;
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--app-radius-lg);
-    background: var(--surface-card);
-    padding: 1.5rem;
+    gap: 1rem;
+    align-items: center;
   }
 
   .hero-copy {
@@ -563,11 +579,13 @@
 
   .shop-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(16.5rem, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 17.5rem), 1fr));
     gap: 1rem;
   }
 
   .shop-card {
+    min-width: 0;
+    overflow-wrap: anywhere;
     display: flex;
     flex-direction: column;
     gap: 0.7rem;
@@ -607,12 +625,20 @@
   .card-art {
     display: grid;
     place-items: center;
-    min-height: 6.25rem;
+    min-height: 7.5rem;
     border: 1px solid var(--border-subtle);
     border-radius: var(--app-radius-md);
     background: var(--surface-soft);
     padding: 0.75rem;
     overflow: hidden;
+  }
+
+  .card-art:has(.art-cover) {
+    padding: 0;
+  }
+
+  .card-art:has(.art-avatar-frame) {
+    background: radial-gradient(ellipse, var(--rail-active), transparent 75%), var(--surface-page);
   }
 
   .art-avatar-frame {
@@ -624,7 +650,7 @@
   .art-cover {
     display: block;
     width: 100%;
-    height: 4.5rem;
+    height: 100%;
     border-radius: var(--app-radius-sm);
   }
 
@@ -714,7 +740,7 @@
     min-height: 2.25rem;
     border: 1px solid transparent;
     border-radius: var(--app-radius-sm);
-    padding: 0.4rem 0.8rem;
+    padding: 0.4rem 0.55rem;
     font: 600 var(--text-size-xs) var(--app-font-body);
     cursor: pointer;
     transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
@@ -727,7 +753,6 @@
   }
 
   .btn:disabled {
-    opacity: 0.6;
     cursor: not-allowed;
   }
 
@@ -753,6 +778,11 @@
     color: var(--brand-fg);
   }
 
+  .btn.primary:disabled {
+    color: var(--text-muted);
+    background: var(--surface-soft);
+  }
+
   .btn.primary:hover:not(:disabled) {
     background: var(--brand-strong);
   }
@@ -769,7 +799,7 @@
 
   .preview-panel {
     position: sticky;
-    top: 4rem;
+    top: 5rem;
     display: flex;
     flex-direction: column;
     gap: 0.85rem;
@@ -819,12 +849,18 @@
     flex-direction: column;
     gap: 0.75rem;
     border-radius: var(--app-radius-md);
-    background: var(--surface-soft);
     overflow: hidden;
   }
 
+  .profile-card:not([class*="cosmetic-effect-"]) {
+    background: var(--surface-soft);
+  }
+
   .profile-cover {
-    min-height: 4.5rem;
+    min-height: 6rem;
+  }
+
+  .profile-cover:not([class*="cosmetic-cover-"]) {
     background: var(--profile-cover-bg);
   }
 
@@ -841,7 +877,7 @@
     align-items: center;
     justify-content: center;
     border-radius: 9999px;
-    background: var(--surface-card);
+    flex-shrink: 0;
   }
 
   .profile-names {
@@ -860,13 +896,9 @@
   }
 
   .profile-name {
+    overflow-wrap: anywhere;
     color: var(--text-strong);
     font: 700 var(--text-size-sm) var(--app-font-display);
-  }
-
-  .profile-meta {
-    color: var(--text-muted);
-    font-size: var(--text-size-xs);
   }
 
   .preview-slots {
@@ -938,9 +970,21 @@
     display: none;
   }
 
-  @media (max-width: 960px) {
+  @media (max-width: 1030px) {
+    .tabs-bar {
+      position: static;
+    }
+
+    .tab-link {
+      padding: 0.5rem;
+    }
+
     .loja-layout {
       grid-template-columns: minmax(0, 1fr);
+    }
+
+    .preview-panel:not(.trying) {
+      display: none;
     }
 
     .preview-panel {

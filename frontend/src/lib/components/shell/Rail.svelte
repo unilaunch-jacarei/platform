@@ -4,7 +4,7 @@
   import type { PapelConta } from "#lib/papel-conta.ts";
   import { initials, projectTone } from "#lib/palette.ts";
   import type { ProjetoOption } from "#lib/projeto.ts";
-  import { isShellNavActive } from "#lib/shell.ts";
+  import { buildOportunidadesHref, isShellNavActive } from "#lib/shell.ts";
 
   type ActivePonto = {
     boardId: string;
@@ -40,11 +40,11 @@
   };
 
   const navItems: NavItem[] = [
-    { href: "/", label: "Início", key: "inicio", icon: "home" },
     { href: "/oportunidades", label: "Oportunidades", key: "oportunidades", icon: "compass" },
     { href: "/perfil", label: "Currículo Vivo", key: "perfil", icon: "user" },
     { href: "/badges", label: "Badges", key: "badges", icon: "award" },
-    { href: "/loja", label: "Loja", key: "loja", icon: "store" }
+    { href: "/loja", label: "Loja", key: "loja", icon: "store" },
+    { href: "/auditoria/evidencias", label: "Auditoria", key: "auditoria", icon: "shield" }
   ];
 
   let activeProject = $derived(
@@ -55,106 +55,86 @@
   let canViewQuadro = $derived(user.papelConta !== "cliente");
 
   function isNavActive(key: string): boolean {
-    return isShellNavActive(key, section, activeBoardId);
+    return !activeBoardId && isShellNavActive(key, section, activeBoardId);
   }
 </script>
 
 <aside class="rail-shell" aria-label="Navegação principal">
-  <!-- Faixa 1: trilho de Projetos estilo Discord -->
-  <nav class="project-rail" aria-label="Projetos">
-    <div class="squircle-row">
-      {#if isHomeActive}
-        <span class="active-pill" aria-hidden="true"></span>
-      {/if}
-      <a
-        class="squircle brand-squircle"
-        class:active={isHomeActive}
-        href="/"
-        title="UniLaunch — Início"
-        aria-label="UniLaunch — Início"
-        aria-current={isHomeActive ? "page" : undefined}
-      >
-        <span aria-hidden="true">U</span>
-      </a>
-    </div>
-
-    <div class="rail-divider" role="separator"></div>
-
-    <ul class="project-list">
-      {#each projetos as projeto (projeto.id)}
-        {@const tone = projectTone(projeto.id)}
-        {@const isCurrent = activeBoardId === projeto.id}
-        {@const hasActivePonto = activePonto?.boardId === projeto.id}
-        <li class="squircle-row">
-          {#if isCurrent}
-            <span class="active-pill" aria-hidden="true"></span>
-          {/if}
-          <a
-            class="squircle project-squircle"
-            class:active={isCurrent}
-            class:has-ponto={hasActivePonto}
-            href={`/projetos/${projeto.id}`}
-            style:--squircle-bg={tone.bgVar}
-            style:--squircle-fg={tone.fgVar}
-            title={hasActivePonto ? `${projeto.title} · Ponto ativo` : projeto.title}
-            aria-label={hasActivePonto ? `${projeto.title} — Ponto ativo` : projeto.title}
-            aria-current={isCurrent ? "page" : undefined}
-          >
-            <span aria-hidden="true">{initials(projeto.title)}</span>
-            {#if hasActivePonto}
-              <span class="ponto-dot" aria-hidden="true"></span>
-            {/if}
-          </a>
-        </li>
-      {/each}
-    </ul>
-  </nav>
-
-  <!-- Faixa 2: sidebar contextual + User Dock fixo no rodapé -->
-  <div class="sidebar">
-    <header class="sidebar-header">
-      <a class="context-title" href={activeBoardId ? `/projetos/${activeBoardId}` : "/"}>
-        {#if activeProject}
-          <span class="title-text" title={activeProject.title}>{activeProject.title}</span>
-        {:else}
-          <span class="title-text">UniLaunch</span>
+  <div class="primary">
+    <nav class="project-rail" aria-label="UniLaunch">
+      <div class="squircle-row">
+        {#if isHomeActive}
+          <span class="active-pill" aria-hidden="true"></span>
         {/if}
-      </a>
-    </header>
+        <a
+          class="squircle brand-squircle"
+          class:active={isHomeActive}
+          href="/"
+          title="UniLaunch — Atividade"
+          aria-label="UniLaunch — Atividade"
+          aria-current={isHomeActive ? "page" : undefined}
+        >
+          <span aria-hidden="true">U</span>
+        </a>
+      </div>
 
-    <div class="sidebar-scroll">
-      <nav class="sidebar-nav" aria-label="Destinos">
-        <ul>
-          {#each navItems as item (item.key)}
-            <li>
-              <a
-                href={item.href}
-                class:active={isNavActive(item.key)}
-                aria-current={isNavActive(item.key) ? "page" : undefined}
-              >
-                <Icon name={item.icon} size={18} />
-                <span>{item.label}</span>
-              </a>
-            </li>
-          {/each}
+      {#each navItems as item (item.key)}
+        {#if item.key !== "auditoria" || user.isSuperuser}
+          <a
+            class="squircle destination"
+            href={item.href}
+            title={item.label}
+            aria-label={item.label}
+            aria-current={isNavActive(item.key) ? "page" : undefined}
+          >
+            <Icon name={item.icon} size={21} />
+          </a>
+        {/if}
+      {/each}
+      <div class="rail-divider" role="separator"></div>
 
-          {#if user.isSuperuser}
-            <li>
-              <a
-                href="/auditoria/evidencias"
-                class:active={section === "auditoria"}
-                aria-current={section === "auditoria" ? "page" : undefined}
-              >
-                <Icon name="shield" size={18} />
-                <span>Auditoria</span>
-              </a>
-            </li>
-          {/if}
-        </ul>
-      </nav>
+      <ul class="project-list" aria-label="Projetos">
+        {#each projetos as projeto (projeto.id)}
+          {@const tone = projectTone(projeto.id)}
+          {@const isCurrent = activeBoardId === projeto.id}
+          {@const hasActivePonto = activePonto?.boardId === projeto.id}
+          <li class="squircle-row">
+            {#if isCurrent}
+              <span class="active-pill" aria-hidden="true"></span>
+            {/if}
+            <a
+              class="squircle project-squircle"
+              class:active={isCurrent}
+              class:has-ponto={hasActivePonto}
+              href={`/projetos/${projeto.id}`}
+              style:--squircle-bg={tone.bgVar}
+              style:--squircle-fg={tone.fgVar}
+              title={hasActivePonto ? `${projeto.title} · Ponto ativo` : projeto.title}
+              aria-label={hasActivePonto ? `${projeto.title} — Ponto ativo` : projeto.title}
+              aria-current={isCurrent ? "page" : undefined}
+            >
+              <span aria-hidden="true">{initials(projeto.title)}</span>
+              {#if hasActivePonto}
+                <span class="ponto-dot" aria-hidden="true"></span>
+              {/if}
+            </a>
+          </li>
+        {/each}
+      </ul>
+    </nav>
 
-      {#if activeBoardId}
-        <div class="section-divider" role="separator"></div>
+    <UserDock {user} {activePonto} {pathname} {creditosSaldo} />
+  </div>
+
+  {#if activeBoardId}
+    <div class="sidebar">
+      <header class="sidebar-header">
+        <a class="context-title" href={`/projetos/${activeBoardId}`}>
+          <span class="title-text" title={activeProject?.title}>{activeProject?.title ?? "Projeto"}</span>
+        </a>
+      </header>
+
+      <div class="sidebar-scroll">
         <nav class="sidebar-nav" aria-label="Seções do Projeto">
           <span class="section-label">Projeto</span>
           <ul>
@@ -180,13 +160,21 @@
                 <span>Métricas</span>
               </a>
             </li>
+            <li>
+              <a
+                href={buildOportunidadesHref(activeBoardId)}
+                class:active={section === "oportunidades"}
+                aria-current={section === "oportunidades" ? "page" : undefined}
+              >
+                <Icon name="briefcase" size={18} />
+                <span>Vagas do Projeto</span>
+              </a>
+            </li>
           </ul>
         </nav>
-      {/if}
+      </div>
     </div>
-
-    <UserDock {user} {activePonto} {pathname} {creditosSaldo} />
-  </div>
+  {/if}
 </aside>
 
 <style>
@@ -194,7 +182,8 @@
     position: sticky;
     top: 0;
     display: grid;
-    grid-template-columns: 4.25rem minmax(0, 1fr);
+    grid-template-columns: 4.5rem minmax(0, 1fr);
+    z-index: 20;
     height: 100vh;
     min-height: 0;
     box-sizing: border-box;
@@ -203,8 +192,27 @@
     color: var(--rail-fg);
   }
 
-  /* Faixa 1: Trilho estreito de Projetos (~68px) */
+  .primary {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .destination {
+    color: var(--rail-fg);
+  }
+
+  .destination:hover, .destination[aria-current] {
+    color: var(--rail-active-fg);
+    background: var(--rail-active);
+  }
+
+  .project-rail > * {
+    flex-shrink: 0;
+  }
+
   .project-rail {
+    flex: 1;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -368,12 +376,6 @@
     font: 600 0.76rem var(--app-font-body);
   }
 
-  .section-divider {
-    height: 1px;
-    margin: 0.15rem 0.5rem;
-    background: var(--divider-hairline);
-  }
-
   .sidebar-nav ul {
     display: grid;
     gap: 0.2rem;
@@ -393,6 +395,7 @@
     color: var(--rail-fg);
     font: 600 0.875rem/1.3 var(--app-font-body);
     text-decoration: none;
+    touch-action: manipulation;
     transition: background-color 140ms ease, color 140ms ease;
   }
 

@@ -54,14 +54,14 @@
 }
 
 .cosmetic-frame-neon-violeta {
-  padding: 2.5px;
+  padding: 3px;
   background: var(--cosmetic-frame-neon-ring);
   box-shadow: var(--cosmetic-frame-neon-glow);
 }
 
 .cosmetic-frame-aurora-dupla {
   isolation: isolate;
-  padding: 2.5px;
+  padding: 3px;
   overflow: hidden;
   box-shadow: var(--cosmetic-frame-aurora-glow);
 }
@@ -76,14 +76,14 @@
 }
 
 .cosmetic-frame-cristal-ciano {
-  padding: 2.5px;
+  padding: 3px;
   background: var(--cosmetic-frame-cristal-ring);
   box-shadow: var(--cosmetic-frame-cristal-glow);
 }
 
 .cosmetic-frame-dourado-lendario {
   isolation: isolate;
-  padding: 3px;
+  padding: 3.5px;
   overflow: hidden;
   box-shadow: var(--cosmetic-frame-dourado-glow);
   animation: cosmetic-pulse-aura 3.2s ease-in-out infinite;
@@ -101,25 +101,28 @@
 /* --------------------------------------------------------------------------
    2. Capas/banners (.cosmetic-cover-*)
    -------------------------------------------------------------------------- */
+[class*="cosmetic-cover-"] {
+  background: var(--cover-art) center / cover no-repeat, var(--cover-base);
+}
+
 .cosmetic-cover-nebulosa-violeta {
-  background: var(--cosmetic-cover-nebulosa-bg);
+  --cover-art: url("/cosmeticos/nebulosa.svg");
+  --cover-base: var(--cosmetic-cover-nebulosa-bg);
 }
 
 .cosmetic-cover-grade-cyber {
-  background-color: var(--surface-panel);
-  background-image:
-    linear-gradient(var(--cosmetic-cover-cyber-line) 1px, transparent 1px),
-    linear-gradient(90deg, var(--cosmetic-cover-cyber-line) 1px, transparent 1px),
-    var(--cosmetic-cover-cyber-bg);
-  background-size: 24px 24px, 24px 24px, 100% 100%;
+  --cover-art: url("/cosmeticos/cyber.svg");
+  --cover-base: var(--cosmetic-cover-cyber-bg);
 }
 
 .cosmetic-cover-horizonte-azul {
-  background: var(--cosmetic-cover-horizonte-bg);
+  --cover-art: url("/cosmeticos/horizonte.svg");
+  --cover-base: var(--cosmetic-cover-horizonte-bg);
 }
 
 .cosmetic-cover-constelacao-dourada {
-  background: var(--cosmetic-cover-constelacao-bg);
+  --cover-art: url("/cosmeticos/constelacao.svg");
+  --cover-base: var(--cosmetic-cover-constelacao-bg);
 }
 
 /* --------------------------------------------------------------------------
@@ -127,7 +130,7 @@
    -------------------------------------------------------------------------- */
 .cosmetic-effect-borda-prismatica {
   position: relative;
-  border: 1.5px solid transparent;
+  border: 2px solid transparent;
   background:
     linear-gradient(var(--surface-card), var(--surface-card)) padding-box,
     var(--cosmetic-effect-prismatic-border) border-box;
