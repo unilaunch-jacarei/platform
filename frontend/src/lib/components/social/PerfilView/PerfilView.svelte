@@ -6,7 +6,7 @@
   import SeguirConexao from '#lib/components/social/SeguirConexao/SeguirConexao.svelte';
   import Icon from '#lib/components/atoms/Icon/Icon.svelte';
   import type { ProjetoOption } from '#lib/projeto.ts';
-  import type { SocialPost } from '#lib/social.ts';
+  import { postPermalink, type SocialPost } from '#lib/social.ts';
   import { papelContaDescricao, papelContaLabel } from '#lib/papel-conta.ts';
   import { buildConexoesSeccoes, type ConexoesResumo } from '#lib/conexoes.ts';
   import { raridadeLabel, raridadeTone } from '#lib/badges.ts';
@@ -452,7 +452,7 @@
                     <span aria-hidden="true">·</span>
                     <span class="tabular-nums">{post.commentsCount} comentários</span>
                     <span aria-hidden="true">·</span>
-                    <a href={`/?aba=publicacoes#post-${encodeURIComponent(post.id)}`} class="atividade-link">
+                    <a href={postPermalink(post.id)} class="atividade-link">
                       Ver no feed
                       <Icon name="arrow-right" size={12} />
                     </a>

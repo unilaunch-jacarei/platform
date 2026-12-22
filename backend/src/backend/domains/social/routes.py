@@ -50,6 +50,18 @@ async def create_social_post(
     )
 
 
+@social_router.get("/posts/{post_id}", response_model=SocialPostRead)
+async def read_social_post(
+    post_id: uuid.UUID,
+    current_user: CurrentUser,
+    session: DatabaseSession,
+    response: Response,
+) -> SocialPostRead:
+    """Resolve uma publicação visível, independentemente da página do feed."""
+    response.headers["Cache-Control"] = "private, no-store"
+    return await social_manager.read_post(session, current_user, post_id)
+
+
 @social_router.delete("/posts/{post_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_social_post(
     post_id: uuid.UUID,

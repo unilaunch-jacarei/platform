@@ -230,6 +230,13 @@ class SocialManager:
         items = await self._serialize_posts(session, viewer, posts)
         return SocialFeedRead(items=items)
 
+    async def read_post(
+        self, session: AsyncSession, viewer: User, post_id: uuid.UUID
+    ) -> SocialPostRead:
+        post = await self._get_visible_post(session, viewer, post_id)
+        items = await self._serialize_posts(session, viewer, [post])
+        return items[0]
+
     async def create_post(
         self,
         session: AsyncSession,

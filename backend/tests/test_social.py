@@ -1,6 +1,7 @@
 import uuid
 
 import pytest_asyncio
+from fastapi_users.jwt import generate_jwt
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
@@ -10,6 +11,7 @@ from backend.database import Base, get_db
 from backend.domains.loja.manager import loja_manager
 from backend.domains.loja.models import Cosmetico, UsuarioCosmetico, UsuarioEquipamento
 from backend.domains.social.models import SocialComment, SocialLike, SocialSave
+from backend.domains.usuarios.auth import get_jwt_strategy
 from backend.domains.usuarios.models import User
 from backend.infra.limiter import limiter
 from backend.main import create_app
@@ -229,6 +231,77 @@ class TestSocialPosts:
             "/api/v1/social/posts?filtro=seguindo", headers=auth(beto_token)
         )
         assert seguindo.json()["items"] == []
+
+    async def test_link_resolve_publicacao_antiga_e_respeita_acesso_atual_ao_projeto(
+        self, api_client
+    ):
+        owner_token, owner_id = await register(api_client, "owner@example.com")
+        member_token, member_id = await register(api_client, "member@example.com")
+        outsider_token, _ = await register(api_client, "outsider@example.com")
+        board_id = (await create_board(api_client, owner_token, "Projeto Restrito"))["id"]
+        await add_member(api_client, owner_token, board_id, member_id)
+
+        created = await create_post(api_client, owner_token, "Atualização antiga", board_id)
+        assert created.status_code == 201, created.text
+        post_id = created.json()["id"]
+        path = f"/api/v1/social/posts/{post_id}"
+        for index in range(51):
+            newer = await create_post(api_client, outsider_token, f"Novidade {index}")
+            assert newer.status_code == 201, newer.text
+
+        feed = await api_client.get(
+            "/api/v1/social/posts?filtro=publicacoes&limit=50", headers=auth(member_token)
+        )
+        assert feed.status_code == 200, feed.text
+        assert len(feed.json()["items"]) == 50
+        assert post_id not in {item["id"] for item in feed.json()["items"]}
+
+        owner_view = await api_client.get(path, headers=auth(owner_token))
+        assert owner_view.status_code == 200, owner_view.text
+        assert owner_view.headers["Cache-Control"] == "private, no-store"
+        assert owner_view.json() == created.json()
+        assert owner_view.json()["author"]["id"] == owner_id
+
+        liked = await api_client.post(f"{path}/like", headers=auth(member_token))
+        assert liked.status_code == 200, liked.text
+        member_view = await api_client.get(path, headers=auth(member_token))
+        assert member_view.status_code == 200, member_view.text
+        assert member_view.json()["content"] == "Atualização antiga"
+        assert member_view.json()["board"] == {"id": board_id, "title": "Projeto Restrito"}
+        assert member_view.json()["liked"] is True
+        assert member_view.json()["can_delete"] is False
+
+        missing = await api_client.get(
+            f"/api/v1/social/posts/{uuid.uuid4()}", headers=auth(outsider_token)
+        )
+        assert missing.status_code == 404, missing.text
+        denied = await api_client.get(path, headers=auth(outsider_token))
+        assert denied.status_code == 404, denied.text
+        assert denied.json() == missing.json()
+
+        invalid = await api_client.get("/api/v1/social/posts/invalido", headers=auth(owner_token))
+        assert invalid.status_code == 422, invalid.text
+        strategy = get_jwt_strategy()
+        expired_token = generate_jwt(
+            {"sub": owner_id, "aud": strategy.token_audience},
+            strategy.secret,
+            lifetime_seconds=-60,
+        )
+        assert (await api_client.get(path, headers=auth(expired_token))).status_code == 401
+
+        removed = await api_client.delete(
+            f"/api/v1/boards/{board_id}/members/{member_id}", headers=auth(owner_token)
+        )
+        assert removed.status_code == 204, removed.text
+        revoked = await api_client.get(path, headers=auth(member_token))
+        assert revoked.status_code == 404, revoked.text
+        assert revoked.json() == missing.json()
+
+        deleted = await api_client.delete(path, headers=auth(owner_token))
+        assert deleted.status_code == 204, deleted.text
+        gone = await api_client.get(path, headers=auth(owner_token))
+        assert gone.status_code == 404, gone.text
+        assert gone.json() == missing.json()
 
     async def test_valida_conteudo_tamanho_e_vinculo_com_projeto(self, api_client):
         owner_token, owner_id = await register(api_client, "owner@example.com")
