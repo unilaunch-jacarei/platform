@@ -432,15 +432,11 @@ async def get_hover_card(
         )
 
     seguindo_count = int(
-        await session.scalar(
-            select(func.count(Conexao.id)).where(Conexao.seguidor_id == target.id)
-        )
+        await session.scalar(select(func.count(Conexao.id)).where(Conexao.seguidor_id == target.id))
         or 0
     )
     seguidores_count = int(
-        await session.scalar(
-            select(func.count(Conexao.id)).where(Conexao.seguido_id == target.id)
-        )
+        await session.scalar(select(func.count(Conexao.id)).where(Conexao.seguido_id == target.id))
         or 0
     )
 
@@ -497,15 +493,11 @@ async def get_perfil_publico(
         )
 
     seguindo_count = int(
-        await session.scalar(
-            select(func.count(Conexao.id)).where(Conexao.seguidor_id == target.id)
-        )
+        await session.scalar(select(func.count(Conexao.id)).where(Conexao.seguidor_id == target.id))
         or 0
     )
     seguidores_count = int(
-        await session.scalar(
-            select(func.count(Conexao.id)).where(Conexao.seguido_id == target.id)
-        )
+        await session.scalar(select(func.count(Conexao.id)).where(Conexao.seguido_id == target.id))
         or 0
     )
 

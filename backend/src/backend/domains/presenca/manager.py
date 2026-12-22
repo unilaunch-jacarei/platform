@@ -94,9 +94,7 @@ class PresencaManager:
         if not alvo_ids:
             return []
 
-        usuarios = list(
-            (await session.scalars(select(User).where(User.id.in_(alvo_ids)))).all()
-        )
+        usuarios = list((await session.scalars(select(User).where(User.id.in_(alvo_ids)))).all())
 
         open_entries = list(
             (
@@ -120,9 +118,7 @@ class PresencaManager:
         board_titles: dict[uuid.UUID, str] = {}
         if board_ids:
             rows = (
-                await session.execute(
-                    select(Board.id, Board.title).where(Board.id.in_(board_ids))
-                )
+                await session.execute(select(Board.id, Board.title).where(Board.id.in_(board_ids)))
             ).all()
             board_titles = {row[0]: row[1] for row in rows}
 
@@ -150,9 +146,7 @@ class PresencaManager:
                 estado = "focado"
                 ativo = True
                 atividade = (
-                    f"Trabalhando em {projeto_titulo}"
-                    if projeto_titulo
-                    else "Trabalhando no Ponto"
+                    f"Trabalhando em {projeto_titulo}" if projeto_titulo else "Trabalhando no Ponto"
                 )
                 visto_publico = visto_em or _as_utc(entry.started_at)
             elif visto_em is not None and (now_utc - visto_em) <= PRESENCA_TTL:

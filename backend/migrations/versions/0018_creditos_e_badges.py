@@ -9,9 +9,9 @@ Adiciona ``raridade`` e ``credit_reward`` em ``badges``, ``is_pinned`` em
 backfill das Badges já concedidas.
 """
 
+import uuid
 from datetime import UTC, datetime
 from typing import Sequence
-import uuid
 
 import fastapi_users_db_sqlalchemy.generics
 import sqlalchemy as sa
@@ -144,7 +144,9 @@ def _backfill_badge_credits() -> None:
             if created_at.tzinfo is None:
                 created_at = created_at.replace(tzinfo=UTC)
         elif isinstance(awarded_at, datetime):
-            created_at = awarded_at if awarded_at.tzinfo is not None else awarded_at.replace(tzinfo=UTC)
+            created_at = (
+                awarded_at if awarded_at.tzinfo is not None else awarded_at.replace(tzinfo=UTC)
+            )
         else:
             created_at = datetime.now(UTC)
 

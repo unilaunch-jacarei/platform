@@ -47,9 +47,7 @@ class SocialManager:
     respondem como recurso inexistente para não vazar a existência delas.
     """
 
-    async def _accessible_board_ids(
-        self, session: AsyncSession, user: User
-    ) -> set[uuid.UUID]:
+    async def _accessible_board_ids(self, session: AsyncSession, user: User) -> set[uuid.UUID]:
         if user.is_superuser:
             return set(await session.scalars(select(Board.id)))
         member_board_ids = select(BoardMember.board_id).where(BoardMember.user_id == user.id)
@@ -68,8 +66,10 @@ class SocialManager:
         post = await session.get(SocialPost, post_id)
         if post is None:
             raise NotFoundError("Publicação não encontrada")
-        boards = accessible if accessible is not None else await self._accessible_board_ids(
-            session, viewer
+        boards = (
+            accessible
+            if accessible is not None
+            else await self._accessible_board_ids(session, viewer)
         )
         if post.board_id is not None and post.board_id not in boards:
             raise NotFoundError("Publicação não encontrada")
@@ -216,9 +216,9 @@ class SocialManager:
             saved_post_ids = select(SocialSave.post_id).where(SocialSave.user_id == viewer.id)
             statement = statement.where(SocialPost.id.in_(saved_post_ids))
 
-        statement = statement.order_by(
-            SocialPost.created_at.desc(), SocialPost.id.desc()
-        ).limit(safe_limit)
+        statement = statement.order_by(SocialPost.created_at.desc(), SocialPost.id.desc()).limit(
+            safe_limit
+        )
         posts = list(await session.scalars(statement))
         items = await self._serialize_posts(session, viewer, posts)
         return SocialFeedRead(items=items)
@@ -277,9 +277,7 @@ class SocialManager:
                     )
                 )
                 if board.owner_id != viewer.id and membership is None:
-                    raise ForbiddenError(
-                        "Você precisa ser Membro do Projeto para publicar nele"
-                    )
+                    raise ForbiddenError("Você precisa ser Membro do Projeto para publicar nele")
 
         now = utcnow()
         post = SocialPost(
@@ -295,21 +293,15 @@ class SocialManager:
         items = await self._serialize_posts(session, viewer, [post])
         return items[0]
 
-    async def delete_post(
-        self, session: AsyncSession, viewer: User, post_id: uuid.UUID
-    ) -> None:
+    async def delete_post(self, session: AsyncSession, viewer: User, post_id: uuid.UUID) -> None:
         accessible = await self._accessible_board_ids(session, viewer)
         post = await self._get_visible_post(session, viewer, post_id, accessible)
         if post.author_id != viewer.id and not viewer.is_superuser:
-            raise ForbiddenError(
-                "Apenas o autor ou o Moderador podem excluir esta publicação"
-            )
+            raise ForbiddenError("Apenas o autor ou o Moderador podem excluir esta publicação")
 
         # Remove explicitamente em cascata para não depender de PRAGMA/FK no SQLite.
         await session.execute(
-            update(SocialComment)
-            .where(SocialComment.post_id == post.id)
-            .values(parent_id=None)
+            update(SocialComment).where(SocialComment.post_id == post.id).values(parent_id=None)
         )
         await session.execute(delete(SocialLike).where(SocialLike.post_id == post.id))
         await session.execute(delete(SocialSave).where(SocialSave.post_id == post.id))
@@ -387,9 +379,7 @@ class SocialManager:
         accessible = await self._accessible_board_ids(session, viewer)
         await self._get_visible_post(session, viewer, post_id, accessible)
         await session.execute(
-            delete(SocialLike).where(
-                SocialLike.post_id == post_id, SocialLike.user_id == viewer.id
-            )
+            delete(SocialLike).where(SocialLike.post_id == post_id, SocialLike.user_id == viewer.id)
         )
         await session.commit()
         return await self._interaction_read(session, viewer, post_id)
@@ -418,9 +408,7 @@ class SocialManager:
         accessible = await self._accessible_board_ids(session, viewer)
         await self._get_visible_post(session, viewer, post_id, accessible)
         await session.execute(
-            delete(SocialSave).where(
-                SocialSave.post_id == post_id, SocialSave.user_id == viewer.id
-            )
+            delete(SocialSave).where(SocialSave.post_id == post_id, SocialSave.user_id == viewer.id)
         )
         await session.commit()
         return await self._interaction_read(session, viewer, post_id)
@@ -486,9 +474,7 @@ class SocialManager:
             if parent is None:
                 raise NotFoundError("Comentário pai não encontrado")
             if parent.post_id != post.id:
-                raise BadRequestError(
-                    "O comentário pai não pertence a esta publicação"
-                )
+                raise BadRequestError("O comentário pai não pertence a esta publicação")
         now = utcnow()
         comment = SocialComment(
             post_id=post.id,
@@ -512,9 +498,7 @@ class SocialManager:
         accessible = await self._accessible_board_ids(session, viewer)
         await self._get_visible_post(session, viewer, comment.post_id, accessible)
         if comment.author_id != viewer.id and not viewer.is_superuser:
-            raise ForbiddenError(
-                "Apenas o autor ou o Moderador podem excluir este comentário"
-            )
+            raise ForbiddenError("Apenas o autor ou o Moderador podem excluir este comentário")
 
         siblings = (
             await session.execute(
@@ -538,9 +522,7 @@ class SocialManager:
                     stack.append(child_id)
 
         await session.execute(
-            update(SocialComment)
-            .where(SocialComment.id.in_(to_delete))
-            .values(parent_id=None)
+            update(SocialComment).where(SocialComment.id.in_(to_delete)).values(parent_id=None)
         )
         await session.execute(delete(SocialComment).where(SocialComment.id.in_(to_delete)))
         await session.commit()

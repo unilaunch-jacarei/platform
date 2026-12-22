@@ -104,7 +104,7 @@ def test_0020_respeita_constraints_de_conteudo_e_unicidade(tmp_path: Path) -> No
         )
         connection.execute(
             "INSERT INTO social_posts (id, author_id, board_id, content, created_at, "
-                "updated_at) "
+            "updated_at) "
             "VALUES (?, ?, NULL, 'Olá comunidade', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
             (post_id, user_id),
         )

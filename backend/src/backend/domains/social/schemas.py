@@ -17,9 +17,7 @@ def _normalize_content(value: object, *, empty_message: str) -> object:
     if not normalized:
         raise ValueError(empty_message)
     if len(normalized) > MAX_SOCIAL_CONTENT_LENGTH:
-        raise ValueError(
-            f"O conteúdo deve ter no máximo {MAX_SOCIAL_CONTENT_LENGTH} caracteres"
-        )
+        raise ValueError(f"O conteúdo deve ter no máximo {MAX_SOCIAL_CONTENT_LENGTH} caracteres")
     return normalized
 
 

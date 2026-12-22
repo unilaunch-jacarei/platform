@@ -203,10 +203,14 @@ class TestPresencaViva:
         estranho_id = await _user_id_by_email(presenca_client, "estranho@unilaunch.org")
 
         # eu sigo seguido
-        r = await presenca_client.post(f"/api/v1/usuarios/{seguido_id}/seguir", headers=auth(eu_token))
+        r = await presenca_client.post(
+            f"/api/v1/usuarios/{seguido_id}/seguir", headers=auth(eu_token)
+        )
         assert r.status_code == 200, r.text
         # seguidor me segue
-        r = await presenca_client.post(f"/api/v1/usuarios/{eu_id}/seguir", headers=auth(seguidor_token))
+        r = await presenca_client.post(
+            f"/api/v1/usuarios/{eu_id}/seguir", headers=auth(seguidor_token)
+        )
         assert r.status_code == 200, r.text
         # colega divide um Projeto comigo
         async with presenca_client.session_factory() as session:
