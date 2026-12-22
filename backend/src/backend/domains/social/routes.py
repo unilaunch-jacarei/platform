@@ -11,6 +11,7 @@ from backend.domains.social.schemas import (
     SocialCommentRead,
     SocialFeedFilter,
     SocialFeedRead,
+    SocialHistoryRead,
     SocialPostCreate,
     SocialPostInteractionRead,
     SocialPostRead,
@@ -33,6 +34,17 @@ async def list_social_posts(
 ) -> SocialFeedRead:
     """Lista publicações visíveis com filtro de aba e limite."""
     return await social_manager.list_feed(session, current_user, filtro=filtro, limit=limit)
+
+
+@social_router.get("/posts/history", response_model=SocialHistoryRead)
+async def list_social_history(
+    current_user: CurrentUser,
+    session: DatabaseSession,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    page: Annotated[int, Query(ge=1)] = 1,
+) -> SocialHistoryRead:
+    """Lista as publicações próprias visíveis no Currículo Vivo."""
+    return await social_manager.list_history(session, current_user, limit=limit, page=page)
 
 
 @social_router.post("/posts", response_model=SocialPostRead, status_code=status.HTTP_201_CREATED)

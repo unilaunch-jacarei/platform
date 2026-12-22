@@ -94,6 +94,11 @@ class SocialFeedRead(BaseModel):
     items: list[SocialPostRead] = Field(default_factory=list)
 
 
+class SocialHistoryRead(SocialFeedRead):
+    total: int
+    page: int
+
+
 class SocialCommentRead(BaseModel):
     id: uuid.UUID
     post_id: uuid.UUID

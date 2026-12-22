@@ -9,6 +9,8 @@ import { isPapelConta, type PapelConta } from './papel-conta.ts';
  */
 
 export const MAX_SOCIAL_CONTENT = 500;
+export const SOCIAL_HISTORY_PAGE_SIZE = 20;
+export const SOCIAL_HISTORY_DEPENDENCY = 'app:historico-publicacoes';
 
 export type SocialFeedFilter = 'tudo' | 'seguindo' | 'publicacoes' | 'salvos';
 
@@ -50,6 +52,12 @@ export type SocialPost = {
 	liked: boolean;
 	saved: boolean;
 	canDelete: boolean;
+};
+
+export type SocialHistory = {
+	items: SocialPost[];
+	total: number;
+	page: number;
 };
 
 export type SocialComment = {
@@ -239,6 +247,25 @@ export function parseSocialPosts(payload: unknown): SocialPost[] | null {
 		const diff = new Date(right.createdAt).getTime() - new Date(left.createdAt).getTime();
 		return diff !== 0 ? diff : left.id.localeCompare(right.id);
 	});
+}
+
+export function parseSocialHistory(payload: unknown): SocialHistory | null {
+	const record = asRecord(payload);
+	if (!record || !Array.isArray(record.items)) return null;
+	const { total, page } = record;
+	const items = record.items.map(parseSocialPost);
+	if (
+		typeof total !== 'number' ||
+		!Number.isSafeInteger(total) ||
+		total < items.length ||
+		typeof page !== 'number' ||
+		!Number.isSafeInteger(page) ||
+		page < 1 ||
+		!items.every((item) => item !== null)
+	) {
+		return null;
+	}
+	return { items, total, page };
 }
 
 export function parseSocialComment(value: unknown): SocialComment | null {
