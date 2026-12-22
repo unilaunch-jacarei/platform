@@ -439,6 +439,7 @@
               userName={displayName}
               {projetos}
               action="?/publicar&aba=atividade"
+              labelledBy="sec-publicar"
               initialDraft={rascunhoPublicacao}
               initialPublished={publicacaoCriada}
             />
@@ -1083,7 +1084,7 @@
 
   .projetos-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(19rem, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(19rem, 100%), 1fr));
     gap: 1rem;
   }
 
@@ -1121,6 +1122,7 @@
     border-radius: var(--app-radius-lg);
     background: var(--surface-card);
     padding: 1rem 1.05rem;
+    overflow-wrap: anywhere;
     transition: border-color 140ms ease;
   }
 
@@ -1352,6 +1354,7 @@
 
   .atividade-meta {
     display: flex;
+    overflow-wrap: anywhere;
     flex-wrap: wrap;
     align-items: center;
     gap: 0.4rem;

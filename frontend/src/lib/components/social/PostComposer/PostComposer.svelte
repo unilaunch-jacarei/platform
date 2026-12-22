@@ -16,6 +16,7 @@
     action?: string;
     defaultBoardId?: string;
     placeholder?: string;
+    labelledBy?: string;
     initialDraft?: { content: string; boardId: string; error: string } | null;
     initialPublished?: boolean;
   };
@@ -25,7 +26,8 @@
     projetos = [],
     action = "?/publicar",
     defaultBoardId = "",
-    placeholder = "Compartilhe uma novidade, progresso ou ideia com a comunidade…",
+    placeholder = "O que você está construindo?",
+    labelledBy,
     initialDraft = null,
     initialPublished = false
   }: PostComposerProps = $props();
@@ -124,9 +126,9 @@
   </div>
 
   <div class="composer-main">
-    <label class="composer-title" for={textareaId}>
-      Nova publicação
-    </label>
+    {#if !labelledBy}
+      <label class="composer-title" for={textareaId}>Nova publicação</label>
+    {/if}
     <textarea
       id={textareaId}
       name="content"
@@ -135,6 +137,7 @@
       readonly={submitting}
       required
       {placeholder}
+      aria-labelledby={labelledBy}
       aria-describedby={counterId}
       onkeydown={handleTextareaKeydown}
     ></textarea>
@@ -210,7 +213,9 @@
   .composer-main {
     flex: 1 1 auto;
     min-width: 0;
+    max-width: 80ch;
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 0.6rem;
   }
 
@@ -250,7 +255,6 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    justify-content: space-between;
     gap: 0.55rem 0.75rem;
   }
 
@@ -280,6 +284,10 @@
     box-shadow: var(--focus-ring);
   }
 
+  .project-select :global(svg) {
+    flex: 0 0 auto;
+  }
+
   .project-select select {
     min-width: 0;
     max-width: 15rem;
@@ -287,6 +295,7 @@
     background-color: var(--surface-soft);
     color: var(--text-body);
     font: inherit;
+    text-overflow: ellipsis;
     cursor: pointer;
   }
 
@@ -372,8 +381,9 @@
     }
 
     .composer-meta {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
       width: 100%;
-      justify-content: space-between;
     }
 
     .composer-footer {
