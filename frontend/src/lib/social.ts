@@ -9,6 +9,8 @@ import { isPapelConta, type PapelConta } from './papel-conta.ts';
  */
 
 export const MAX_SOCIAL_CONTENT = 500;
+export const SOCIAL_HISTORY_PAGE_SIZE = 20;
+export const SOCIAL_HISTORY_DEPENDENCY = 'app:historico-publicacoes';
 
 export type SocialFeedFilter = 'tudo' | 'seguindo' | 'publicacoes' | 'salvos';
 
@@ -50,6 +52,12 @@ export type SocialPost = {
 	liked: boolean;
 	saved: boolean;
 	canDelete: boolean;
+};
+
+export type SocialHistory = {
+	items: SocialPost[];
+	total: number;
+	page: number;
 };
 
 export type SocialComment = {
@@ -241,6 +249,25 @@ export function parseSocialPosts(payload: unknown): SocialPost[] | null {
 	});
 }
 
+export function parseSocialHistory(payload: unknown): SocialHistory | null {
+	const record = asRecord(payload);
+	if (!record || !Array.isArray(record.items)) return null;
+	const { total, page } = record;
+	const items = record.items.map(parseSocialPost);
+	if (
+		typeof total !== 'number' ||
+		!Number.isSafeInteger(total) ||
+		total < items.length ||
+		typeof page !== 'number' ||
+		!Number.isSafeInteger(page) ||
+		page < 1 ||
+		!items.every((item) => item !== null)
+	) {
+		return null;
+	}
+	return { items, total, page };
+}
+
 export function parseSocialComment(value: unknown): SocialComment | null {
 	const record = asRecord(value);
 	if (!record) return null;
@@ -367,7 +394,21 @@ export function mergeSocialFeed(
 	});
 }
 
-export function postPermalink(postId: string, origin: string): string {
+export function postPermalink(postId: string, origin = ''): string {
 	const base = origin.replace(/\/+$/, '');
-	return `${base}/?aba=publicacoes#post-${encodeURIComponent(postId)}`;
+	return `${base}/?aba=publicacoes&post=${encodeURIComponent(postId)}`;
+}
+
+export function legacyPostPermalink(url: URL): string | null {
+	const prefix = '#post-';
+	if (url.pathname !== '/' || url.searchParams.has('post') || !url.hash.startsWith(prefix)) {
+		return null;
+	}
+
+	const fragment = url.hash.slice(prefix.length);
+	try {
+		return postPermalink(decodeURIComponent(fragment));
+	} catch {
+		return postPermalink(fragment);
+	}
 }

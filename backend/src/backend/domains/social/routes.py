@@ -11,6 +11,7 @@ from backend.domains.social.schemas import (
     SocialCommentRead,
     SocialFeedFilter,
     SocialFeedRead,
+    SocialHistoryRead,
     SocialPostCreate,
     SocialPostInteractionRead,
     SocialPostRead,
@@ -35,6 +36,17 @@ async def list_social_posts(
     return await social_manager.list_feed(session, current_user, filtro=filtro, limit=limit)
 
 
+@social_router.get("/posts/history", response_model=SocialHistoryRead)
+async def list_social_history(
+    current_user: CurrentUser,
+    session: DatabaseSession,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    page: Annotated[int, Query(ge=1)] = 1,
+) -> SocialHistoryRead:
+    """Lista as publicações próprias visíveis no Currículo Vivo."""
+    return await social_manager.list_history(session, current_user, limit=limit, page=page)
+
+
 @social_router.post("/posts", response_model=SocialPostRead, status_code=status.HTTP_201_CREATED)
 async def create_social_post(
     data: SocialPostCreate,
@@ -48,6 +60,18 @@ async def create_social_post(
         content=data.content,
         board_id=data.board_id,
     )
+
+
+@social_router.get("/posts/{post_id}", response_model=SocialPostRead)
+async def read_social_post(
+    post_id: uuid.UUID,
+    current_user: CurrentUser,
+    session: DatabaseSession,
+    response: Response,
+) -> SocialPostRead:
+    """Resolve uma publicação visível, independentemente da página do feed."""
+    response.headers["Cache-Control"] = "private, no-store"
+    return await social_manager.read_post(session, current_user, post_id)
 
 
 @social_router.delete("/posts/{post_id}", status_code=status.HTTP_204_NO_CONTENT)

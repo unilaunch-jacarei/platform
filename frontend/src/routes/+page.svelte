@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import { afterNavigate, goto } from "$app/navigation";
   import type { PageData } from "./$types";
   import Icon from "#lib/components/atoms/Icon/Icon.svelte";
   import ActivityCard, {
@@ -16,7 +17,7 @@
     type ActivityItem,
     type ActivityTab
   } from "#lib/atividade.ts";
-  import { mergeSocialFeed } from "#lib/social.ts";
+  import { legacyPostPermalink, mergeSocialFeed } from "#lib/social.ts";
   import { formatDateTime, formatDuration, formatRelativeTime } from "#lib/formatters.ts";
 
   let { data }: { data: PageData } = $props();
@@ -28,6 +29,12 @@
     { id: "entregas", label: "Entregas", href: "/?aba=entregas" },
     { id: "salvos", label: "Salvos", href: "/?aba=salvos" }
   ];
+
+  afterNavigate(({ to }) => {
+    if (!to) return;
+    const href = legacyPostPermalink(to.url);
+    if (href) void goto(href, { replaceState: true });
+  });
 
   // Mantém SSR e hidratação determinísticos com serverNow; atualiza após montagem.
   let now = $state<number>(Date.now());
@@ -174,6 +181,35 @@
   </header>
 
   <div class="feed-body">
+    {#if data.linkedPost}
+      <div class="linked-post-actions">
+        <a class="cta" href="/?aba=publicacoes">Voltar ao feed</a>
+      </div>
+      {#if data.linkedPost.status === "visible"}
+        {#key data.linkedPost.post.id}
+          <PostCard post={data.linkedPost.post} {now} linked />
+        {/key}
+      {:else}
+        <section class="empty-state">
+          <span class="empty-icon" aria-hidden="true">
+            <Icon name="info" size={22} />
+          </span>
+          {#if data.linkedPost.status === "missing"}
+            <h2>Publicação indisponível</h2>
+            <p>Ela pode ter sido removida ou estar restrita a Membros do Projeto.</p>
+          {:else}
+            <h2>Não foi possível carregar a publicação</h2>
+            <p>Tente abrir o link novamente em instantes.</p>
+          {/if}
+        </section>
+      {/if}
+    {:else}
+      {@render regularFeed()}
+    {/if}
+  </div>
+</div>
+
+{#snippet regularFeed()}
     <PostComposer
       userName={data.user?.nome ?? "Você"}
       projetos={data.projetos ?? []}
@@ -325,8 +361,7 @@
         {@render feedTimeline()}
       {/if}
     {/if}
-  </div>
-</div>
+{/snippet}
 
 <style>
   .feed-page {
@@ -423,6 +458,11 @@
 
   .feed-body {
     flex: 1 1 auto;
+  }
+
+  .linked-post-actions {
+    padding: 0.75rem 1rem;
+    border-bottom: 1px solid var(--divider-hairline);
   }
 
   .timeline {

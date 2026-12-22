@@ -5,9 +5,10 @@ import { backendError, UUID_PATTERN } from '#lib/server/errors.ts';
 import { CONEXOES_DEPENDENCY, parseConexoes, type ConexoesResumo } from '#lib/conexoes.ts';
 import { parsePerfilAba, parsePerfilPublico, type PerfilPublico } from '#lib/perfil.ts';
 import {
-	parseSocialPosts,
-	validatePostContent,
-	type SocialPost
+	parseSocialHistory,
+	SOCIAL_HISTORY_DEPENDENCY,
+	SOCIAL_HISTORY_PAGE_SIZE,
+	validatePostContent
 } from '#lib/social.ts';
 
 type MeResponse = {
@@ -28,6 +29,9 @@ export const load: PageServerLoad = async ({ cookies, depends, locals, url }) =>
 	depends(CONEXOES_DEPENDENCY);
 	if (!locals.token) redirect(303, '/login');
 	const aba = parsePerfilAba(url.searchParams.get('aba'));
+	const paginaParam = aba === 'atividade' ? Number(url.searchParams.get('pagina')) : 0;
+	const paginaPublicacoes = Number.isSafeInteger(paginaParam) && paginaParam > 0 ? paginaParam : 1;
+	if (aba === 'atividade') depends(SOCIAL_HISTORY_DEPENDENCY);
 
 	try {
 		const [meResponse, conexoesResponse] = await Promise.all([
@@ -45,7 +49,6 @@ export const load: PageServerLoad = async ({ cookies, depends, locals, url }) =>
 				perfil: null as PerfilPublico | null,
 				email: null as string | null,
 				conexoes,
-				publicacoes: [] as SocialPost[],
 				aba,
 				unavailable: meResponse.status >= 500
 			};
@@ -57,18 +60,20 @@ export const load: PageServerLoad = async ({ cookies, depends, locals, url }) =>
 				perfil: null as PerfilPublico | null,
 				email: null as string | null,
 				conexoes,
-				publicacoes: [] as SocialPost[],
 				aba,
 				unavailable: true
 			};
 		}
 
-		const [perfilResponse, postsResponse] = await Promise.all([
+		const [perfilResponse, historicoPublicacoes] = await Promise.all([
 			backendFetch(`/api/v1/usuarios/${me.id}/perfil`, locals.token),
 			aba === 'atividade'
-				? backendFetch('/api/v1/social/posts?filtro=publicacoes&limit=50', locals.token).catch(
-						() => null
+				? backendFetch(
+						`/api/v1/social/posts/history?limit=${SOCIAL_HISTORY_PAGE_SIZE}&page=${paginaPublicacoes}`,
+						locals.token
 					)
+						.then(async (response) => (response.ok ? parseSocialHistory(await response.json()) : null))
+						.catch(() => null)
 				: Promise.resolve(null)
 		]);
 		if (!perfilResponse.ok) {
@@ -76,25 +81,20 @@ export const load: PageServerLoad = async ({ cookies, depends, locals, url }) =>
 				perfil: null as PerfilPublico | null,
 				email: me.email,
 				conexoes,
-				publicacoes: [] as SocialPost[],
 				aba,
 				unavailable: perfilResponse.status >= 500
 			};
 		}
 
 		const perfil = parsePerfilPublico(await perfilResponse.json().catch(() => null));
-		const allPosts =
-			postsResponse?.ok === true
-				? (parseSocialPosts(await postsResponse.json().catch(() => null)) ?? [])
-				: [];
-		const publicacoes = allPosts.filter((post) => post.author.id === me.id);
 		const publicacaoCriada = aba === 'atividade' && cookies.get(PUBLICACAO_COOKIE) === me.id;
 		if (publicacaoCriada) cookies.delete(PUBLICACAO_COOKIE, { path: '/perfil' });
 		return {
 			perfil,
 			email: me.email,
 			conexoes,
-			publicacoes,
+			historicoPublicacoes,
+			paginaPublicacoes,
 			publicacaoCriada,
 			aba,
 			unavailable: false
@@ -104,7 +104,6 @@ export const load: PageServerLoad = async ({ cookies, depends, locals, url }) =>
 			perfil: null as PerfilPublico | null,
 			email: null as string | null,
 			conexoes: null as ConexoesResumo | null,
-			publicacoes: [] as SocialPost[],
 			aba,
 			unavailable: true
 		};
