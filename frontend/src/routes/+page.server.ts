@@ -7,7 +7,7 @@ import {
 	parseActivityTab,
 	type ActivityItem
 } from '#lib/atividade.ts';
-import { parseConexoes } from '#lib/conexoes.ts';
+import { CONEXOES_DEPENDENCY, parseConexoes } from '#lib/conexoes.ts';
 import {
 	parseSocialPosts,
 	socialFilterForTab,
@@ -83,8 +83,9 @@ async function loadSocialPosts(
 	}
 }
 
-export const load: PageServerLoad = async ({ locals, url }) => {
+export const load: PageServerLoad = async ({ depends, locals, url }) => {
 	if (!locals.token) redirect(303, '/login');
+	depends(CONEXOES_DEPENDENCY);
 
 	const activeTab = parseActivityTab(url.searchParams.get('aba'));
 	const currentUserId = locals.user?.id ?? locals.userId ?? null;

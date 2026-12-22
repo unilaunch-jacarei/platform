@@ -6,6 +6,8 @@
  * pedido de aprovação nem "aceitar".
  */
 
+export const CONEXOES_DEPENDENCY = 'app:conexoes';
+
 export type ConexaoUsuario = {
 	id: string;
 	email: string;
