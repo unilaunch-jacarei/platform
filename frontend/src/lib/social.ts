@@ -394,7 +394,21 @@ export function mergeSocialFeed(
 	});
 }
 
-export function postPermalink(postId: string, origin: string): string {
+export function postPermalink(postId: string, origin = ''): string {
 	const base = origin.replace(/\/+$/, '');
-	return `${base}/?aba=publicacoes#post-${encodeURIComponent(postId)}`;
+	return `${base}/?aba=publicacoes&post=${encodeURIComponent(postId)}`;
+}
+
+export function legacyPostPermalink(url: URL): string | null {
+	const prefix = '#post-';
+	if (url.pathname !== '/' || url.searchParams.has('post') || !url.hash.startsWith(prefix)) {
+		return null;
+	}
+
+	const fragment = url.hash.slice(prefix.length);
+	try {
+		return postPermalink(decodeURIComponent(fragment));
+	} catch {
+		return postPermalink(fragment);
+	}
 }

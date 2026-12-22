@@ -216,9 +216,9 @@ test('mapeia abas para filtros do backend social', () => {
 
 test('gera permalink estável para compartilhar publicação', () => {
 	expect(postPermalink('p1', 'https://app.unilaunch.org')).toBe(
-		'https://app.unilaunch.org/?aba=publicacoes#post-p1'
+		'https://app.unilaunch.org/?aba=publicacoes&post=p1'
 	);
 	expect(postPermalink('p 1', 'https://app.unilaunch.org/')).toBe(
-		'https://app.unilaunch.org/?aba=publicacoes#post-p%201'
+		'https://app.unilaunch.org/?aba=publicacoes&post=p%201'
 	);
 });

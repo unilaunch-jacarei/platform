@@ -11,6 +11,7 @@
   import {
     SOCIAL_HISTORY_DEPENDENCY,
     SOCIAL_HISTORY_PAGE_SIZE,
+    postPermalink,
     type SocialHistory
   } from '#lib/social.ts';
   import { papelContaDescricao, papelContaLabel } from '#lib/papel-conta.ts';
@@ -508,7 +509,7 @@
                       <span aria-hidden="true">·</span>
                       <span class="tabular-nums">{post.commentsCount} comentários</span>
                       <span aria-hidden="true">·</span>
-                      <a href={`/?aba=publicacoes#post-${encodeURIComponent(post.id)}`} class="atividade-link">
+                      <a href={postPermalink(post.id)} class="atividade-link">
                         Ver no feed
                         <Icon name="arrow-right" size={12} />
                       </a>

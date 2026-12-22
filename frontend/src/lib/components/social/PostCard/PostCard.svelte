@@ -14,9 +14,15 @@
   type PostCardProps = {
     post: SocialPost;
     now: number;
+    linked?: boolean;
   };
 
-  let { post, now }: PostCardProps = $props();
+  let { post, now, linked = false }: PostCardProps = $props();
+
+  function actionHref(action: string): string {
+    const suffix = linked ? `&${postPermalink(post.id).slice(2)}` : "";
+    return `?/${action}${suffix}`;
+  }
 
   let liked = $state(untrack(() => post.liked));
   let likesCount = $state(untrack(() => post.likesCount));
@@ -277,7 +283,7 @@
 
       <form
         method="POST"
-        action={liked ? "?/descurtir" : "?/curtir"}
+        action={actionHref(liked ? "descurtir" : "curtir")}
         use:enhance={likeEnhance}
         class="action-form"
       >
@@ -298,7 +304,7 @@
 
       <form
         method="POST"
-        action={saved ? "?/remover_salvo" : "?/salvar"}
+        action={actionHref(saved ? "remover_salvo" : "salvar")}
         use:enhance={saveEnhance}
         class="action-form"
       >
@@ -340,7 +346,7 @@
 <form
   bind:this={deleteForm}
   method="POST"
-  action="?/excluir_publicacao"
+  action={actionHref("excluir_publicacao")}
   use:enhance={deleteEnhance}
   class="hidden-form"
   aria-hidden="true"
