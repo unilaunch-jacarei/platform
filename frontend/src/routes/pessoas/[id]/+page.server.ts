@@ -2,10 +2,12 @@ import { error, fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { backendFetch } from '#lib/server/backend.ts';
 import { backendError, UUID_PATTERN } from '#lib/server/errors.ts';
+import { CONEXOES_DEPENDENCY } from '#lib/conexoes.ts';
 import { parsePerfilAba, parsePerfilPublico, type PerfilPublico } from '#lib/perfil.ts';
 
-export const load: PageServerLoad = async ({ params, locals, url }) => {
+export const load: PageServerLoad = async ({ depends, params, locals, url }) => {
 	if (!locals.token) redirect(303, '/login');
+	depends(CONEXOES_DEPENDENCY);
 	const userId = params.id.trim();
 	if (!UUID_PATTERN.test(userId)) {
 		error(404, 'Participante não encontrado.');
