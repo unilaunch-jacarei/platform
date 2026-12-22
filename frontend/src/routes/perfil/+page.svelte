@@ -28,7 +28,8 @@
     isSelf={true}
     email={data.email}
     conexoes={data.conexoes}
-    publicacoes={data.publicacoes ?? []}
+    historicoPublicacoes={data.historicoPublicacoes}
+    paginaPublicacoes={data.paginaPublicacoes}
     projetos={data.projetos ?? []}
     publicacaoCriada={data.publicacaoCriada ?? false}
     rascunhoPublicacao={form?.draft ? { ...form.draft, error: form.error } : null}

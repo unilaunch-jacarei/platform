@@ -1,12 +1,19 @@
 <script lang="ts">
+  import { invalidate } from '$app/navigation';
   import Avatar from '#lib/components/social/Avatar/Avatar.svelte';
   import Chip from '#lib/components/social/Chip/Chip.svelte';
   import PostComposer from '#lib/components/social/PostComposer/PostComposer.svelte';
   import PresenceDot from '#lib/components/social/PresenceDot/PresenceDot.svelte';
   import SeguirConexao from '#lib/components/social/SeguirConexao/SeguirConexao.svelte';
+  import Button from '#lib/components/atoms/Button/Button.svelte';
   import Icon from '#lib/components/atoms/Icon/Icon.svelte';
   import type { ProjetoOption } from '#lib/projeto.ts';
-  import { postPermalink, type SocialPost } from '#lib/social.ts';
+  import {
+    SOCIAL_HISTORY_DEPENDENCY,
+    SOCIAL_HISTORY_PAGE_SIZE,
+    postPermalink,
+    type SocialHistory
+  } from '#lib/social.ts';
   import { papelContaDescricao, papelContaLabel } from '#lib/papel-conta.ts';
   import { buildConexoesSeccoes, type ConexoesResumo } from '#lib/conexoes.ts';
   import { raridadeLabel, raridadeTone } from '#lib/badges.ts';
@@ -42,7 +49,8 @@
     /** Listas de Conexões (preenchido no próprio `/perfil`). */
     conexoes?: ConexoesResumo | null;
     /** Publicações sociais do participante (exibidas na aba Atividade). */
-    publicacoes?: SocialPost[];
+    historicoPublicacoes?: SocialHistory | null;
+    paginaPublicacoes?: number;
     /** Projetos disponíveis para vincular ao publicar em Atividade. */
     projetos?: ProjetoOption[];
     publicacaoCriada?: boolean;
@@ -57,7 +65,8 @@
     isSelf,
     email = null,
     conexoes = null,
-    publicacoes = [],
+    historicoPublicacoes = null,
+    paginaPublicacoes = 1,
     projetos = [],
     publicacaoCriada = false,
     rascunhoPublicacao = null,
@@ -99,9 +108,28 @@
       : selectPinnedBadges(perfil.badges)
     ).slice(0, 3)
   );
+  let tituloPublicacoes = $state<HTMLHeadingElement>();
+  let recarregandoPublicacoes = $state(false);
 
   function abaHref(key: PerfilAba): string {
     return key === 'visao-geral' ? basePath : `${basePath}?aba=${key}`;
+  }
+
+  function historicoHref(pagina: number): string {
+    const search = pagina > 1 ? `aba=atividade&pagina=${pagina}` : 'aba=atividade';
+    return `${basePath}?${search}#sec-publicacoes`;
+  }
+
+  async function recarregarPublicacoes(event: SubmitEvent) {
+    event.preventDefault();
+    if (recarregandoPublicacoes) return;
+    recarregandoPublicacoes = true;
+    try {
+      await invalidate(SOCIAL_HISTORY_DEPENDENCY);
+      if (historicoPublicacoes) tituloPublicacoes?.focus();
+    } finally {
+      recarregandoPublicacoes = false;
+    }
   }
 
   function badgeIconName(icon: string | null): 'award' | 'sparkles' | 'flame' | 'shield' | 'check' {
@@ -412,6 +440,7 @@
               userName={displayName}
               {projetos}
               action="?/publicar&aba=atividade"
+              labelledBy="sec-publicar"
               initialDraft={rascunhoPublicacao}
               initialPublished={publicacaoCriada}
             />
@@ -419,48 +448,93 @@
         </section>
       {/if}
 
-      {#if publicacoes.length > 0}
+      {#if isSelf}
         <section class="perfil-section" aria-labelledby="sec-publicacoes">
           <div class="section-head">
-            <h2 id="sec-publicacoes" class="section-title">
+            <h2 id="sec-publicacoes" class="section-title" tabindex="-1" bind:this={tituloPublicacoes}>
               <Icon name="message" size={17} />
               <span>Publicações</span>
             </h2>
-            <span class="section-count tabular-nums">{publicacoes.length}</span>
+            {#if historicoPublicacoes}
+              <span class="section-count tabular-nums">
+                {#if historicoPublicacoes.items.length !== historicoPublicacoes.total}
+                  {formatNumber(historicoPublicacoes.items.length)} de {formatNumber(historicoPublicacoes.total)}
+                {:else}
+                  {formatNumber(historicoPublicacoes.total)}
+                {/if}
+              </span>
+            {/if}
           </div>
 
-          <ul class="atividade-list">
-            {#each publicacoes as post (post.id)}
-              <li class="atividade-item">
-                <div class="atividade-icon post" aria-hidden="true">
-                  <Icon name="message" size={15} />
-                </div>
-                <div class="atividade-content">
-                  <p class="publicacao-body">{post.content}</p>
-                  <div class="atividade-meta">
-                    {#if post.board}
-                      <a href={`/projetos/${encodeURIComponent(post.board.id)}`} class="atividade-link">
-                        {post.board.title}
-                      </a>
-                      <span aria-hidden="true">·</span>
-                    {/if}
-                    <time datetime={post.createdAt} title={formatDate(post.createdAt)}>
-                      {formatRelativeTime(post.createdAt)}
-                    </time>
-                    <span aria-hidden="true">·</span>
-                    <span class="tabular-nums">{post.likesCount} curtidas</span>
-                    <span aria-hidden="true">·</span>
-                    <span class="tabular-nums">{post.commentsCount} comentários</span>
-                    <span aria-hidden="true">·</span>
-                    <a href={postPermalink(post.id)} class="atividade-link">
-                      Ver no feed
-                      <Icon name="arrow-right" size={12} />
-                    </a>
+          {#if !historicoPublicacoes}
+            <form
+              class="empty-state historico-erro"
+              method="get"
+              action={`${basePath}#sec-publicacoes`}
+              data-sveltekit-reload
+              onsubmit={recarregarPublicacoes}
+            >
+              <input type="hidden" name="aba" value="atividade" />
+              {#if paginaPublicacoes > 1}
+                <input type="hidden" name="pagina" value={paginaPublicacoes} />
+              {/if}
+              <p role="status">Não foi possível carregar suas publicações.</p>
+              <Button type="submit" variant="outline" class="min-h-11" aria-disabled={recarregandoPublicacoes}>
+                {recarregandoPublicacoes ? 'Carregando…' : 'Tentar novamente'}
+              </Button>
+            </form>
+          {:else if historicoPublicacoes.total === 0}
+            <p class="empty-state">Você ainda não fez publicações.</p>
+          {:else}
+            <ul class="atividade-list">
+              {#each historicoPublicacoes.items as post (post.id)}
+                <li class="atividade-item">
+                  <div class="atividade-icon post" aria-hidden="true">
+                    <Icon name="message" size={15} />
                   </div>
-                </div>
-              </li>
-            {/each}
-          </ul>
+                  <div class="atividade-content">
+                    <p class="publicacao-body">{post.content}</p>
+                    <div class="atividade-meta">
+                      {#if post.board}
+                        <a href={`/projetos/${encodeURIComponent(post.board.id)}`} class="atividade-link">
+                          {post.board.title}
+                        </a>
+                        <span aria-hidden="true">·</span>
+                      {/if}
+                      <time datetime={post.createdAt} title={formatDate(post.createdAt)}>
+                        {formatRelativeTime(post.createdAt)}
+                      </time>
+                      <span aria-hidden="true">·</span>
+                      <span class="tabular-nums">{post.likesCount} curtidas</span>
+                      <span aria-hidden="true">·</span>
+                      <span class="tabular-nums">{post.commentsCount} comentários</span>
+                      <span aria-hidden="true">·</span>
+                      <a href={postPermalink(post.id)} class="atividade-link">
+                        Ver no feed
+                        <Icon name="arrow-right" size={12} />
+                      </a>
+                    </div>
+                  </div>
+                </li>
+              {/each}
+            </ul>
+            {@const pagina = historicoPublicacoes.page}
+            {@const temMais = pagina * SOCIAL_HISTORY_PAGE_SIZE < historicoPublicacoes.total}
+            {#if pagina > 1 || temMais}
+              <nav class="historico-paginacao" aria-label="Páginas das publicações">
+                {#if pagina > 1}
+                  <Button variant="outline" class="min-h-11" href={historicoHref(pagina - 1)}>
+                    Publicações mais recentes
+                  </Button>
+                {/if}
+                {#if temMais}
+                  <Button variant="outline" class="min-h-11" href={historicoHref(pagina + 1)}>
+                    Publicações mais antigas
+                  </Button>
+                {/if}
+              </nav>
+            {/if}
+          {/if}
         </section>
       {/if}
 
@@ -1011,7 +1085,7 @@
 
   .projetos-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(19rem, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(19rem, 100%), 1fr));
     gap: 1rem;
   }
 
@@ -1049,6 +1123,7 @@
     border-radius: var(--app-radius-lg);
     background: var(--surface-card);
     padding: 1rem 1.05rem;
+    overflow-wrap: anywhere;
     transition: border-color 140ms ease;
   }
 
@@ -1280,6 +1355,7 @@
 
   .atividade-meta {
     display: flex;
+    overflow-wrap: anywhere;
     flex-wrap: wrap;
     align-items: center;
     gap: 0.4rem;
@@ -1303,6 +1379,27 @@
 
   .atividade-link:hover {
     text-decoration: underline;
+  }
+
+  #sec-publicacoes {
+    scroll-margin-block-start: 5rem;
+  }
+
+  .historico-erro {
+    display: flex;
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  .historico-erro p {
+    margin: 0;
+  }
+
+  .historico-paginacao {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
   }
 
   .atividade-detail {
