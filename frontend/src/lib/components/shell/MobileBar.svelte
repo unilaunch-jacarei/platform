@@ -408,7 +408,7 @@
       align-items: center;
       justify-content: space-between;
       gap: 0.75rem;
-      min-height: 3.25rem;
+      height: var(--mobile-header-height);
       padding: 0.45rem 0.9rem;
       border-bottom: 1px solid var(--rail-border);
       background: var(--rail-bg);
