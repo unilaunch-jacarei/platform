@@ -125,9 +125,7 @@ async def test_perfil_nunca_expoe_email_e_separa_tempos_e_projetos_visiveis(perf
     colega_token, colega_id = await register_user(
         perfil_client, "colega@example.com", "Beto Colega"
     )
-    estranho_token, _ = await register_user(
-        perfil_client, "estranho@example.com", "Caio Estranho"
-    )
+    estranho_token, _ = await register_user(perfil_client, "estranho@example.com", "Caio Estranho")
 
     now = datetime.now(UTC)
     async with perfil_client.session_factory() as session:
@@ -314,9 +312,7 @@ async def test_perfil_respeita_presenca_invisivel_e_ponto_ativo(perfil_client):
         board = Board(title="App Social", owner_id=alvo_id)
         session.add(board)
         await session.flush()
-        session.add(
-            BoardMember(board_id=board.id, user_id=colega_id, role=BoardRole.MEMBER.value)
-        )
+        session.add(BoardMember(board_id=board.id, user_id=colega_id, role=BoardRole.MEMBER.value))
         session.add(
             TimeEntry(
                 user_id=alvo_id,
@@ -425,9 +421,7 @@ async def seed_badges(
 
 
 async def test_perfil_inclui_cosmeticos_equipados_e_badges_fixadas(perfil_client):
-    target_token, target_id = await register_user(
-        perfil_client, "alvo@example.com", "Alvo Perfil"
-    )
+    target_token, target_id = await register_user(perfil_client, "alvo@example.com", "Alvo Perfil")
     viewer_token, _ = await register_user(perfil_client, "viewer@example.com", "Viewer")
     await seed_equipped_cosmetics(perfil_client, target_id)
     await seed_badges(perfil_client, target_id, total=5, pinned=4)

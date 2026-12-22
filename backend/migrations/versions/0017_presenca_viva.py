@@ -29,7 +29,9 @@ def _is_sqlite() -> bool:
 def upgrade() -> None:
     if _is_sqlite():
         with op.batch_alter_table("usuarios") as batch_op:
-            batch_op.add_column(sa.Column("presenca_atividade", sa.String(length=255), nullable=True))
+            batch_op.add_column(
+                sa.Column("presenca_atividade", sa.String(length=255), nullable=True)
+            )
             batch_op.add_column(
                 sa.Column(
                     "presenca_projeto_id",
@@ -41,7 +43,9 @@ def upgrade() -> None:
                 sa.Column("presenca_visto_em", sa.DateTime(timezone=True), nullable=True)
             )
     else:
-        op.add_column("usuarios", sa.Column("presenca_atividade", sa.String(length=255), nullable=True))
+        op.add_column(
+            "usuarios", sa.Column("presenca_atividade", sa.String(length=255), nullable=True)
+        )
         op.add_column(
             "usuarios",
             sa.Column(

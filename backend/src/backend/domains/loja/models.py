@@ -183,6 +183,7 @@ class Cosmetico(Base):
 
     __tablename__ = "cosmeticos"
     __table_args__ = (
+        UniqueConstraint("slug", name="cosmeticos_slug_key"),
         CheckConstraint(
             "categoria IN ('moldura', 'capa', 'efeito', 'titulo')",
             name="ck_cosmeticos_categoria",

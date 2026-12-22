@@ -62,9 +62,15 @@ def test_0018_upgrade_backfill_e_downgrade_simetrico(tmp_path: Path) -> None:
 
     assert {"raridade", "credit_reward"}.issubset(_columns(database, "badges"))
     assert "is_pinned" in _columns(database, "user_badges")
-    assert {"id", "user_id", "delta", "source_type", "source_id", "description", "created_at"}.issubset(
-        _columns(database, "credit_ledger")
-    )
+    assert {
+        "id",
+        "user_id",
+        "delta",
+        "source_type",
+        "source_id",
+        "description",
+        "created_at",
+    }.issubset(_columns(database, "credit_ledger"))
 
     with sqlite3.connect(database) as connection:
         badge_row = connection.execute(
@@ -87,12 +93,11 @@ def test_0018_upgrade_backfill_e_downgrade_simetrico(tmp_path: Path) -> None:
 
         # Check constraints
         with pytest.raises(sqlite3.IntegrityError):
-            connection.execute(
-                "UPDATE badges SET raridade = 'mitica' WHERE id = ?", (badge_id,)
-            )
+            connection.execute("UPDATE badges SET raridade = 'mitica' WHERE id = ?", (badge_id,))
         with pytest.raises(sqlite3.IntegrityError):
             connection.execute(
-                "INSERT INTO credit_ledger (id, user_id, delta, source_type, source_id, description) "
+                "INSERT INTO credit_ledger "
+                "(id, user_id, delta, source_type, source_id, description) "
                 "VALUES ('44444444-4444-4444-4444-444444444444', ?, 0, 'test', 'z', 'zero')",
                 (user_id,),
             )

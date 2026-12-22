@@ -131,9 +131,7 @@ async def seed_equipped_cosmetic(client: AsyncClient, user_id: str) -> str:
     async with client.session_factory() as session:
         session.add(cosmetico)
         await session.flush()
-        session.add(
-            UsuarioCosmetico(user_id=uuid.UUID(user_id), cosmetico_id=cosmetico.id)
-        )
+        session.add(UsuarioCosmetico(user_id=uuid.UUID(user_id), cosmetico_id=cosmetico.id))
         session.add(
             UsuarioEquipamento(
                 user_id=uuid.UUID(user_id),
@@ -154,32 +152,18 @@ class TestSocialAuth:
         assert (
             await api_client.post("/api/v1/social/posts", json={"content": "oi"})
         ).status_code == 401
-        assert (
-            await api_client.delete(f"/api/v1/social/posts/{post_id}")
-        ).status_code == 401
-        assert (
-            await api_client.post(f"/api/v1/social/posts/{post_id}/like")
-        ).status_code == 401
-        assert (
-            await api_client.delete(f"/api/v1/social/posts/{post_id}/like")
-        ).status_code == 401
-        assert (
-            await api_client.post(f"/api/v1/social/posts/{post_id}/save")
-        ).status_code == 401
-        assert (
-            await api_client.delete(f"/api/v1/social/posts/{post_id}/save")
-        ).status_code == 401
-        assert (
-            await api_client.get(f"/api/v1/social/posts/{post_id}/comments")
-        ).status_code == 401
+        assert (await api_client.delete(f"/api/v1/social/posts/{post_id}")).status_code == 401
+        assert (await api_client.post(f"/api/v1/social/posts/{post_id}/like")).status_code == 401
+        assert (await api_client.delete(f"/api/v1/social/posts/{post_id}/like")).status_code == 401
+        assert (await api_client.post(f"/api/v1/social/posts/{post_id}/save")).status_code == 401
+        assert (await api_client.delete(f"/api/v1/social/posts/{post_id}/save")).status_code == 401
+        assert (await api_client.get(f"/api/v1/social/posts/{post_id}/comments")).status_code == 401
         assert (
             await api_client.post(
                 f"/api/v1/social/posts/{post_id}/comments", json={"content": "oi"}
             )
         ).status_code == 401
-        assert (
-            await api_client.delete(f"/api/v1/social/comments/{comment_id}")
-        ).status_code == 401
+        assert (await api_client.delete(f"/api/v1/social/comments/{comment_id}")).status_code == 401
 
 
 class TestSocialPosts:
@@ -331,9 +315,7 @@ class TestSocialPosts:
         do_dono = await create_post(api_client, owner_token, "Novidades", board_id)
         assert do_dono.status_code == 201, do_dono.text
 
-        feed_outsider = await api_client.get(
-            "/api/v1/social/posts", headers=auth(outsider_token)
-        )
+        feed_outsider = await api_client.get("/api/v1/social/posts", headers=auth(outsider_token))
         assert [item["id"] for item in feed_outsider.json()["items"]] == [at_limit.json()["id"]]
 
     async def test_visibilidade_de_projeto_para_membros_e_moderador(self, api_client):
@@ -389,16 +371,12 @@ class TestSocialPosts:
             )
         ).status_code == 404
         assert (
-            await api_client.delete(
-                f"/api/v1/social/posts/{post_id}", headers=auth(outsider_token)
-            )
+            await api_client.delete(f"/api/v1/social/posts/{post_id}", headers=auth(outsider_token))
         ).status_code == 404
 
         # Membro que não é autor não pode excluir; o Moderador pode.
         assert (
-            await api_client.delete(
-                f"/api/v1/social/posts/{post_id}", headers=auth(owner_token)
-            )
+            await api_client.delete(f"/api/v1/social/posts/{post_id}", headers=auth(owner_token))
         ).status_code == 403
         deleted = await api_client.delete(
             f"/api/v1/social/posts/{post_id}", headers=auth(moderator_token)
@@ -457,9 +435,7 @@ class TestSocialPosts:
         owner_token, _ = await register(api_client, "owner@example.com")
 
         owner_board = await create_board(api_client, owner_token, "Projeto Fechado")
-        private_post = await create_post(
-            api_client, owner_token, "Post privado", owner_board["id"]
-        )
+        private_post = await create_post(api_client, owner_token, "Post privado", owner_board["id"])
         assert private_post.status_code == 201
 
         ana_post = (await create_post(api_client, ana_token, "Post da Ana")).json()["id"]
@@ -484,17 +460,13 @@ class TestSocialPosts:
             "/api/v1/social/posts?filtro=seguindo", headers=auth(ana_token)
         )
         assert [item["id"] for item in seguindo.json()["items"]] == [beto_post]
-        assert beto_private.json()["id"] not in [
-            item["id"] for item in seguindo.json()["items"]
-        ]
+        assert beto_private.json()["id"] not in [item["id"] for item in seguindo.json()["items"]]
 
         save = await api_client.post(
             f"/api/v1/social/posts/{carla_post}/save", headers=auth(ana_token)
         )
         assert save.status_code == 200
-        salvos = await api_client.get(
-            "/api/v1/social/posts?filtro=salvos", headers=auth(ana_token)
-        )
+        salvos = await api_client.get("/api/v1/social/posts?filtro=salvos", headers=auth(ana_token))
         assert [item["id"] for item in salvos.json()["items"]] == [carla_post]
 
         tudo = await api_client.get("/api/v1/social/posts", headers=auth(ana_token))
@@ -504,25 +476,19 @@ class TestSocialPosts:
         assert all_ids == sorted(
             all_ids,
             key=lambda post_id: next(
-                item["created_at"]
-                for item in tudo.json()["items"]
-                if item["id"] == post_id
+                item["created_at"] for item in tudo.json()["items"] if item["id"] == post_id
             ),
             reverse=True,
         )
 
-        limited = await api_client.get(
-            "/api/v1/social/posts?limit=1", headers=auth(ana_token)
-        )
+        limited = await api_client.get("/api/v1/social/posts?limit=1", headers=auth(ana_token))
         assert len(limited.json()["items"]) == 1
         assert limited.json()["items"][0]["id"] == all_ids[0]
         assert (
             await api_client.get("/api/v1/social/posts?limit=0", headers=auth(ana_token))
         ).status_code == 422
         assert (
-            await api_client.get(
-                "/api/v1/social/posts?filtro=invalido", headers=auth(ana_token)
-            )
+            await api_client.get("/api/v1/social/posts?filtro=invalido", headers=auth(ana_token))
         ).status_code == 422
 
         # Ana segue Beto, mas não vê publicações de Projeto alheio mesmo se Beto for autor.
@@ -613,19 +579,13 @@ class TestSocialPosts:
         token, _ = await register(api_client, "ana@example.com")
         missing = uuid.uuid4()
         assert (
-            await api_client.post(
-                f"/api/v1/social/posts/{missing}/like", headers=auth(token)
-            )
+            await api_client.post(f"/api/v1/social/posts/{missing}/like", headers=auth(token))
         ).status_code == 404
         assert (
-            await api_client.delete(
-                f"/api/v1/social/posts/{missing}/save", headers=auth(token)
-            )
+            await api_client.delete(f"/api/v1/social/posts/{missing}/save", headers=auth(token))
         ).status_code == 404
         assert (
-            await api_client.get(
-                f"/api/v1/social/posts/{missing}/comments", headers=auth(token)
-            )
+            await api_client.get(f"/api/v1/social/posts/{missing}/comments", headers=auth(token))
         ).status_code == 404
         assert (
             await api_client.post(
@@ -635,14 +595,10 @@ class TestSocialPosts:
             )
         ).status_code == 404
         assert (
-            await api_client.delete(
-                f"/api/v1/social/posts/{missing}", headers=auth(token)
-            )
+            await api_client.delete(f"/api/v1/social/posts/{missing}", headers=auth(token))
         ).status_code == 404
         assert (
-            await api_client.delete(
-                f"/api/v1/social/comments/{uuid.uuid4()}", headers=auth(token)
-            )
+            await api_client.delete(f"/api/v1/social/comments/{uuid.uuid4()}", headers=auth(token))
         ).status_code == 404
 
 
@@ -871,9 +827,10 @@ class TestSocialCosmeticosEErros:
         assert equipped["titulo"] is None
 
         feed = await api_client.get("/api/v1/social/posts", headers=auth(ana_token))
-        assert feed.json()["items"][0]["author"]["cosmeticos_equipados"]["moldura"][
-            "slug"
-        ] == "neon-violeta"
+        assert (
+            feed.json()["items"][0]["author"]["cosmeticos_equipados"]["moldura"]["slug"]
+            == "neon-violeta"
+        )
 
     async def test_feed_e_defensivo_quando_loja_falha(self, api_client, monkeypatch):
         ana_token, _ = await register(api_client, "ana@example.com")

@@ -64,9 +64,7 @@ class SocialLike(Base):
     """Curtida de um participante em uma publicação (única por par)."""
 
     __tablename__ = "social_likes"
-    __table_args__ = (
-        UniqueConstraint("post_id", "user_id", name="uq_social_likes_post_user"),
-    )
+    __table_args__ = (UniqueConstraint("post_id", "user_id", name="uq_social_likes_post_user"),)
 
     id: Mapped[uuid.UUID] = mapped_column(GUID(), primary_key=True, default=uuid.uuid4)
     post_id: Mapped[uuid.UUID] = mapped_column(
@@ -90,9 +88,7 @@ class SocialSave(Base):
     """Publicação salva por um participante (única por par)."""
 
     __tablename__ = "social_saves"
-    __table_args__ = (
-        UniqueConstraint("post_id", "user_id", name="uq_social_saves_post_user"),
-    )
+    __table_args__ = (UniqueConstraint("post_id", "user_id", name="uq_social_saves_post_user"),)
 
     id: Mapped[uuid.UUID] = mapped_column(GUID(), primary_key=True, default=uuid.uuid4)
     post_id: Mapped[uuid.UUID] = mapped_column(
