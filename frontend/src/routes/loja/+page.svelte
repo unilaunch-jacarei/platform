@@ -360,21 +360,24 @@
           </dl>
         </div>
 
-        {#if previewSelecionado}
-          <p class="preview-note" role="status">
+        <p class="preview-note" role="status">
+          {#if previewSelecionado}
             Experimentando <strong>{previewSelecionado.nome}</strong>.
-            {#if previewSelecionado.owned}
-              Use <strong>Equipar</strong> para salvar no seu perfil.
+            {#if previewSelecionado.equipped}
+              Este Cosmético já está em uso no seu perfil.
+            {:else if previewSelecionado.owned}
+              Use <strong>Equipar</strong> para aplicar ao seu perfil.
+            {:else if saldoSuficiente(previewSelecionado, data.saldo)}
+              Use <strong>Comprar</strong> para adquirir por {formatPrecoCreditos(previewSelecionado.precoCreditos)}.
+              Depois, use <strong>Equipar</strong> para aplicar ao seu perfil.
             {:else}
-              Compre por {formatPrecoCreditos(previewSelecionado.precoCreditos)} para usar no perfil.
+              Faltam {formatPrecoCreditos(previewSelecionado.precoCreditos - data.saldo)} para comprar este Cosmético.
             {/if}
-          </p>
-        {:else}
-          <p class="preview-note">
-            Escolha <strong>Experimentar</strong> em um Cosmético para vê-lo aplicado aqui antes de
-            comprar.
-          </p>
-        {/if}
+            A prévia mantém seu equipamento e seu saldo de Créditos.
+          {:else}
+            Escolha <strong>Experimentar</strong> em um Cosmético para ver como ele fica no seu perfil.
+          {/if}
+        </p>
       </aside>
     </div>
   {/if}

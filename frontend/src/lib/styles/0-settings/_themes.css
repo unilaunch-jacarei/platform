@@ -555,9 +555,9 @@ body.light {
   --social-accent-fg: var(--ul-sky-800);
 
   /* Estados */
-  --state-success: var(--ul-green-700);
+  --state-success: var(--ul-green-800);
   --state-success-soft: color-mix(in srgb, var(--ul-green-700) 12%, transparent);
-  --state-warning: var(--ul-amber-700);
+  --state-warning: var(--ul-amber-800);
   --state-warning-soft: color-mix(in srgb, var(--ul-amber-700) 12%, transparent);
   --state-danger: var(--ul-red-700);
   --state-danger-soft: color-mix(in srgb, var(--ul-red-700) 10%, transparent);

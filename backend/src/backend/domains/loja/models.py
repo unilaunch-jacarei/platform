@@ -110,7 +110,7 @@ SEED_COSMETICOS: tuple[dict[str, str | int], ...] = (
     {
         "slug": "borda-prismatica",
         "nome": "Borda Prismática",
-        "descricao": "Contorno multicolorido com shimmer contínuo.",
+        "descricao": "Contorno multicolorido com brilho animado.",
         "categoria": "efeito",
         "raridade": "rara",
         "preco_creditos": 250,
