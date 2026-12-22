@@ -19,7 +19,8 @@
 
   // A preferência efetiva vive em localStorage (fonte de verdade no cliente).
   // Antes de montar, o rail usa a preferência do backend para não piscar no SSR.
-  let preferencia = useLocalPresenca();
+  const getPreferencia = useLocalPresenca();
+  let preferencia = $derived(getPreferencia());
 
   let displayName = $derived(user.nome || user.email);
   let presence = $derived(derivePresence({ preference: preferencia, activePonto, pathname }));

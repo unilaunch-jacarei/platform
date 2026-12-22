@@ -36,6 +36,9 @@
 
   let open = $state(false);
   let moreBtnEl = $state<HTMLButtonElement | null>(null);
+  let menuEl: HTMLDialogElement;
+  let closeBtnEl: HTMLButtonElement;
+  let logoutBtnEl: HTMLButtonElement;
 
   let displayName = $derived(user.nome.trim() || user.email);
   let activeProject = $derived(
@@ -58,22 +61,42 @@
     creditosSaldo === null ? "—" : formatNumber(creditosSaldo)
   );
 
-  let preferencia = useLocalPresenca();
+  const getPreferencia = useLocalPresenca();
+  let preferencia = $derived(getPreferencia());
   let derivedPresence = $derived(
     derivePresence({ preference: preferencia, activePonto, pathname })
   );
   let presence = $derived(derivedPresence.state);
   let presenceLabel = $derived(presencaStatusLabel(derivedPresence));
 
-  function close(restoreFocus = false) {
-    open = false;
-    if (restoreFocus) {
-      moreBtnEl?.focus();
-    }
+  function openMenu() {
+    menuEl.showModal();
+    open = true;
+    closeBtnEl.focus();
   }
 
-  function toggleMenu() {
-    open = !open;
+  function closeMenu(restoreFocus = true) {
+    if (!menuEl.open) return;
+    menuEl.close();
+    open = false;
+    if (restoreFocus) moreBtnEl?.focus();
+  }
+
+  function handleMenuCancel(event: Event) {
+    event.preventDefault();
+    closeMenu();
+  }
+
+  function handleMenuKeydown(event: KeyboardEvent) {
+    if (event.key !== "Tab") return;
+
+    if (event.shiftKey && event.target === closeBtnEl) {
+      event.preventDefault();
+      logoutBtnEl.focus();
+    } else if (!event.shiftKey && event.target === logoutBtnEl) {
+      event.preventDefault();
+      closeBtnEl.focus();
+    }
   }
 
   async function selectPresenca(next: PresencaPreference) {
@@ -104,15 +127,12 @@
   let isActive = (key: string) => isShellNavActive(key, section, activeBoardId);
 
   $effect(() => {
-    if (!open) return;
-    const onKeydown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        close(true);
-      }
+    const mobile = window.matchMedia("(max-width: 900px)");
+    const handleViewportChange = (event: MediaQueryListEvent) => {
+      if (!event.matches) closeMenu(false);
     };
-    window.addEventListener("keydown", onKeydown);
-    return () => window.removeEventListener("keydown", onKeydown);
+    mobile.addEventListener("change", handleViewportChange);
+    return () => mobile.removeEventListener("change", handleViewportChange);
   });
 </script>
 
@@ -131,19 +151,18 @@
 </header>
 
 <!-- Sheet / drawer acessível -->
-{#if open}
-  <div
-    class="sheet-backdrop"
-    role="presentation"
-    onclick={() => close(false)}
-  ></div>
-  <div
-    class="sheet-panel"
-    id="mobile-menu"
-    role="dialog"
-    aria-modal="true"
-    aria-label="Menu e Projetos"
-  >
+<dialog
+  class="sheet-panel"
+  id="mobile-menu"
+  bind:this={menuEl}
+  aria-label="Menu e Projetos"
+  oncancel={handleMenuCancel}
+  onkeydown={handleMenuKeydown}
+  onclick={(event) => {
+    if (event.target === menuEl) closeMenu();
+  }}
+>
+  <div class="sheet-content">
     <div class="sheet-handle" aria-hidden="true"></div>
 
     <header class="sheet-identity">
@@ -156,8 +175,9 @@
       <button
         type="button"
         class="sheet-close"
+        bind:this={closeBtnEl}
         aria-label="Fechar menu"
-        onclick={() => close(true)}
+        onclick={() => closeMenu()}
       >
         <Icon name="x" size={18} />
       </button>
@@ -190,7 +210,7 @@
             href="/badges"
             class:active={isActive("badges")}
             aria-current={isActive("badges") ? "page" : undefined}
-            onclick={() => close(false)}
+            onclick={() => closeMenu(false)}
           >
             <Icon name="award" size={17} />
             <span>Badges</span>
@@ -201,7 +221,7 @@
             href="/loja"
             class:active={isActive("loja")}
             aria-current={isActive("loja") ? "page" : undefined}
-            onclick={() => close(false)}
+            onclick={() => closeMenu(false)}
           >
             <Icon name="store" size={17} />
             <span>Loja</span>
@@ -224,7 +244,7 @@
                 href={`/projetos/${activeBoardId}/quadro`}
                 class:active={section === "quadro"}
                 aria-current={section === "quadro" ? "page" : undefined}
-                onclick={() => close(false)}
+                onclick={() => closeMenu(false)}
               >
                 <Icon name="board" size={17} />
                 <span>Quadro</span>
@@ -236,7 +256,7 @@
                 href={`/projetos/${activeBoardId}/metricas`}
                 class:active={section === "metricas"}
                 aria-current={section === "metricas" ? "page" : undefined}
-                onclick={() => close(false)}
+                onclick={() => closeMenu(false)}
               >
                 <Icon name="chart" size={17} />
                 <span>Métricas</span>
@@ -247,7 +267,7 @@
                 href={buildOportunidadesHref(activeBoardId)}
                 class:active={section === "oportunidades"}
                 aria-current={section === "oportunidades" ? "page" : undefined}
-                onclick={() => close(false)}
+                onclick={() => closeMenu(false)}
               >
                 <Icon name="briefcase" size={17} />
                 <span>Vagas do Projeto</span>
@@ -268,7 +288,7 @@
               <a
                 href={`/projetos/${projeto.id}`}
                 class:active={activeBoardId === projeto.id}
-                onclick={() => close(false)}
+                onclick={() => closeMenu(false)}
               >
                 <span
                   class="mini-squircle"
@@ -298,7 +318,7 @@
             <a
               href="/auditoria/evidencias"
               class:active={section === "auditoria"}
-              onclick={() => close(false)}
+              onclick={() => closeMenu(false)}
             >
               <Icon name="shield" size={17} />
               <span>Auditoria</span>
@@ -311,14 +331,14 @@
     <footer class="sheet-footer">
       <ThemeToggle variant="pill" />
       <form method="POST" action="/logout">
-        <button type="submit" class="logout">
+        <button type="submit" class="logout" bind:this={logoutBtnEl}>
           <Icon name="logout" size={16} />
           <span>Sair</span>
         </button>
       </form>
     </footer>
   </div>
-{/if}
+</dialog>
 
 <!-- Barra inferior fixa (mobile only) -->
 <nav class="mobile-bar" aria-label="Navegação principal no celular">
@@ -361,7 +381,8 @@
         bind:this={moreBtnEl}
         aria-expanded={open}
         aria-controls="mobile-menu"
-        onclick={toggleMenu}
+        aria-haspopup="dialog"
+        onclick={openMenu}
       >
         <Icon name={open ? "x" : "menu"} size={20} />
         <span>Mais</span>
@@ -374,7 +395,6 @@
   /* Mobile-only: no desktop o rail esquerdo cobre toda a navegação. */
   .mobile-top,
   .mobile-bar,
-  .sheet-backdrop,
   .sheet-panel {
     display: none;
   }
@@ -458,32 +478,37 @@
       padding-bottom: env(safe-area-inset-bottom, 0);
     }
 
-    .sheet-backdrop {
-      display: block;
-      position: fixed;
-      z-index: 32;
-      inset: 0;
+    .sheet-panel::backdrop {
       background: var(--ul-black-alpha-60);
     }
 
-    .sheet-panel {
+    .sheet-panel[open] {
+      display: block;
       position: fixed;
-      z-index: 34;
+      top: auto;
       right: 0;
       bottom: calc(3.75rem + env(safe-area-inset-bottom, 0));
       left: 0;
-      display: grid;
-      gap: 1rem;
+      width: auto;
+      max-width: none;
       max-height: 72vh;
-      box-sizing: border-box;
+      margin: 0;
       overflow-y: auto;
       overscroll-behavior: contain;
-      padding: 0.65rem 1rem 1rem;
+      padding: 0;
+      border: 0;
       border-top: 1px solid var(--border-strong);
       border-radius: 1rem 1rem 0 0;
       background: var(--surface-card);
+      color: var(--text-body);
       box-shadow: var(--shadow-popover);
     }
+  }
+
+  .sheet-content {
+    display: grid;
+    gap: 1rem;
+    padding: 0.65rem 1rem 1rem;
   }
 
   .primary {
@@ -585,6 +610,12 @@
   .sheet-close:hover {
     background: var(--surface-hover);
     color: var(--text-strong);
+  }
+
+  .sheet-close:focus-visible,
+  .presence-pill:has(input:focus-visible) {
+    outline: none;
+    box-shadow: var(--focus-ring);
   }
 
   .presence-group {
