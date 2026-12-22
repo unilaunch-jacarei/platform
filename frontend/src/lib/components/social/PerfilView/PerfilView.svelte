@@ -45,6 +45,8 @@
     publicacoes?: SocialPost[];
     /** Projetos disponíveis para vincular ao publicar em Atividade. */
     projetos?: ProjetoOption[];
+    publicacaoCriada?: boolean;
+    rascunhoPublicacao?: { content: string; boardId: string; error: string } | null;
     form?: { message?: string; error?: string } | null;
   };
 
@@ -57,6 +59,8 @@
     conexoes = null,
     publicacoes = [],
     projetos = [],
+    publicacaoCriada = false,
+    rascunhoPublicacao = null,
     form = null
   }: PerfilViewProps = $props();
 
@@ -404,7 +408,13 @@
             </h2>
           </div>
           <div class="perfil-composer-shell">
-            <PostComposer userName={displayName} {projetos} action="?/publicar" />
+            <PostComposer
+              userName={displayName}
+              {projetos}
+              action="?/publicar&aba=atividade"
+              initialDraft={rascunhoPublicacao}
+              initialPublished={publicacaoCriada}
+            />
           </div>
         </section>
       {/if}

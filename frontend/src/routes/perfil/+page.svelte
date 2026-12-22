@@ -1,9 +1,8 @@
 <script lang="ts">
-  import type { PageData } from './$types';
+  import type { ActionData, PageData } from './$types';
   import PerfilView from '#lib/components/social/PerfilView/PerfilView.svelte';
 
-  let { data, form }: { data: PageData; form: { message?: string; error?: string } | null } =
-    $props();
+  let { data, form }: { data: PageData; form: ActionData } = $props();
 </script>
 
 <svelte:head>
@@ -31,7 +30,9 @@
     conexoes={data.conexoes}
     publicacoes={data.publicacoes ?? []}
     projetos={data.projetos ?? []}
-    {form}
+    publicacaoCriada={data.publicacaoCriada ?? false}
+    rascunhoPublicacao={form?.draft ? { ...form.draft, error: form.error } : null}
+    form={form?.draft ? null : form}
   />
 {/if}
 

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy } from "svelte";
+  import { onDestroy, untrack } from "svelte";
   import { enhance, type SubmitFunction } from "$app/forms";
   import Icon from "../../atoms/Icon/Icon.svelte";
   import Avatar from "../Avatar/Avatar.svelte";
@@ -16,6 +16,8 @@
     action?: string;
     defaultBoardId?: string;
     placeholder?: string;
+    initialDraft?: { content: string; boardId: string; error: string } | null;
+    initialPublished?: boolean;
   };
 
   let {
@@ -23,7 +25,9 @@
     projetos = [],
     action = "?/publicar",
     defaultBoardId = "",
-    placeholder = "Compartilhe uma novidade, progresso ou ideia com a comunidade…"
+    placeholder = "Compartilhe uma novidade, progresso ou ideia com a comunidade…",
+    initialDraft = null,
+    initialPublished = false
   }: PostComposerProps = $props();
 
   const uid = $props.id();
@@ -31,11 +35,11 @@
   const counterId = `${uid}-counter`;
 
   let formEl = $state<HTMLFormElement | null>(null);
-  let content = $state("");
-  let boardId = $state("");
+  let content = $state(untrack(() => initialDraft?.content ?? ""));
+  let boardId = $state(untrack(() => initialDraft?.boardId ?? ""));
   let submitting = $state(false);
-  let error = $state<string | null>(null);
-  let publishedNotice = $state<string | null>(null);
+  let error = $state<string | null>(untrack(() => initialDraft?.error ?? null));
+  let publishedNotice = $state(untrack(() => initialPublished));
   let noticeTimer: ReturnType<typeof setTimeout> | null = null;
 
   $effect(() => {
@@ -63,6 +67,10 @@
   }
 
   const composerEnhance: SubmitFunction = ({ cancel }) => {
+    if (submitting) {
+      cancel();
+      return;
+    }
     const validation = validatePostContent(content);
     if (!validation.ok) {
       error = validation.error;
@@ -71,17 +79,17 @@
       return;
     }
     error = null;
-    publishedNotice = null;
+    publishedNotice = false;
     submitting = true;
     return async ({ result, update }) => {
       if (result.type === "success") {
         content = "";
         boardId = defaultBoardId;
         submitting = false;
-        publishedNotice = "Publicado na Atividade.";
+        publishedNotice = true;
         if (noticeTimer) clearTimeout(noticeTimer);
         noticeTimer = setTimeout(() => {
-          publishedNotice = null;
+          publishedNotice = false;
           noticeTimer = null;
         }, 4000);
         await update({ reset: false });
@@ -126,7 +134,6 @@
       rows="2"
       readonly={submitting}
       required
-      maxlength={MAX_SOCIAL_CONTENT}
       {placeholder}
       aria-describedby={counterId}
       onkeydown={handleTextareaKeydown}
@@ -144,6 +151,9 @@
             aria-label="Vincular a um Projeto (opcional)"
           >
             <option value="">Toda a comunidade</option>
+              {#if boardId && !projetos.some((projeto) => projeto.id === boardId)}
+                <option value={boardId}>Projeto indisponível</option>
+              {/if}
             {#each projetos as projeto (projeto.id)}
               <option value={projeto.id}>{projeto.title}</option>
             {/each}
@@ -175,7 +185,7 @@
     {#if error}
       <p class="composer-error" role="alert">{error}</p>
     {:else if publishedNotice}
-      <p class="composer-success" role="status" aria-live="polite">{publishedNotice}
+      <p class="composer-success" role="status" aria-live="polite">Publicado na Atividade.
         <a href="/?aba=publicacoes">Ver publicações</a>
       </p>
     {/if}
