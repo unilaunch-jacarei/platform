@@ -10,8 +10,7 @@ import { UUID_PATTERN } from '#lib/server/errors.ts';
  * - `POST /api/seguir/{id}`  → `POST /api/v1/usuarios/{id}/seguir` (idempotente)
  * - `DELETE /api/seguir/{id}` → `DELETE /api/v1/usuarios/{id}/seguir` (idempotente)
  *
- * O token nunca vai ao browser: a UI chama esta rota a partir de uma form
- * action do servidor (Time do Projeto) e o resumo vem do load de cada rota.
+ * Os controles de Conexão chamam esta rota e o servidor encaminha o token.
  */
 export const POST: RequestHandler = async ({ params, locals }) => {
 	return repassarSeguir(params.id, locals, 'POST');

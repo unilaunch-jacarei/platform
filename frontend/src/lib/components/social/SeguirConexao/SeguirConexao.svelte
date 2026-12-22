@@ -1,13 +1,7 @@
 <script lang="ts">
-  import { enhance } from "$app/forms";
-  import { conexaoBotaoLabel } from "#lib/conexoes.ts";
+  import { invalidate } from "$app/navigation";
+  import { CONEXOES_DEPENDENCY, conexaoBotaoLabel } from "#lib/conexoes.ts";
 
-  /**
-   * Botão de seguir/deixar de seguir (Conexão assimétrica, ADR 0002 item 5):
-   * o clique é imediato — não há pedido de aprovação nem botão de "aceitar".
-   * Substitui o alvo pelo vínculo atual (`?/seguir`/`?/deixar_de_seguir` em
-   * `+page.server.ts`) e revalida o load da página ao concluir.
-   */
   type SeguirConexaoProps = {
     usuarioId: string;
     /** Usuário que o usuário atual já segue (estado do vínculo). */
@@ -17,34 +11,46 @@
     size?: "sm" | "md";
   };
 
+  const erroId = $props.id();
   let { usuarioId, seguindo, nome, size = "sm" }: SeguirConexaoProps = $props();
   let enviando = $state(false);
+  let erro = $state("");
   let label = $derived(enviando ? "Atualizando…" : conexaoBotaoLabel(seguindo));
+
+  async function atualizarConexao() {
+    if (enviando) return;
+    enviando = true;
+    erro = "";
+    const mensagem = seguindo
+      ? "Não foi possível deixar de seguir. Tente novamente."
+      : "Não foi possível seguir. Tente novamente.";
+    try {
+      const response = await fetch(`/api/seguir/${encodeURIComponent(usuarioId)}`, {
+        method: seguindo ? "DELETE" : "POST"
+      });
+      if (response.ok) {
+        await invalidate(CONEXOES_DEPENDENCY);
+      } else {
+        erro = mensagem;
+      }
+    } catch {
+      erro = mensagem;
+    } finally {
+      enviando = false;
+    }
+  }
 </script>
 
-<form
-  method="POST"
-  action={seguindo ? "?/deixar_de_seguir" : "?/seguir"}
-  class="seguir-form {size}"
-  use:enhance={() => {
-    enviando = true;
-    return async ({ update }) => {
-      try {
-        await update();
-      } finally {
-        enviando = false;
-      }
-    };
-  }}
->
-  <input type="hidden" name="usuario_id" value={usuarioId} />
+<div class="seguir-acao {size}">
   <button
-    type="submit"
+    type="button"
     class="seguir-btn"
     class:active={seguindo}
+    onclick={atualizarConexao}
     disabled={enviando}
     aria-busy={enviando}
     aria-pressed={seguindo}
+    aria-describedby={erro ? erroId : undefined}
     aria-label={`${conexaoBotaoLabel(seguindo)} ${nome}`}
     title={conexaoBotaoLabel(seguindo)}
   >
@@ -53,12 +59,24 @@
     {/if}
     <span>{label}</span>
   </button>
-</form>
+  <p class="erro" id={erroId} role="alert">{erro}</p>
+</div>
 
 <style>
-  .seguir-form {
-    margin: 0;
+  .seguir-acao {
     flex: 0 0 auto;
+  }
+
+  .erro {
+    max-inline-size: 8rem;
+    margin: 0.25rem 0 0;
+    color: var(--state-danger);
+    font-size: var(--text-size-xs);
+    line-height: 1.35;
+  }
+
+  .erro:empty {
+    margin: 0;
   }
 
   .seguir-btn {
@@ -117,7 +135,7 @@
     }
   }
 
-  .seguir-form.sm .seguir-btn {
+  .seguir-acao.sm .seguir-btn {
     min-height: 2rem;
     padding: 0.25rem 0.72rem;
   }
