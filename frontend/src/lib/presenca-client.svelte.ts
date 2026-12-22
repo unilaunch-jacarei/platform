@@ -2,7 +2,7 @@
  * Leitura reativa da preferência de Presença no cliente (`localStorage`).
  *
  * O estado de Presença é global à aba: o seletor do rail e o do Currículo Vivo
- * leem a mesma chave. `useLocalPresenca` devolve um `$state` sincronizado com
+ * leem a mesma chave. `useLocalPresenca` devolve uma leitura reativa sincronizada com
  * `localStorage` (Svelte 5) e escuta o evento `storage` para outras abas.
  *
  * Arquivo `.svelte.ts` porque usa runes (`$state`/`$effect`), que só funcionam
@@ -27,7 +27,7 @@ export function choosePresenca(preference: PresencaPreference): PresencaPreferen
 }
 
 /** `$state` sincronizado com `localStorage` (SSR: "online"). */
-export function useLocalPresenca(): PresencaPreference {
+export function useLocalPresenca(): () => PresencaPreference {
 	let preference = $state<PresencaPreference>(getPresenca());
 
 	$effect(() => {
@@ -43,5 +43,5 @@ export function useLocalPresenca(): PresencaPreference {
 		};
 	});
 
-	return preference;
+	return () => preference;
 }
