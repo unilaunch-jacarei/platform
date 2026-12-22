@@ -78,7 +78,7 @@
     return async ({ result, update }) => {
       if (result.type === "success") {
         try {
-          await update({ reset: false });
+          await update({ reset: false, navigate: false });
         } finally {
           pendingLike = false;
         }
@@ -112,7 +112,7 @@
     return async ({ result, update }) => {
       if (result.type === "success") {
         try {
-          await update({ reset: false });
+          await update({ reset: false, navigate: false });
         } finally {
           pendingSave = false;
         }

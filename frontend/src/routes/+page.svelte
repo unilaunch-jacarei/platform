@@ -186,7 +186,7 @@
         <a class="cta" href="/?aba=publicacoes">Voltar ao feed</a>
       </div>
       {#if data.linkedPost.status === "visible"}
-        {#key data.linkedPost.post.id}
+        {#key `${data.currentUserId}:${data.linkedPost.post.id}`}
           <PostCard post={data.linkedPost.post} {now} linked />
         {/key}
       {:else}
