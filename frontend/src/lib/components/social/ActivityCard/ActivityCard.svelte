@@ -259,6 +259,7 @@
     min-width: 0;
     flex: 1 1 auto;
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 0.35rem;
   }
 
@@ -314,6 +315,7 @@
 
   .action-line {
     margin: 0;
+    overflow-wrap: anywhere;
     color: var(--text-body);
     font-size: var(--text-size-body);
     line-height: var(--leading-body);

@@ -228,6 +228,7 @@
             class="board-chip"
             href={`/projetos/${encodeURIComponent(post.board.id)}`}
             aria-label={`Projeto ${post.board.title}`}
+            title={post.board.title}
           >
             <Icon name="folder" size={13} />
             <span>{post.board.title}</span>
@@ -399,6 +400,7 @@
     min-width: 0;
     flex: 1 1 auto;
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 0.4rem;
   }
 
@@ -438,7 +440,7 @@
     display: inline-flex;
     align-items: center;
     gap: 0.25rem;
-    max-width: 12rem;
+    max-width: min(12rem, 100%);
     padding: 0.12rem 0.5rem;
     border: 1px solid color-mix(in srgb, var(--social-accent) 28%, transparent);
     border-radius: 999px;
@@ -446,6 +448,13 @@
     color: var(--social-accent);
     font: 600 var(--text-size-xs) / 1.3 var(--app-font-body);
     text-decoration: none;
+  }
+
+  .board-chip :global(svg) {
+    flex: 0 0 auto;
+  }
+
+  .board-chip span {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
