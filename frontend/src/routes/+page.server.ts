@@ -9,6 +9,7 @@ import {
 } from '#lib/atividade.ts';
 import { CONEXOES_DEPENDENCY, parseConexoes } from '#lib/conexoes.ts';
 import {
+	parseSocialPost,
 	parseSocialPosts,
 	socialFilterForTab,
 	validateCommentContent,
@@ -83,14 +84,44 @@ async function loadSocialPosts(
 	}
 }
 
-export const load: PageServerLoad = async ({ depends, locals, url }) => {
+type LinkedPost =
+	| { status: 'visible'; post: SocialPost }
+	| { status: 'missing' | 'unavailable' };
+
+async function loadLinkedPost(token: string, postId: string): Promise<LinkedPost> {
+	if (!UUID_PATTERN.test(postId)) return { status: 'missing' };
+	try {
+		const response = await backendFetch(`/api/v1/social/posts/${postId}`, token);
+		if (response.status === 404) return { status: 'missing' };
+		if (!response.ok) return { status: 'unavailable' };
+		const post = parseSocialPost(await response.json());
+		return post ? { status: 'visible', post } : { status: 'unavailable' };
+	} catch {
+		return { status: 'unavailable' };
+	}
+}
+
+export const load: PageServerLoad = async ({ depends, locals, setHeaders, url }) => {
 	if (!locals.token) redirect(303, '/login');
 	depends(CONEXOES_DEPENDENCY);
 
-	const activeTab = parseActivityTab(url.searchParams.get('aba'));
+	const linkedPostId = url.searchParams.get('post');
+	const activeTab =
+		linkedPostId === null ? parseActivityTab(url.searchParams.get('aba')) : 'publicacoes';
 	const currentUserId = locals.user?.id ?? locals.userId ?? null;
 	const isModerator = locals.user?.is_superuser === true;
 	const serverNow = Date.now();
+
+	if (linkedPostId !== null) {
+		setHeaders({ 'cache-control': 'private, no-store' });
+		return {
+			activeTab,
+			currentUserId,
+			serverNow,
+			isModerator,
+			linkedPost: await loadLinkedPost(locals.token, linkedPostId)
+		};
+	}
 
 	const [activity, social, followingIds] = await Promise.all([
 		loadActivity(locals.token),
@@ -109,6 +140,7 @@ export const load: PageServerLoad = async ({ depends, locals, url }) => {
 		socialPosts: social.posts,
 		socialUnavailable: social.unavailable,
 		socialInvalid: social.invalid,
+		linkedPost: null,
 		isModerator
 	};
 };
